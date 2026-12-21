@@ -238,8 +238,21 @@ class Store {
     return () => cols.forEach(c => this.listeners.get(c) && this.listeners.get(c).delete(cb));
   }
   _changed(col) {
-    this._persist();
-    if (this.bc) this.bc.postMessage({ type: 'changed', cols: [col] });
+    if (this.bc) {
+      // demo mode: other tabs re-read localStorage when told, so write it before telling them.
+      // Writes made in one go (a bulk auto-assign...) are saved and announced once, right after.
+      (this._bcCols ||= new Set()).add(col);
+      if (!this._bcQueued) {
+        this._bcQueued = true;
+        queueMicrotask(() => {
+          this._bcQueued = false;
+          clearTimeout(this._saveTimer);
+          writeJSON(LS_CACHE, this.cache);
+          const cols = [...this._bcCols]; this._bcCols.clear();
+          this.bc.postMessage({ type: 'changed', cols });
+        });
+      }
+    } else this._persist();
     this._queueEmit(col);
   }
   _queueEmit(col) {

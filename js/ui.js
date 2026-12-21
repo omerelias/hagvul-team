@@ -62,8 +62,7 @@ export function greeting() {
   if (hr < 5) return 'לילה טוב';
   if (hr < 12) return 'בוקר טוב';
   if (hr < 17) return 'צהריים טובים';
-  if (hr < 21) return 'ערב טוב';
-  return 'לילה טוב';
+  return 'ערב טוב';
 }
 
 // ---------- WhatsApp ----------
@@ -94,26 +93,99 @@ export function toast(msg, { action, onAction, ms = 3200, kind = '' } = {}) {
   if (!toastWrap) { toastWrap = h('div', { class: 'toasts', 'aria-live': 'polite' }); document.body.appendChild(toastWrap); }
   const t = h('div', { class: 'toast ' + kind }, h('span', msg),
     action && h('button', { class: 'toast-act', onClick: () => { onAction && onAction(); t.remove(); } }, action));
+  // the same words twice in a row replace each other, and at most three stay on screen
+  for (const o of [...toastWrap.children]) if (o.firstChild && o.firstChild.textContent === String(msg)) o.remove();
   toastWrap.appendChild(t);
+  while (toastWrap.children.length > 3) toastWrap.firstChild.remove();
   if (navigator.vibrate && kind === 'ok') navigator.vibrate(12);
   setTimeout(() => t.classList.add('out'), ms);
   setTimeout(() => t.remove(), ms + 400);
 }
 
+// ---------- the phone's back button and sheets ----------
+// Every open sheet owns one history entry (same address, state {hgModal:id}), so the phone's back
+// button closes the sheet and stays on the screen. A sheet closed any other way (a button) never
+// calls history.back() - that would race with a module navigating right after. Its entry is only
+// marked "spent", and when the person later presses back onto or off a spent entry we quietly take
+// one more step, so every press still does something visible.
+const openModals = []; // [{id, close}] bottom -> top
+let modalSeq = Date.now(), backing = 0, backTimer = null; // ids keep growing across reloads
+let cur = history.state, curHref = location.href; // the entry we are on (history has no getter for the one we left)
+const afterBack = [];
+{
+  const wrap = k => { const f = history[k].bind(history); history[k] = (st, ...r) => { f(st, ...r); cur = history.state; curHref = location.href; }; };
+  wrap('pushState'); wrap('replaceState');
+  window.addEventListener('hashchange', () => { cur = history.state; curHref = location.href; });
+}
+function settleBack() {
+  backing = 0; clearTimeout(backTimer);
+  while (afterBack.length && !backing) afterBack.shift()();
+}
+export function whenHistoryIdle(fn) { if (backing) afterBack.push(fn); else fn(); }
+function stepBack() {
+  backing++;
+  clearTimeout(backTimer);
+  backTimer = setTimeout(settleBack, 600); // never wait forever
+  history.back();
+}
+const spent = st => !!(st && (st.hgSpent || (st.hgModal && !openModals.some(m => m.id === st.hgModal))));
+let press = null; // the back press being completed: {extra, steps}
+window.addEventListener('popstate', e => {
+  // (a hash navigation also fires popstate - synchronously, with a new address - so it never counts as leaving a spent entry)
+  const left = cur, leftHref = curHref; cur = e.state; curHref = location.href;
+  const ours = backing > 0;
+  let closed = false;
+  if (ours) { backing = 0; clearTimeout(backTimer); }
+  else {
+    // leaving a spent entry changes nothing on screen, so that press owes one more step
+    press = { extra: !!(left && left.hgSpent && leftHref === location.href), steps: 0 };
+    // the person went back: close every sheet above the entry we landed on
+    const at = (e.state && e.state.hgModal) || 0;
+    for (const m of openModals.slice().reverse()) if (m.id > at) { m.close(true); closed = true; }
+    if (closed) press.extra = false;
+  }
+  // our own steps, and presses that only closed a sheet, are not route changes for anyone else
+  if (ours || closed) e.stopImmediatePropagation();
+  // step over spent entries, plus the one step a press owes
+  if (press && press.steps < 6 && (spent(e.state) || press.extra)) {
+    if (!spent(e.state)) press.extra = false;
+    press.steps++;
+    e.stopImmediatePropagation(); stepBack(); return;
+  }
+  press = null;
+  settleBack();
+});
+
 // modal({title, body: Node|Node[], actions:[{label, kind:'primary'|'danger'|'ghost', onClick(close) -> false keeps open}], sheet: true})
 export function modal({ title, body, actions = [], sheet = true, wide = false, onClose } = {}) {
   const prevFocus = document.activeElement;
-  const close = () => {
+  const id = ++modalSeq;
+  const rec = { id, close: null };
+  let closed = false;
+  const close = (fromHistory) => {
     back.classList.add('out');
     setTimeout(() => back.remove(), 180);
-    document.removeEventListener('keydown', onKey);
+    if (closed) return;
+    closed = true;
+    const i = openModals.indexOf(rec); if (i >= 0) openModals.splice(i, 1);
+    window.removeEventListener('hashchange', onRoute);
+    // closed by a button: its history entry is spent (unless the page already moved on)
+    if (fromHistory !== true && history.state && history.state.hgModal === id) {
+      const st = { ...history.state, hgSpent: true }; delete st.hgModal;
+      history.replaceState(st, '');
+    }
     onClose && onClose();
-    prevFocus && prevFocus.focus && prevFocus.focus({ preventScroll: true });
+    prevFocus && prevFocus.isConnected && prevFocus.focus && prevFocus.focus({ preventScroll: true });
   };
-  const onKey = e => { if (e.key === 'Escape') close(); };
+  rec.close = close;
+  // a route change (a module navigating) closes the dialog instead of leaving it over the next screen.
+  // Compared with the address at opening, so "navigate, then open a sheet" in one go keeps the sheet.
+  let openHash = location.hash;
+  const onRoute = () => { if (location.hash !== openHash) close(true); };
+  window.addEventListener('hashchange', onRoute);
   const box = h('div', { class: 'modal' + (sheet ? ' sheet' : '') + (wide ? ' wide' : ''), role: 'dialog', 'aria-modal': 'true' },
     h('div', { class: 'modal-grip' }),
-    title && h('div', { class: 'modal-head' }, h('h3', title), h('button', { class: 'icon-btn', 'aria-label': 'סגירה', onClick: close }, '✕')),
+    title && h('div', { class: 'modal-head' }, h('h3', title), h('button', { class: 'icon-btn', 'aria-label': 'סגירה', onClick: () => close() }, '✕')),
     h('div', { class: 'modal-body' }, body),
     actions.length ? h('div', { class: 'modal-actions' }, actions.map(a => h('button', {
       class: 'btn ' + (a.kind || ''), disabled: a.disabled,
@@ -122,15 +194,20 @@ export function modal({ title, body, actions = [], sheet = true, wide = false, o
   );
   const back = h('div', { class: 'modal-back', onClick: e => { if (e.target === back) close(); } }, box);
   document.body.appendChild(back);
-  document.addEventListener('keydown', onKey);
+  openModals.push(rec);
+  whenHistoryIdle(() => { if (closed) return; openHash = location.hash; history.pushState({ ...(history.state || {}), hgModal: id }, ''); });
   requestAnimationFrame(() => {
     back.classList.add('in');
     const f = box.querySelector('[autofocus]') || box.querySelector('input:not([type=checkbox]),textarea,select');
     if (f && !matchMedia('(pointer:coarse)').matches) f.focus();
     else if (f && f.hasAttribute('autofocus')) f.focus();
   });
-  return { close, el: box };
+  return { close: () => close(), el: box };
 }
+// Escape closes only the top sheet
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && openModals.length) { e.preventDefault(); openModals[openModals.length - 1].close(); }
+});
 
 export function confirmDialog(text, { ok = 'אישור', danger = false, title = 'רגע…' } = {}) {
   return new Promise(res => {

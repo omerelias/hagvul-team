@@ -3,9 +3,19 @@
 // (localStorage, per employee). All data is set as text through h(), never as HTML.
 import * as ui from '../ui.js';
 
-const { h, mount, toast, modal, formDialog, confirmDialog, avatar, empty, relTime, fmtDateTime, fmtTime, todayISO, addDays, DAYS, haptic } = ui;
+const { h, mount, modal, formDialog, confirmDialog, avatar, empty, relTime, fmtDateTime, fmtTime, todayISO, addDays, DAYS, haptic } = ui;
 
 const COL = 'posts';
+// one toast at a time: a new one replaces the last, so an old "ביטול" never sits next to a new button
+let lastToast = null;
+function toast(msg, opts) {
+  if (lastToast && lastToast.isConnected) lastToast.remove();
+  // also an older "added to the list" toast from the order module: the newest action is the one that counts
+  document.querySelectorAll('.toasts .toast').forEach(t => { if (t.querySelector('.toast-act')) t.remove(); });
+  ui.toast(msg, opts);
+  const w = document.querySelector('.toasts');
+  lastToast = w ? w.lastElementChild : null;
+}
 const DAY = 86400000;
 const KINDS = {
   note:    { emoji: '📝', label: 'הודעה',       short: 'הודעה',  pill: '',     btn: 'לפרסם',            ph: 'מה חשוב שכולם יידעו?' },
@@ -50,7 +60,23 @@ const lines = s => String(s || '').trim();
 const norm = s => lines(s).replace(/\s+/g, ' ').toLowerCase();
 // "2 ארגזים" / "1.5" / "3,5 ק״ג" -> a number for the order list; 0, empty or text -> null
 const parseQty = note => { const mm = String(note || '').match(/^\s*(\d+(?:[.,]\d+)?)/); if (!mm) return null; const n = parseFloat(mm[1].replace(',', '.')); return n > 0 ? Math.round(n * 100) / 100 : null; };
-const findProduct = (ctx, name) => { const n = norm(name); return n ? ctx.store.list('products').find(p => norm(p.name) === n) || null : null; };
+// exact name first, then the order module's matcher ("חלב" -> "חלב 3%", only when there is one clear winner)
+const findProduct = (ctx, name) => {
+  const n = norm(name); if (!n) return null;
+  const exact = ctx.store.list('products').find(p => norm(p.name) === n);
+  if (exact) return exact;
+  const o = orders(ctx);
+  try { return (o && o.matchProduct && o.matchProduct(ctx, name)) || null; } catch { return null; }
+};
+// "2 ארגזים, הקטנים" -> { qty: 2, unit: 'ארגז', rest: 'הקטנים' } (unit only when the order module knows it)
+function splitQty(ctx, text) {
+  const o = orders(ctx);
+  const t = lines(text);
+  if (!t) return { qty: null, unit: '', rest: '' };
+  try { if (o && o.parseQty) { const r = o.parseQty(t); return { qty: r.qty > 0 ? Math.round(r.qty * 100) / 100 : null, unit: r.unit || '', rest: lines(r.name) }; } } catch { /* fall through */ }
+  return { qty: parseQty(t), unit: '', rest: lines(t.replace(/^\s*\d+(?:[.,]\d+)?\s*/, '')) };
+}
+const splitList = txt => [...new Set(String(txt || '').split(/[,،\n;]+|\s+ו?גם\s+/).map(lines).filter(x => x && x.length <= 40))];
 const openMissing = (ctx, days = 14) => ctx.store.list(COL).filter(p => p.kind === 'missing' && !p.handled && ts(p) > Date.now() - days * DAY);
 
 const seenKey = id => 'hg:board:seen:' + id;
@@ -131,17 +157,22 @@ function toggleAck(ctx, p, ev) {
   if (on && ev && ev.currentTarget) pop(ev.currentTarget);
   if (on && p.kind === 'praise' && ev) burst(ev.clientX, ev.clientY, 10);
 }
-function markHandled(ctx, p, addToOrder) {
+function markHandled(ctx, p, addToOrder, { silent = false } = {}) {
   const m = ctx.me();
   if (addToOrder) {
     const o = orders(ctx);
     const prod = (p.productId && ctx.store.get('products', p.productId)) || findProduct(ctx, p.item);
+    // "2 ארגזים, הקטנים": the number is the amount, the rest is a note for the supplier.
+    // No number: the order list adds the product's usual step. Who/where stays on the line (via), not in the supplier's message.
+    const q = splitQty(ctx, p.note);
+    const before = { handled: !!p.handled, handledBy: p.handledBy || null, handledById: p.handledById || null, handledAt: p.handledAt || null };
     try {
-      o.addToCart(ctx, {
-        name: p.item || (prod && prod.name) || p.text, qty: parseQty(p.note) ?? ((prod && Number(prod.step) > 0 && Number(prod.step)) || 1), unit: (prod && prod.unit) || '',
+      const saved = o.addToCart(ctx, {
+        name: p.item || (prod && prod.name) || p.text, qty: q.qty || undefined, unit: q.unit || (prod && prod.unit) || '',
         productId: prod ? prod.id : undefined, supplierId: (prod && prod.supplierId) || p.supplierId || undefined,
-        note: lines(String(p.note || '').replace(/^\s*\d+(?:[.,]\d+)?\s*/, '')) ? `${lines(p.note)} (מהלוח)` : `מהלוח · ${firstName(p.by)}`,
-      });
+        note: q.rest, via: 'board',
+      }, { silent, onUndo: () => { if (ctx.store.get(COL, p.id)) ctx.store.update(COL, p.id, before); } });
+      if (!saved) throw new Error('not added');
     } catch (e) { console.error(e); toast('לא הצלחתי להוסיף להזמנה', { kind: 'warn' }); return; }
   }
   ctx.store.update(COL, p.id, { handled: true, handledBy: m.name, handledById: m.id, handledAt: new Date().toISOString() });
@@ -243,12 +274,12 @@ function postCard(ctx, p, { unread = false, isNew = false, inWidget = false } = 
     inWidget ? null : h('button', { class: 'icon-btn bd-more', 'aria-label': 'אפשרויות', onClick: () => postMenu(ctx, p, { mine, canDel }) }, '⋯'));
 
   let body;
-  if (kind === 'handoff') body = handoffBody(p);
+  if (kind === 'handoff') body = handoffBody(ctx, p);
   else if (kind === 'missing') body = missingBody(ctx, p);
   else body = textBody(ctx, p, inWidget);
 
   const stack = acks.length ? h('button', { class: 'bd-stack', 'aria-label': 'מי ראה', onClick: () => seenSheet(ctx, p) },
-    acks.slice(0, 5).map(id => empAvatar(ctx, id, true)),
+    acks.filter(id => ctx.store.get('employees', id)).slice(0, 5).map(id => empAvatar(ctx, id, true)),
     h('span', { class: 'bd-stack-txt' }, (mine ? 'ראו: ' : '') + ackNames(ctx, acks))) : null;
   const foot = h('div', { class: 'bd-foot' },
     mine
@@ -280,19 +311,54 @@ function textBody(ctx, p, clampAlways) {
     const e = ctx.store.get('employees', p.to);
     wrap.appendChild(h('div', { class: 'bd-praise-to' }, empAvatar(ctx, p.to), h('span', 'כל הכבוד ל', h('b', e ? e.name : (p.toName || '')), '!'), h('span', { class: 'bd-tw', 'aria-hidden': 'true' }, '✨')));
   }
-  if (text) {
+  // a praise posted with only a name gets an automatic line; the header already says it
+  const autoPraise = p.kind === 'praise' && p.to && /^כל הכבוד ל.+! 🌟$/.test(text.trim());
+  if (text && !autoPraise) {
     const t = h('div', { class: 'bd-text' + (long && (!open || clampAlways) ? ' clamp' : '') }, text);
     wrap.appendChild(t);
     if (long && !clampAlways) wrap.appendChild(h('button', { class: 'bd-more-txt', onClick: e => { const nowOpen = t.classList.toggle('clamp') === false; nowOpen ? expanded.add(p.id) : expanded.delete(p.id); e.currentTarget.textContent = nowOpen ? 'פחות' : 'להמשך קריאה…'; } }, open ? 'פחות' : 'להמשך קריאה…'));
   }
   return wrap;
 }
-function handoffBody(p) {
+function handoffBody(ctx, p) {
   const secs = HANDOFF_FIELDS.filter(f => lines(p[f.key]));
   if (!secs.length) return h('div', { class: 'bd-body' }, h('div', { class: 'bd-text' }, p.text || ''));
   return h('div', { class: 'bd-body bd-hand' }, secs.map(f => h('div', { class: 'bd-hsec s-' + f.key },
     h('div', { class: 'bd-hlab' }, h('span', { class: 'bd-hemo' }, f.emoji), f.label),
-    h('div', { class: 'bd-htxt' }, lines(p[f.key])))));
+    h('div', { class: 'bd-htxt' }, lines(p[f.key])),
+    f.key === 'missing' ? handoffOrderAct(ctx, p) : null)));
+}
+// the "what's missing" line of a handoff goes to the order list in one tap (by whoever reads it first)
+function handoffOrderAct(ctx, p) {
+  const o = orders(ctx);
+  const items = splitList(p.missing);
+  if (!o || !items.length) return null;
+  if (p.missingOrderedAt) return h('div', { class: 'bd-hact' }, h('span', { class: 'pill ok' }, `✓ ברשימת ההזמנות · ${firstName(p.missingOrderedBy)}`));
+  // posted as "נגמר" items from this handoff and all of them already handled
+  const kids = ctx.store.list(COL).filter(x => x.fromHandoff === p.id);
+  if (kids.length && kids.every(x => x.handled)) return h('div', { class: 'bd-hact' }, h('span', { class: 'pill ok' }, '✓ טופל ברשימת החסרים'));
+  return h('div', { class: 'bd-hact' }, h('button', { class: 'btn gold sm', type: 'button', onClick: () => orderHandoffMissing(ctx, p, items) },
+    items.length === 1 ? '🧺 להוסיף להזמנה' : `🧺 להוסיף ${items.length} להזמנה`));
+}
+function orderHandoffMissing(ctx, p, items) {
+  const o = orders(ctx); if (!o) return;
+  const m = ctx.me();
+  const open = openMissing(ctx);
+  let n = 0;
+  for (const it of items) {
+    const q = splitQty(ctx, it);
+    const name = q.rest || it;
+    const prod = findProduct(ctx, name);
+    try {
+      if (o.addToCart(ctx, { name: prod ? prod.name : name, productId: prod ? prod.id : undefined, qty: q.qty || undefined, unit: q.unit || (prod && prod.unit) || '', supplierId: prod ? prod.supplierId || undefined : undefined, via: 'board' }, { silent: true })) n++;
+    } catch (e) { console.error(e); }
+    // the same item posted as "נגמר" is now taken care of too
+    for (const mp of open) if (!mp.handled && (norm(mp.item) === norm(name) || norm(mp.item) === norm(it) || (prod && mp.productId === prod.id))) ctx.store.update(COL, mp.id, { handled: true, handledBy: m.name, handledById: m.id, handledAt: new Date().toISOString() });
+  }
+  if (!n) { toast('לא הצלחתי להוסיף להזמנה', { kind: 'warn' }); return; }
+  ctx.store.update(COL, p.id, { missingOrderedAt: new Date().toISOString(), missingOrderedBy: m.name });
+  haptic(16);
+  toast(n === 1 ? 'נוסף לרשימת ההזמנות 🧺' : `${n} פריטים נוספו לרשימת ההזמנות 🧺`, { kind: 'ok', action: 'לרשימה', onAction: () => ctx.nav('orders') });
 }
 function missingBody(ctx, p) {
   const prod = p.productId ? ctx.store.get('products', p.productId) : null;
@@ -345,7 +411,7 @@ function seenSheet(ctx, p) {
     body: h('div', { class: 'm-board bd-seen' },
       acks.length ? h('div', { class: 'list' }, acks.map(id => {
         const e = ctx.store.get('employees', id);
-        return h('div', { class: 'li' }, empAvatar(ctx, id), h('div', { class: 'li-main' }, h('div', { class: 'li-title' }, e ? e.name : '—')), h('span', { class: 'pill ok' }, '✓ ראה/תה'));
+        return h('div', { class: 'li' }, empAvatar(ctx, id), h('div', { class: 'li-main' }, h('div', { class: 'li-title' }, e ? e.name : 'מישהו שכבר לא בצוות')), h('span', { class: 'pill ok' }, '✓ ראה/תה'));
       })) : h('p', { class: 'muted bd-seen-none' }, 'עוד אף אחד לא סימן "ראיתי".'),
       others.length ? [
         h('div', { class: 'bd-seen-sub' }, `עוד לא ראו (${others.length})`),
@@ -446,8 +512,8 @@ function createComposer(ctx, { onPosted } = {}) {
           // smart default: what usually runs out, then the catalog
           const freq = {};
           for (const p of posts(ctx)) if (p.kind === 'missing' && p.item && ts(p) > Date.now() - 45 * DAY) freq[p.item] = (freq[p.item] || 0) + 1;
-          const top = Object.keys(freq).sort((a, b) => freq[b] - freq[a]).slice(0, 6).map(n => { const pr = prods.find(x => x.name === n); return { name: n, emoji: pr && pr.emoji, id: pr && pr.id }; });
-          const rest = prods.filter(p => !freq[p.name]).slice(0, 8 - top.length).map(p => ({ name: p.name, emoji: p.emoji, id: p.id }));
+          const top = Object.keys(freq).sort((a, b) => freq[b] - freq[a]).slice(0, 4).map(n => { const pr = prods.find(x => x.name === n); return { name: n, emoji: pr && pr.emoji, id: pr && pr.id }; });
+          const rest = prods.filter(p => !freq[p.name]).slice(0, 6 - top.length).map(p => ({ name: p.name, emoji: p.emoji, id: p.id }));
           list = [...top, ...rest];
         }
         mount(suggEl, list.length ? list.map(s => h('button', {
@@ -498,9 +564,14 @@ function createComposer(ctx, { onPosted } = {}) {
       doc = newPost(ctx, { kind: 'handoff', ...v, shiftName: d.shiftName || '', text: handoffText(v, d.shiftName) });
       // the "what's missing" line can become real missing items (one tap, nothing typed twice)
       const open = new Set(openMissing(ctx).map(p => norm(p.item)));
-      const items = [...new Set(String(v.missing || '').split(/[,،\n;]+|\s+ו?גם\s+/).map(lines).filter(x => x && x.length <= 40))].filter(x => !open.has(norm(x)));
+      const items = splitList(v.missing).filter(x => !open.has(norm(x)));
       if (items.length) toast('המסירה פורסמה 🙌', { kind: 'ok', ms: 7000, action: items.length === 1 ? `לרשום "${items[0]}" כחסר 📦` : `לרשום ${items.length} חסרים 📦`, onAction: () => {
-        for (const it of items) { const pr = findProduct(ctx, it); newPost(ctx, { kind: 'missing', item: pr ? pr.name : it, note: '', productId: pr ? pr.id : null, supplierId: pr ? pr.supplierId || null : null, text: missingText(pr ? pr.name : it, ''), handled: false, fromHandoff: doc.id }); }
+        for (const it of items) {
+          // "2 ארגזים עגבניות" -> item "עגבניות", note "2 ארגזים" (the amount travels to the order list)
+          const q = splitQty(ctx, it), name = q.rest || it, note = q.rest ? lines(it.replace(q.rest, '')) : '';
+          const pr = findProduct(ctx, name);
+          newPost(ctx, { kind: 'missing', item: pr ? pr.name : name, note, productId: pr ? pr.id : null, supplierId: pr ? pr.supplierId || null : null, text: missingText(pr ? pr.name : name, note), handled: false, fromHandoff: doc.id });
+        }
         toast(items.length === 1 ? 'נרשם ברשימת החסרים 📦' : `${items.length} פריטים נרשמו כחסרים 📦`, { kind: 'ok' });
       } });
       else toast('המסירה פורסמה 🙌 משמרת טובה!', { kind: 'ok' });
@@ -551,16 +622,17 @@ function shiftStrip(ctx) {
   if (cur === null) return null;
   const m = ctx.me();
   const parts = [];
-  if (cur.length) {
-    for (const c of cur) {
+  const staffed = cur.filter(c => c.emps.length);
+  if (staffed.length) {
+    for (const c of staffed) {
       parts.push(h('div', { class: 'bd-sh' },
         h('span', { class: 'bd-sh-dot', style: { background: c.shift.color || 'var(--gold)' } }),
         h('b', c.shift.name || 'משמרת'),
         h('span', { class: 'bd-sh-hrs num' }, `${c.shift.start || ''}–${c.shift.end || ''}`),
-        h('span', { class: 'bd-sh-emps' }, c.emps.length ? c.emps.slice(0, 6).map(e => {
+        h('span', { class: 'bd-sh-emps' }, c.emps.slice(0, 6).map(e => {
           const a = avatar(e.name, e.color); a.classList.add('sm'); a.title = e.name; return a;
-        }) : h('span', { class: 'muted' }, 'אין שיבוץ')),
-        c.emps.length ? h('span', { class: 'bd-sh-names' }, c.emps.map(e => (e.id === m.id ? 'אני' : firstName(e.name))).join(', ')) : null));
+        })),
+        h('span', { class: 'bd-sh-names' }, c.emps.map(e => (e.id === m.id ? 'אני' : firstName(e.name))).join(', '))));
     }
   }
   let next = null;
@@ -580,8 +652,9 @@ function shiftStrip(ctx) {
 }
 
 // ---------- feed ----------
+// grouped by work day: the night shift until 05:00 still belongs to the evening before
 function dayLabel(t) {
-  const iso = ui.isoDate(new Date(t)), today = todayISO();
+  const iso = ui.isoDate(new Date(t - 5 * 3600000)), today = workDay();
   if (iso === today) return 'היום';
   if (iso === addDays(today, -1)) return 'אתמול';
   return `יום ${DAYS[ui.dayOfWeek(iso)]} · ${ui.fmtDate(iso)}`;
@@ -727,9 +800,10 @@ function widgets(ctx) {
     const acked = ackers(hand).includes(m.id);
     out.push({ order: 12, el: h('div', { class: 'card framed m-board bd-w bd-w-hand' + (acked ? ' acked' : '') },
       h('div', { class: 'card-head' }, h('span', { class: 'bd-w-emo' }, '🔄'),
-        h('h3', 'מסירת משמרת', hand.shiftName ? h('span', { class: 'bd-w-sub' }, ` · ${hand.shiftName}`) : null),
-        h('span', { class: 'bd-w-by' }, whoAvatar(ctx, hand, true), h('span', `${firstName(hand.by)} · ${fmtTime(ts(hand))}`))),
-      handoffBody(hand),
+        h('div', { class: 'grow' },
+          h('h3', 'מסירת משמרת', hand.shiftName ? h('span', { class: 'bd-w-sub' }, hand.shiftName) : null),
+          h('div', { class: 'bd-w-by' }, whoAvatar(ctx, hand, true), h('span', { class: 'bd-w-byname' }, firstName(hand.by)), h('span', '·'), h('span', { class: 'num' }, fmtTime(ts(hand))), h('span', `(${relTime(ts(hand))})`)))),
+      handoffBody(ctx, hand),
       h('div', { class: 'bd-foot' },
         h('button', { class: 'bd-ack' + (acked ? ' on' : ''), onClick: e => toggleAck(ctx, hand, e) }, acked ? '✓ קיבלתי' : 'קיבלתי 👍'),
         ackers(hand).length ? h('span', { class: 'bd-stack-txt' }, 'ראו: ' + ackNames(ctx, ackers(hand))) : null,
@@ -743,11 +817,15 @@ function widgets(ctx) {
     const o = orders(ctx);
     out.push({ order: 35, el: h('div', { class: 'card m-board bd-w bd-w-miss' },
       h('div', { class: 'card-head' }, h('span', { class: 'bd-w-emo' }, '📦'),
-        h('h3', 'נגמר במאפייה', h('span', { class: 'bd-w-sub2' }, miss.length === 1 ? ' · פריט אחד' : ` · ${miss.length} פריטים`)),
+        h('h3', 'נגמר במאפייה', h('span', { class: 'bd-w-sub2' }, ' · מחכה להזמנה')),
         h('span', { class: 'bd-w-big num' }, String(miss.length))),
       h('div', { class: 'bd-w-items' }, miss.slice(0, 8).map(p => h('span', { class: 'bd-w-item' }, p.item || p.text)), miss.length > 8 ? h('span', { class: 'bd-w-item more' }, `+${miss.length - 8}`) : null),
       h('div', { class: 'row wrap bd-w-acts' },
-        o ? h('button', { class: 'btn gold sm', onClick: () => { miss.forEach(p => markHandled(ctx, p, true)); haptic(20); } }, miss.length > 1 ? '🧺 הכול להזמנה' : '🧺 להזמנה') : null,
+        o ? h('button', { class: 'btn gold sm', onClick: () => {
+          miss.forEach(p => markHandled(ctx, p, true, { silent: miss.length > 1 }));
+          if (miss.length > 1) toast(`${miss.length} פריטים עברו לרשימת ההזמנות 🧺`, { kind: 'ok', action: 'לרשימה', onAction: () => ctx.nav('orders') });
+          haptic(20);
+        } }, miss.length > 1 ? '🧺 הכול להזמנה' : '🧺 להזמנה') : null,
         h('button', { class: 'btn ghost sm', onClick: () => ctx.nav('board/missing') }, 'לרשימה'))) });
   }
   return out;
@@ -804,6 +882,7 @@ const CSS = `
 .m-board .bd-cbody{display:flex;flex-direction:column;gap:8px;animation:bdIn .2s ease}
 .m-board .bd-ta{min-height:52px;resize:none;overflow:hidden;line-height:1.45;transition:height .08s}
 .m-board .bd-hintline{font-size:13px;color:var(--muted)}
+.m-board .bd-hact{margin-top:8px;display:flex;flex-wrap:wrap;gap:6px}
 .m-board .bd-hintline b{color:var(--info)}
 .m-board .bd-hintline.bad{color:var(--bad);font-weight:600}
 .m-board .bd-hfield{display:flex;flex-direction:column;gap:4px}
@@ -920,8 +999,9 @@ const CSS = `
 .m-board.bd-w .card-head{margin-bottom:10px}
 .m-board .bd-w-emo{font-size:24px}
 .m-board .bd-siren{animation:bdSiren 1.2s ease-in-out infinite}
-.m-board .bd-w-sub{font:600 14px/1 var(--sans);color:var(--info)}
-.m-board .bd-w-by{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted);font-weight:600}
+.m-board .bd-w-sub{display:inline-block;vertical-align:middle;margin-inline-start:8px;padding:3px 9px;border-radius:999px;background:var(--info-bg);font:700 13px/1.2 var(--sans);color:var(--info)}
+.m-board .bd-w-by{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted);font-weight:600;margin-top:4px;min-width:0}
+.m-board .bd-w-byname{color:var(--ink);font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .m-board .bd-w-row{display:flex;align-items:flex-start;gap:10px;padding:8px 0;border-top:1px dashed var(--line)}
 .m-board .bd-w-row .bd-ack{align-self:center}
 .m-board .bd-w-main{flex:1;min-width:0}

@@ -654,6 +654,32 @@
  },
  {
   "col": "products",
+  "id": "prod-cups-cold",
+  "data": {
+   "name": "כוסות שתייה קרה (אייס קפה)",
+   "unit": "קרטון",
+   "supplierId": "sup-pack",
+   "par": 2,
+   "step": 1,
+   "category": "אריזות",
+   "emoji": "🧋"
+  }
+ },
+ {
+  "col": "products",
+  "id": "prod-straws",
+  "data": {
+   "name": "קשיות",
+   "unit": "חבילה",
+   "supplierId": "sup-pack",
+   "par": 4,
+   "step": 2,
+   "category": "אריזות",
+   "emoji": "🥤"
+  }
+ },
+ {
+  "col": "products",
   "id": "prod-paper-bags",
   "data": {
    "name": "שקיות נייר",

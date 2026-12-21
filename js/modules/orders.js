@@ -1,7 +1,7 @@
 // הזמנות סחורה: the shared ordering list for Lidor, Arik and Kobi.
 // One cart doc per line (doc id = productId, or a generated id for free text), live for everyone.
 import * as ui from '../ui.js';
-const { h, mount, toast, modal, formDialog, confirmDialog, fmtQty } = ui;
+const { h, mount, modal, formDialog, confirmDialog, fmtQty } = ui;
 
 const UNITS = ['יח׳', 'ק״ג', 'שק', 'ארגז', 'קרטון', 'חבילה', 'ליטר', 'תבנית'];
 const TABS = [
@@ -24,8 +24,13 @@ const pad = n => String(n).padStart(2, '0');
 const meOf = ctx => (ctx.me && ctx.me()) || {};
 const firstName = s => String(s || '').trim().split(/\s+/)[0] || '';
 const clean = d => { const o = { ...d }; delete o._at; delete o._by; return o; };
-const qtyTxt = (q, unit) => `${fmtQty(q)}${unit ? ' ' + unit : ''}`;
-const plusQ = (q, unit) => h('b', { class: 'qa-q' }, h('span', { class: 'num' }, '+' + fmtQty(q)), unit ? ' ' + unit : '');
+// "5 תבניות", "1 ארגז", "20 ק״ג": the unit as you would say it after the number
+const PLURAL = { 'שק': 'שקים', 'ארגז': 'ארגזים', 'קרטון': 'קרטונים', 'חבילה': 'חבילות', 'תבנית': 'תבניות', 'יחידה': 'יחידות', 'קופסה': 'קופסאות', 'דלי': 'דליים', 'פח': 'פחים' };
+const unitFor = (q, unit) => (unit && Number(q) > 1 && PLURAL[unit]) || unit || '';
+const unitsWord = unit => (unit === 'יח׳' || !unit ? 'יחידות' : PLURAL[unit] || unit);
+const qtyTxt = (q, unit) => `${fmtQty(q)}${unit ? ' ' + unitFor(q, unit) : ''}`;
+const qtyEl = (q, unit) => [h('span', { class: 'num' }, fmtQty(q)), unit ? ' ' + unitFor(q, unit) : ''];
+const plusQ = (q, unit) => h('b', { class: 'qa-q' }, h('span', { class: 'num' }, '+' + fmtQty(q)), unit ? ' ' + unitFor(q, unit) : '');
 const dowNow = () => new Date().getDay();
 const ddmm = iso => { const d = ui.parseISO(iso); return `${d.getDate()}/${d.getMonth() + 1}`; };
 const byName = (a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'he');
@@ -48,9 +53,17 @@ function personAvatar(ctx, name, id, cls = 'sm') {
 }
 function emojiDot(e, cls = '') { return h('span', { class: 'mo-emo ' + cls, 'aria-hidden': 'true' }, e || '🚚'); }
 
+// A sheet that also closes when the route changes (phone back button), so it never floats over another screen.
+function sheet(opts) {
+  let m = null, closed = false;
+  const onHash = () => m && m.close();
+  m = modal({ ...opts, onClose: () => { if (closed) return; closed = true; window.removeEventListener('hashchange', onHash); opts.onClose && opts.onClose(); } });
+  window.addEventListener('hashchange', onHash);
+  return m;
+}
 function toastOnce(msg, opts) {
   if (lastToast && lastToast.isConnected) lastToast.remove();
-  toast(msg, opts);
+  ui.toast(msg, opts);
   const w = document.querySelector('.toasts');
   lastToast = w ? w.lastElementChild : null;
 }
@@ -69,6 +82,7 @@ function variants(w) {
   const v = [w];
   if (w.length >= 4 && w[0] === 'ה') v.push(w.slice(1));
   for (const x of [...v]) if (x.length >= 5 && /(ימ|ות)$/.test(x)) v.push(x.slice(0, -2));
+  for (const x of [...v]) if (x.length >= 4 && /[הת]$/.test(x)) v.push(x.slice(0, -1));
   return v;
 }
 const NUMW = Object.fromEntries(Object.entries({
@@ -120,6 +134,13 @@ function findExact(ctx, name) {
   const r = rankProducts(ctx, name, {});
   return r.length && r[0].s >= 99 ? r[0].p : null;
 }
+// one clear winner (e.g. "חלב" -> "חלב 3%"), never a coin toss between "קמח לבן" and "קמח מלא"
+function findLikely(ctx, name) {
+  const r = rankProducts(ctx, name);
+  if (!r.length) return null;
+  if (r[0].s >= 99) return r[0].p;
+  return r[0].s >= 70 && (!r[1] || r[1].s < r[0].s - 12) ? r[0].p : null;
+}
 function wordBank(ctx) {
   const set = new Set();
   for (const p of allProds(ctx)) for (const w of norm(p.name).split(' ')) variants(w).forEach(v => set.add(v));
@@ -132,8 +153,8 @@ export function parseOne(str) {
   const name = [];
   for (const t of toks) {
     const n = norm(t);
-    const m = n.match(/^[x×*]?(\d+(?:[.,]\d+)?)[x×*]?$/);
-    if (m && qty == null) { qty = parseFloat(m[1].replace(',', '.')); continue; }
+    const m = String(t).trim().match(/^[x×*]?(\d+(?:[.,]\d+)?|[.,]\d+)[x×*]?$/);
+    if (m && qty == null) { qty = parseFloat(m[1].replace(',', '.').replace(/^\./, '0.')); continue; }
     if (qty == null && NUMW[n] != null && toks.length > 1) { qty = NUMW[n]; continue; }
     if (!unit && UNIT_WORDS[n]) { unit = UNIT_WORDS[n]; continue; }
     if (n === 'של' || n === 'עוד') continue;
@@ -144,7 +165,7 @@ export function parseOne(str) {
 // "10 קמח, 2 שמרים וגם ארגז עגבניות ובצל" -> ["10 קמח", "2 שמרים", "ארגז עגבניות", "בצל"]
 export function splitItems(text, bank = []) {
   const isWord = w => w.length >= 2 && (!!UNIT_WORDS[w] || variants(w).some(v => bank.some(b => b.startsWith(v))));
-  const parts = String(text || '').split(/[,،;\n]+|\s+(?:וגם|ועוד)\s+|\s\+\s/).map(s => s.trim()).filter(Boolean);
+  const parts = String(text || '').replace(/(\d),(\d)/g, '$1.$2').split(/[,،;\n]+|\s+(?:וגם|ועוד)\s+|\s\+\s/).map(s => s.trim()).filter(Boolean);
   const out = [];
   for (const part of parts) {
     const toks = part.replace(/(^|\s)ו-(?=\S)/g, '$1ו').split(/\s+/);
@@ -193,40 +214,45 @@ function guessEmoji(name) {
 
 // ---------- supplier days / cutoff ----------
 const isOrderDay = (sup, d = dowNow()) => !!sup && Array.isArray(sup.days) && sup.days.map(Number).includes(d);
-function daysUntilOrder(sup) {
+function daysUntilOrder(sup, from = 0) {
   if (!sup || !Array.isArray(sup.days) || !sup.days.length) return null;
-  for (let i = 0; i < 7; i++) if (isOrderDay(sup, (dowNow() + i) % 7)) return i;
+  for (let i = from; i < from + 7; i++) if (isOrderDay(sup, (dowNow() + i) % 7)) return i;
   return null;
 }
+const dayWord = d => (d === 0 ? 'היום' : d === 1 ? 'מחר' : d === 7 ? `יום ${ui.DAYS_SHORT[dowNow()]} הבא` : `יום ${ui.DAYS_SHORT[(dowNow() + d) % 7]}`);
 function minsToCutoff(sup) {
   if (!sup || !/^\d{1,2}:\d{2}$/.test(sup.cutoff || '')) return null;
   const [hh, mm] = sup.cutoff.split(':').map(Number);
   const d = new Date(); d.setHours(hh, mm, 0, 0);
   return Math.round((d - Date.now()) / 60000);
 }
+const cutMin = sup => { const mm = /^(\d{1,2}):(\d{2})$/.exec((sup && sup.cutoff) || ''); return mm ? Number(mm[1]) * 60 + Number(mm[2]) : 1439; };
+// today is an order day and the cutoff has not passed yet
+const openToday = sup => { if (!isOrderDay(sup)) return false; const m = minsToCutoff(sup); return m == null || m > 0; };
 function fmtDur(min) {
   if (min < 60) return `${min} דק׳`;
   const hr = Math.floor(min / 60), m = min % 60;
-  if (!m) return hr === 1 ? 'שעה' : `${hr} שע׳`;
-  return `${hr}:${pad(m)} שע׳`;
+  const hs = hr === 1 ? 'שעה' : hr === 2 ? 'שעתיים' : `${hr} שע׳`;
+  return m ? `${hs} ו-${m} דק׳` : hs;
 }
 function nextOrderLabel(sup) {
   const d = daysUntilOrder(sup);
-  if (d == null) return '';
-  if (d === 0) return 'היום';
-  if (d === 1) return 'מחר';
-  return `יום ${ui.DAYS_SHORT[(dowNow() + d) % 7]}`;
+  return d == null ? '' : dayWord(d);
 }
 // pills for a supplier: today / cutoff countdown / next order day
 function supPills(sup) {
   const out = [];
   if (!sup) return out;
   if (isOrderDay(sup)) {
-    out.push(ui.pill('📅 יום הזמנה היום', 'gold'));
     const m = minsToCutoff(sup);
+    if (m == null || m > 0) out.push(ui.pill('📅 יום הזמנה היום', 'gold'));
     if (m != null) {
       if (m > 0) out.push(ui.pill(`⏰ עד ${sup.cutoff} · עוד ${fmtDur(m)}`, m <= 60 ? 'bad' : m <= 180 ? 'warn' : 'info'));
-      else out.push(ui.pill(`⏰ ההזמנות נסגרו ב-${sup.cutoff}`, ''));
+      else {
+        // today's window is over: what matters now is the next order day
+        const nx = daysUntilOrder(sup, 1);
+        out.push(ui.pill(`📅 היום נסגר ב-${sup.cutoff}${nx != null ? ` · הבא: ${dayWord(nx)}` : ''}`, ''));
+      }
     }
   } else {
     const n = nextOrderLabel(sup);
@@ -242,12 +268,13 @@ function deliveryOptions() {
   return [0, 1, 2, 3].map(i => {
     const iso = ui.addDays(t, i), dn = `יום ${ui.DAYS_SHORT[ui.dayOfWeek(iso)]} ${ddmm(iso)}`;
     const label = i === 0 ? (late ? 'הבוקר' : 'היום') : i === 1 ? 'מחר' : i === 2 ? 'מחרתיים' : `יום ${ui.DAYS_SHORT[ui.dayOfWeek(iso)]}`;
-    const phrase = i === 0 ? `להיום, ${dn}` : i === 1 ? `למחר, ${dn}` : i === 2 ? `למחרתיים, ${dn}` : `ל${dn}`;
+    const phrase = i === 0 ? (late ? `לבוקר, ${dn}` : `להיום, ${dn}`) : i === 1 ? `למחר, ${dn}` : i === 2 ? `למחרתיים, ${dn}` : `ל${dn}`;
     return { iso, label, phrase, date: ddmm(iso), def: late ? i === 0 : i === 1 };
   });
 }
 function buildMessage(ctx, sup, lines, phrase) {
   const me = meOf(ctx).name || '';
+  // plain text on purpose: WhatsApp *bold* markers look like stray stars in the RTL editor above
   const body = lines.map(l => `• ${l.name} – ${qtyTxt(l.qty, l.unit)}${l.note ? ` (${l.note})` : ''}`);
   return [
     sup && sup.contact ? `שלום ${sup.contact} 👋` : 'שלום 👋',
@@ -265,7 +292,7 @@ function addOne(ctx, item) {
   const store = ctx.store;
   const q0 = Number(item.qty) > 0 ? r2(item.qty) : null;
   let p = item.productId ? store.get('products', item.productId) : null;
-  if (!p && item.name) p = findExact(ctx, item.name);
+  if (!p && item.name && !item.free) p = item.guess ? findLikely(ctx, item.name) : findExact(ctx, item.name);
   const me = meOf(ctx);
   const who = { addedBy: me.name || '', addedById: me.id || null, addedAt: nowISO() };
   let prev, doc;
@@ -276,6 +303,7 @@ function addOne(ctx, item) {
     doc = prev
       ? { ...prev, qty: r2(Number(prev.qty) + q), note: mergeNote(prev.note, item.note) }
       : { id: p.id, productId: p.id, name: p.name, unit: item.unit || p.unit || '', supplierId: p.supplierId || item.supplierId || null, qty: q, note: item.note || '', ...who };
+    if (prev && !doc.via && item.via) doc.via = item.via;
   } else {
     const name = String(item.name || '').trim();
     if (!name) return null;
@@ -284,7 +312,9 @@ function addOne(ctx, item) {
     doc = prev
       ? { ...prev, qty: r2(Number(prev.qty) + q), note: mergeNote(prev.note, item.note), supplierId: prev.supplierId || item.supplierId || null }
       : { productId: null, name, unit: item.unit || '', supplierId: item.supplierId || null, qty: q, note: item.note || '', ...who };
+    if (prev && !doc.via && item.via) doc.via = item.via;
   }
+  if (!prev && item.via) doc.via = item.via;
   const saved = store.put('cart', clean(doc));
   markFlash(saved.id);
   return { saved, prev: prev ? clean(prev) : null };
@@ -293,20 +323,26 @@ function undoAdds(ctx, res) {
   for (const r of res.slice().reverse()) r.prev ? ctx.store.put('cart', r.prev) : ctx.store.remove('cart', r.saved.id);
 }
 // Public: other modules call ctx.module('orders').addToCart(ctx, {...})
-export function addToCart(ctx, item = {}, { silent = false } = {}) {
-  const r = addOne(ctx, item);
+// item.via: where it came from ('board' = the team board), shown on the line, never sent to the supplier.
+// onUndo: called when the person taps "ביטול" on the toast (so the caller can roll back its own state too).
+export function addToCart(ctx, item = {}, { silent = false, guess = true, onUndo } = {}) {
+  const r = addOne(ctx, { ...item, guess: guess && !item.productId });
   if (!r) return null;
   if (!silent) {
     ui.haptic(12);
-    toastOnce(`נוסף לרשימה ✓ ${r.saved.name} · ${qtyTxt(r.saved.qty, r.saved.unit)}`, { kind: 'ok', action: 'ביטול', onAction: () => undoAdds(ctx, [r]) });
+    const added = r.prev ? r2(Number(r.saved.qty) - Number(r.prev.qty)) : r.saved.qty;
+    const msg = r.prev
+      ? `נוסף לרשימה ✓ ${r.saved.name} +${qtyTxt(added, r.saved.unit)} (סה״כ ${qtyTxt(r.saved.qty, r.saved.unit)})`
+      : `נוסף לרשימה ✓ ${r.saved.name} · ${qtyTxt(r.saved.qty, r.saved.unit)}`;
+    toastOnce(msg, { kind: 'ok', action: 'ביטול', onAction: () => { undoAdds(ctx, [r]); onUndo && onUndo(); } });
   }
   return r.saved;
 }
-function addMany(ctx, items, msg) {
+function addMany(ctx, items, msg, onUndo) {
   const res = items.map(i => addOne(ctx, i)).filter(Boolean);
   if (!res.length) return [];
   ui.haptic(18);
-  toastOnce(msg || `נוספו לרשימה ${res.length} פריטים ✓`, { kind: 'ok', action: 'ביטול', onAction: () => undoAdds(ctx, res), ms: 4200 });
+  toastOnce(msg || `נוספו לרשימה ${res.length} פריטים ✓`, { kind: 'ok', action: 'ביטול', onAction: () => { undoAdds(ctx, res); onUndo && onUndo(); }, ms: 4200 });
   return res;
 }
 function removeLine(ctx, item) {
@@ -391,7 +427,7 @@ function quickAdd(ctx, { autofocus = false, onAdded } = {}) {
     if (!o) return;
     if (o.kind === 'all') addMany(ctx, o.items.map(it => ({ productId: it.product && it.product.id, name: it.name, qty: it.qty, unit: it.unit })));
     else if (o.kind === 'prod') addToCart(ctx, { productId: o.p.id, qty: o.qty, unit: o.unit !== o.p.unit ? o.unit : undefined });
-    else addToCart(ctx, { name: o.name, qty: o.qty, unit: o.unit });
+    else addToCart(ctx, { name: o.name, qty: o.qty, unit: o.unit, free: true });
     input.value = '';
     refresh();
     input.focus({ preventScroll: true });
@@ -400,6 +436,7 @@ function quickAdd(ctx, { autofocus = false, onAdded } = {}) {
   function commit() {
     if (!input.value.trim()) { input.focus(); return; }
     if (!opts.length) refresh();
+    if (!opts.length) { toastOnce('מה להוסיף? למשל "10 קמח" או "2 ארגזים עגבניות"'); return; }
     choose(opts[sel]);
   }
   function listen() {
@@ -415,16 +452,16 @@ function quickAdd(ctx, { autofocus = false, onAdded } = {}) {
         refresh();
       };
       rec.onerror = e => {
-        if (e.error === 'not-allowed' || e.error === 'service-not-allowed') toast('צריך לאשר גישה למיקרופון 🎤', { kind: 'warn' });
-        else if (e.error === 'no-speech') toast('לא שמעתי כלום… ננסה שוב?');
-        else if (e.error !== 'aborted') toast('לא הצלחתי לשמוע, אפשר להקליד', { kind: 'warn' });
+        if (e.error === 'not-allowed' || e.error === 'service-not-allowed') toastOnce('צריך לאשר גישה למיקרופון 🎤', { kind: 'warn' });
+        else if (e.error === 'no-speech') toastOnce('לא שמעתי כלום… ננסה שוב?');
+        else if (e.error !== 'aborted') toastOnce('לא הצלחתי לשמוע, אפשר להקליד', { kind: 'warn' });
       };
       rec.onend = () => { rec = null; mic.classList.remove('on'); input.placeholder = 'מה חסר? "10 קמח, 2 שמרים"…'; if (input.value.trim()) { input.focus({ preventScroll: true }); refresh(); } };
       rec.start();
       mic.classList.add('on');
       input.placeholder = 'מקשיב… "10 קמח ו-2 שמרים"';
       ui.haptic(10);
-    } catch (e) { rec = null; mic.classList.remove('on'); toast('ההקלטה לא זמינה במכשיר הזה', { kind: 'warn' }); }
+    } catch (e) { rec = null; mic.classList.remove('on'); toastOnce('ההקלטה לא זמינה במכשיר הזה', { kind: 'warn' }); }
   }
   el.focus = () => input.focus();
   el.stopVoice = () => { if (rec) try { rec.abort(); } catch { /* ignore */ } };
@@ -455,7 +492,7 @@ function openQuickSheet(ctx) {
   const body = h('div', { class: 'm-orders' }, qa, freqChips(ctx), count);
   const off = ctx.store.on('cart', paintCount);
   paintCount();
-  const m = modal({ title: 'מה צריך להזמין? 🧺', body, onClose: () => { off(); qa.stopVoice(); } });
+  const m = sheet({ title: 'מה צריך להזמין? 🧺', body, onClose: () => { off(); qa.stopVoice(); } });
 }
 
 // ---------- screen: the list ----------
@@ -472,8 +509,13 @@ function groupsOf(ctx) {
   const rank = g => {
     if (!g.sup) return [9, 0];
     const d = daysUntilOrder(g.sup);
-    if (d === 0) { const m = minsToCutoff(g.sup); return [m != null && m < 0 ? 1 : 0, m == null ? 9999 : m]; }
-    return [2, d == null ? 9 : d];
+    if (d === 0) {
+      const m = minsToCutoff(g.sup);
+      if (m == null || m > 0) return [0, m == null ? 9999 : m];
+      const nx = daysUntilOrder(g.sup, 1);
+      return [2, nx == null ? 99999 : nx * 1440 + cutMin(g.sup)];
+    }
+    return [2, d == null ? 99999 : d * 1440 + cutMin(g.sup)];
   };
   groups.sort((a, b) => { const x = rank(a), y = rank(b); return x[0] - y[0] || x[1] - y[1] || byName(a.sup || {}, b.sup || {}); });
   return groups;
@@ -522,12 +564,13 @@ function lineEl(ctx, item, sup) {
       h('div', { class: 'ol-name' }, item.name),
       h('div', { class: 'ol-who' }, personAvatar(ctx, item.addedBy, item.addedById, 'xs'),
         h('span', `${firstName(item.addedBy) || 'מישהו'} · ${ui.relTime(item.addedAt || item._at)}`),
-        edited && h('span', { class: 'ol-ed' }, ` · עודכן ע״י ${firstName(item._by)}`)),
+        item.via === 'board' && h('span', { class: 'ol-via' }, '💬 מהלוח'),
+        edited && h('span', { class: 'ol-ed' }, `· עודכן ע״י ${firstName(item._by)}`)),
       item.note ? h('div', { class: 'ol-note' }, '✎ ' + item.note) : null,
       !sup && h('button', { class: 'chip mo-assign', type: 'button', onClick: e => { e.stopPropagation(); assignSupplier(ctx, item); } }, '🔗 שייך לספק')),
     h('div', { class: 'ol-qty' },
       ui.stepper(item.qty, v => { if (v <= 0) removeLine(ctx, item); else ctx.store.update('cart', item.id, { qty: v }); }, { step, min: 0, unit: item.unit }),
-      item.unit ? h('span', { class: 'ol-unit' }, item.unit) : null));
+      item.unit ? h('span', { class: 'ol-unit' }, unitFor(item.qty, item.unit)) : null));
   const wrap = h('div', { class: 'ol-wrap' }, h('div', { class: 'ol-bg', 'aria-hidden': 'true' }, h('span', '🗑️ הסרה'), h('span', 'הסרה 🗑️')), row);
   swipeable(wrap, row, () => removeLine(ctx, item));
   return wrap;
@@ -535,7 +578,7 @@ function lineEl(ctx, item, sup) {
 
 function groupEl(ctx, g) {
   const { sup, items } = g;
-  const today = sup && isOrderDay(sup);
+  const today = sup && openToday(sup);
   const head = h('div', { class: 'og-head' },
     emojiDot(sup ? sup.emoji || '🚚' : '❔', 'lg'),
     h('div', { class: 'grow' },
@@ -546,7 +589,8 @@ function groupEl(ctx, g) {
     ? h('div', { class: 'og-foot' },
       sup.minOrder ? h('div', { class: 'og-min' }, `💡 מינימום הזמנה: ${sup.minOrder}`) : null,
       h('button', { class: 'btn wa big og-send', type: 'button', onClick: () => openSend(ctx, sup.id) }, waIcon(), 'שליחה בווצאפ'))
-    : h('div', { class: 'og-foot' }, h('p', { class: 'og-hint' }, 'שייכו כל פריט לספק, ואז אפשר לשלוח. 👆'));
+    : h('div', { class: 'og-foot' }, h('p', { class: 'og-hint' }, 'שייכו כל פריט לספק, ואז אפשר לשלוח. 👆'),
+      h('button', { class: 'btn ghost sm og-share', type: 'button', onClick: () => ui.shareText(['🧺 צריך להזמין · מאפיית הגבול', '', ...items.map(i => `• ${i.name} – ${qtyTxt(i.qty, i.unit)}${i.note ? ` (${i.note})` : ''}`)].join('\n'), 'צריך להזמין') }, '📤 או לשתף את הפריטים האלה כטקסט'));
   return h('div', { class: 'card og' + (today ? ' today' : '') + (!sup ? ' nosup' : '') }, head, h('div', { class: 'og-lines' }, items.map(i => lineEl(ctx, i, sup))), foot);
 }
 function waIcon() {
@@ -621,7 +665,7 @@ async function editLine(ctx, item) {
   const v = await formDialog(`${prodEmoji(ctx, item)} ${item.name}`, fields, { extra: h('div', { class: 'm-orders mo-extra' }, meta, del) });
   if (!v) return;
   const cur = ctx.store.get('cart', item.id);
-  if (!cur) return;
+  if (!cur) { toastOnce(`"${item.name}" כבר ירד מהרשימה (אולי נשלח בינתיים)`, { kind: 'warn' }); return; }
   const qty = Number(v.qty);
   if (!(qty > 0)) { removeLine(ctx, cur); return; }
   ctx.store.put('cart', clean({ ...cur, qty: r2(qty), unit: v.unit, note: v.note, supplierId: v.supplierId || null, name: v.name || cur.name }));
@@ -654,25 +698,25 @@ function assignSupplier(ctx, item) {
   };
   const body = h('div', { class: 'm-orders' },
     sups.length ? h('div', { class: 'mo-pick' }, sups.map(s => h('button', { class: 'mo-pick-btn', type: 'button', onClick: () => pick(s.id) },
-      emojiDot(s.emoji), h('span', { class: 'grow' }, s.name), isOrderDay(s) && ui.pill('היום', 'gold'))))
+      emojiDot(s.emoji), h('span', { class: 'grow' }, s.name), openToday(s) && ui.pill('היום', 'gold'))))
       : ui.empty('🚚', 'עוד אין ספקים.', ctx.isManager() ? h('button', { class: 'btn primary', type: 'button', onClick: () => { m.close(); editSupplier(ctx, null); } }, '+ ספק ראשון') : h('p', { class: 'muted' }, 'מנהל יכול להוסיף ספקים במסך "ספקים".')),
     isFree && ctx.isManager() && sups.length ? h('label', { class: 'mo-remember' }, remember, h('span', `לשמור את "${item.name}" בקטלוג של הספק לפעם הבאה`)) : null);
-  m = modal({ title: `למי שייך "${item.name}"?`, body });
+  m = sheet({ title: `למי שייך "${item.name}"?`, body });
 }
 
 // ---------- send to supplier ----------
 function openSend(ctx, supId) {
   const store = ctx.store;
   let sup = supOf(ctx, supId);
-  const items = cartList(ctx).filter(c => c.supplierId === supId);
-  if (!sup || !items.length) { toast('אין מה לשלוח לספק הזה'); return; }
+  let items = cartList(ctx).filter(c => c.supplierId === supId);
+  if (!sup || !items.length) { toastOnce('אין מה לשלוח לספק הזה'); return; }
   const included = new Set(items.map(i => i.id));
   const opts = deliveryOptions();
   let di = Math.max(0, opts.findIndex(o => o.def));
   let dirty = false;
   const ta = h('textarea', { class: 'snd-text', rows: 10, dir: 'rtl', 'aria-label': 'ההודעה לספק', onInput: () => { dirty = true; grow(); } });
   const grow = () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight + 4, window.innerHeight * 0.5) + 'px'; };
-  const linesNow = () => items.filter(i => included.has(i.id)).map(i => store.get('cart', i.id) || i);
+  const linesNow = () => items.filter(i => included.has(i.id)).map(i => store.get('cart', i.id)).filter(c => c && Number(c.qty) > 0);
   const regen = () => { ta.value = buildMessage(ctx, sup, linesNow(), opts[di].phrase); dirty = false; requestAnimationFrame(grow); };
 
   const phoneBox = h('div');
@@ -685,9 +729,9 @@ function openSend(ctx, supId) {
     const inp = h('input', { type: 'tel', inputmode: 'tel', dir: 'ltr', placeholder: '050-0000000', autocomplete: 'off', class: 'snd-phone' });
     const save = () => {
       const ph = inp.value.trim();
-      if (ui.normPhone(ph).length < 11) { inp.classList.add('bad'); toast('המספר נראה קצר מדי', { kind: 'warn' }); return; }
+      if (ui.normPhone(ph).length < 11) { inp.classList.add('bad'); toastOnce('המספר נראה קצר מדי', { kind: 'warn' }); return; }
       sup = store.update('suppliers', sup.id, { phone: ph });
-      toast('המספר נשמר לספק ✓', { kind: 'ok' });
+      toastOnce('המספר נשמר לספק ✓', { kind: 'ok' });
       paintPhone();
     };
     inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); save(); } });
@@ -707,19 +751,51 @@ function openSend(ctx, supId) {
   }, o.label, h('span', { class: 'snd-date num' }, o.date))));
 
   const lineChips = h('div', { class: 'snd-lines' });
-  const paintLines = () => mount(lineChips, items.map(i => h('button', {
+  const linesLbl = h('div', { class: 'snd-lbl' });
+  const linesWrap = h('div', null, linesLbl, lineChips);
+  const paintLines = () => { linesWrap.hidden = items.length <= 1; linesLbl.textContent = `📦 מה נכנס להזמנה (${included.size}/${items.length})`; mount(lineChips, items.map(i => h('button', {
     class: 'snd-line' + (included.has(i.id) ? ' on' : ''), type: 'button',
     onClick: () => {
-      if (included.has(i.id)) { if (included.size === 1) { toast('צריך לפחות פריט אחד'); return; } included.delete(i.id); } else included.add(i.id);
+      if (included.has(i.id)) { if (included.size === 1) { toastOnce('צריך לפחות פריט אחד'); return; } included.delete(i.id); } else included.add(i.id);
       paintLines();
-      if (dirty) toast('בנינו את ההודעה מחדש');
+      if (dirty) toastOnce('בנינו את ההודעה מחדש');
       regen();
     },
-  }, h('span', { class: 'check' + (included.has(i.id) ? ' on' : '') }, included.has(i.id) ? '✓' : ''), h('span', { class: 'grow' }, i.name), h('b', { class: 'num' }, qtyTxt(i.qty, i.unit)))));
+  }, h('span', { class: 'check' + (included.has(i.id) ? ' on' : '') }, included.has(i.id) ? '✓' : ''), h('span', { class: 'grow' }, i.name), h('b', qtyEl(i.qty, i.unit))))); };
 
   const body = h('div', { class: 'm-orders snd' });
   const foot = h('div', { class: 'modal-actions m-orders snd-foot' });
-  const m = modal({ title: `${sup.emoji || '🚚'} הזמנה מ${sup.name}`, body });
+  // Live: if someone else adds, changes or sends these lines while this sheet is open, follow along.
+  const sync = () => {
+    if (state === 'gone') return;
+    const now = cartList(ctx).filter(c => c.supplierId === supId);
+    const before = new Set(items.map(i => i.id));
+    const added = now.filter(c => !before.has(c.id));
+    const changed = added.length || items.some(i => { const c = now.find(x => x.id === i.id); return !c || c.qty !== i.qty || c.unit !== i.unit || c.note !== i.note || c.name !== i.name; });
+    if (!changed) return;
+    added.forEach(c => included.add(c.id));
+    for (const id of [...included]) if (!now.some(c => c.id === id)) included.delete(id);
+    items = now;
+    if (!now.length) { gone(); return; }
+    if (!included.size) now.forEach(c => included.add(c.id));
+    if (added.length) toastOnce(`${firstName(added[0].addedBy) || 'מישהו'} הוסיף/ה ${added.map(c => c.name).join(', ')} להזמנה`, { kind: 'ok' });
+    // patch in place (no re-mount), so a half-typed message keeps its focus
+    if (state === 'compose') { paintLines(); if (!dirty) regen(); else toastOnce('הרשימה השתנתה בזמן שערכת', { ms: 6000, action: 'לעדכן הודעה', onAction: regen }); }
+  };
+  const gone = () => {
+    state = 'gone';
+    try { sessionStorage.removeItem(SS_PENDING); } catch { /* ignore */ }
+    const o = ctx.store.list('orders').filter(x => x.supplierId === supId && Date.now() - new Date(x.sentAt).getTime() < 30 * 60000).sort((a, b) => String(b.sentAt).localeCompare(String(a.sentAt)))[0];
+    mount(body, h('div', { class: 'snd-ask' },
+      h('div', { class: 'snd-ask-art', 'aria-hidden': 'true' }, '🙌'),
+      h('h3', o ? `${firstName(o.sentBy) || 'מישהו'} כבר שלח/ה את ההזמנה` : 'הפריטים ירדו מהרשימה'),
+      h('p', { class: 'muted' }, o ? `ההזמנה ל${sup.name} יצאה ${ui.relTime(o.sentAt)}. אין צורך לשלוח שוב.` : 'מישהו הוריד אותם בינתיים. אין מה לשלוח.')));
+    mount(foot,
+      o && h('button', { class: 'btn ghost', type: 'button', onClick: () => { m.close(); ctx.nav('orders/history'); } }, '🧾 להיסטוריה'),
+      h('button', { class: 'btn primary', type: 'button', onClick: () => m.close() }, 'סגירה'));
+  };
+  const offSync = store.on('cart', sync);
+  const m = sheet({ title: `${sup.emoji || '🚚'} הזמנה מ${sup.name}`, body, onClose: () => offSync() });
   m.el.appendChild(foot);
   let state = 'compose';
 
@@ -728,7 +804,7 @@ function openSend(ctx, supId) {
     mount(body,
       phoneBox,
       h('div', { class: 'snd-lbl' }, '🚚 לאיזה יום?'), dayChips,
-      items.length > 1 ? [h('div', { class: 'snd-lbl' }, `📦 מה נכנס להזמנה (${included.size}/${items.length})`), lineChips] : null,
+      linesWrap,
       h('div', { class: 'snd-lbl' }, '💬 ההודעה (אפשר לערוך)'), ta,
       sup.minOrder ? h('p', { class: 'og-min' }, `💡 מינימום הזמנה: ${sup.minOrder}`) : null);
     mount(foot,
@@ -739,11 +815,13 @@ function openSend(ctx, supId) {
   };
   const pending = () => ({ supplierId: sup.id, ids: [...included], text: ta.value, delivery: opts[di].iso, at: Date.now() });
   async function copy() {
-    try { await navigator.clipboard.writeText(ta.value); toast('ההודעה הועתקה ✓ אפשר להדביק בכל מקום', { kind: 'ok' }); }
-    catch { ta.select(); document.execCommand && document.execCommand('copy'); toast('סמנו והעתיקו את הטקסט'); }
+    if (!linesNow().length) { gone(); return; }
+    try { await navigator.clipboard.writeText(ta.value); toastOnce('ההודעה הועתקה ✓ אפשר להדביק בכל מקום', { kind: 'ok' }); }
+    catch { ta.select(); document.execCommand && document.execCommand('copy'); toastOnce('סמנו והעתיקו את הטקסט'); }
     askSent(pending(), 'copy');
   }
   function openWa() {
+    if (!linesNow().length) { sync(); if (state !== 'gone') gone(); return; }
     const p = pending();
     try { sessionStorage.setItem(SS_PENDING, JSON.stringify(p)); } catch { /* ignore */ }
     ui.openWhatsApp(sup.phone || '', ta.value);
@@ -769,7 +847,7 @@ function markSent(ctx, p) {
   const store = ctx.store;
   const sup = supOf(ctx, p.supplierId) || { id: p.supplierId, name: 'ספק' };
   const items = (p.ids || []).map(id => store.get('cart', id)).filter(c => c && Number(c.qty) > 0);
-  if (!items.length) { toast('הפריטים כבר לא ברשימה (אולי מישהו כבר שלח)'); return; }
+  if (!items.length) { toastOnce('הפריטים כבר לא ברשימה (אולי מישהו כבר שלח)'); return; }
   const me = meOf(ctx);
   const order = store.put('orders', {
     supplierId: sup.id, supplierName: sup.name, supplierEmoji: sup.emoji || '',
@@ -799,7 +877,9 @@ function confetti() {
   const E = ['🥐', '🥖', '🧀', '🌾', '✨', '🥨', '🎉'];
   const box = h('div', { class: 'm-orders mo-confetti', 'aria-hidden': 'true' });
   for (let i = 0; i < 22; i++) {
-    box.appendChild(h('span', { style: { left: Math.random() * 100 + '%', animationDelay: Math.random() * 0.35 + 's', animationDuration: 1.1 + Math.random() * 0.8 + 's', fontSize: 18 + Math.random() * 16 + 'px', '--r': (Math.random() * 720 - 360) + 'deg' } }, E[i % E.length]));
+    const sp = h('span', { style: { left: Math.random() * 100 + '%', animationDelay: Math.random() * 0.35 + 's', animationDuration: 1.1 + Math.random() * 0.8 + 's', fontSize: 18 + Math.random() * 16 + 'px' } }, E[i % E.length]);
+    sp.style.setProperty('--r', (Math.random() * 720 - 360).toFixed(0) + 'deg'); // custom properties need setProperty
+    box.appendChild(sp);
   }
   document.body.appendChild(box);
   setTimeout(() => box.remove(), 2400);
@@ -823,8 +903,7 @@ function renderCatalog(body, ctx) {
     const prods = allProds(ctx);
     if (view.catSup !== 'all' && view.catSup !== 'none' && !sups.some(s => s.id === view.catSup)) view.catSup = 'all';
     const hasNone = prods.some(p => !p.supplierId || !sups.some(s => s.id === p.supplierId));
-    mount(chips,
-      h('button', { class: 'chip' + (view.catSup === 'all' ? ' on' : ''), type: 'button', onClick: () => { view.catSup = 'all'; paint(); } }, 'הכול'),
+    mount(chips, sups.length > 0 && h('button', { class: 'chip' + (view.catSup === 'all' ? ' on' : ''), type: 'button', onClick: () => { view.catSup = 'all'; paint(); } }, 'הכול'),
       sups.map(s => h('button', { class: 'chip' + (view.catSup === s.id ? ' on' : ''), type: 'button', onClick: () => { view.catSup = s.id; paint(); } }, s.emoji || '🚚', ' ', s.name)),
       hasNone && h('button', { class: 'chip' + (view.catSup === 'none' ? ' on' : ''), type: 'button', onClick: () => { view.catSup = 'none'; paint(); } }, '❔ בלי ספק'));
     if (!prods.length) {
@@ -835,7 +914,7 @@ function renderCatalog(body, ctx) {
     }
     const q = view.catSearch.trim();
     let shown = prods;
-    if (view.catSup === 'none') shown = shown.filter(p => !p.supplierId || !sups.some(s => s.id === p.supplierId));
+    if (q) { /* a search looks everywhere */ } else if (view.catSup === 'none') shown = shown.filter(p => !p.supplierId || !sups.some(s => s.id === p.supplierId));
     else if (view.catSup !== 'all') shown = shown.filter(p => p.supplierId === view.catSup);
     if (q) { const qn = norm(q); shown = shown.map(p => ({ p, s: scoreProduct(qn, p, {}) || (norm(p.category).includes(qn) ? 40 : 0) })).filter(x => x.s > 0).map(x => x.p); }
     if (!shown.length) {
@@ -847,15 +926,16 @@ function renderCatalog(body, ctx) {
     }
     // group: by supplier when showing all, by category inside a supplier
     const groups = new Map();
-    const keyOf = p => (view.catSup === 'all' ? (sups.some(s => s.id === p.supplierId) ? p.supplierId : '') : (p.category || 'כללי'));
+    const byAll = view.catSup === 'all' || !!q;
+    const keyOf = p => (byAll ? (sups.some(s => s.id === p.supplierId) ? p.supplierId : '') : (p.category || 'כללי'));
     shown.sort((a, b) => String(a.category || '').localeCompare(String(b.category || ''), 'he') || byName(a, b));
     for (const p of shown) { const k = keyOf(p); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(p); }
     let keys = [...groups.keys()];
-    if (view.catSup === 'all') keys.sort((a, b) => (a === '') - (b === '') || byName(supOf(ctx, a) || {}, supOf(ctx, b) || {}));
+    if (byAll) keys.sort((a, b) => (a === '') - (b === '') || byName(supOf(ctx, a) || {}, supOf(ctx, b) || {}));
     else keys.sort((a, b) => a.localeCompare(b, 'he'));
     mount(list, keys.map(k => {
-      const s = view.catSup === 'all' ? supOf(ctx, k) : null;
-      const title = view.catSup === 'all' ? (s ? `${s.emoji || '🚚'} ${s.name}` : '❔ בלי ספק') : k;
+      const s = byAll ? supOf(ctx, k) : null;
+      const title = byAll ? (s ? `${s.emoji || '🚚'} ${s.name}` : '❔ בלי ספק') : k;
       return h('div', { class: 'card mo-cat' }, h('div', { class: 'mo-cat-h' }, h('span', title), h('small', { class: 'muted' }, `${groups.get(k).length}`)),
         groups.get(k).map(p => productRow(ctx, p)));
     }), h('p', { class: 'mo-tip' }, '💡 לחיצה על מוצר מוסיפה אותו לרשימה. לחיצה נוספת = עוד אחד.'));
@@ -887,10 +967,16 @@ async function editProduct(ctx, p, preset = {}) {
   const del = p ? h('button', { class: 'btn danger ghost block', type: 'button', onClick: async e => {
     const modalEl = e.currentTarget.closest('.modal');
     if (!(await confirmDialog(`למחוק את "${p.name}" מהקטלוג? (אם הוא ברשימה, הוא נשאר שם)`, { danger: true, ok: 'מחיקה' }))) return;
+    const keep = clean(ctx.store.get('products', p.id) || p);
     ctx.store.remove('products', p.id);
     const c = ctx.store.get('cart', p.id);
     if (c) ctx.store.put('cart', clean({ ...c, productId: null }));
-    toast('המוצר נמחק');
+    toastOnce(`"${p.name}" נמחק מהקטלוג`, { ms: 5000, action: 'ביטול', onAction: () => {
+      ctx.store.put('products', keep);
+      const c2 = ctx.store.get('cart', p.id);
+      if (c2) ctx.store.update('cart', p.id, { productId: p.id });
+      toastOnce('חזר לקטלוג ✓', { kind: 'ok' });
+    } });
     modalEl && modalEl.querySelector('.modal-head .icon-btn').click();
   } }, '🗑️ מחיקת המוצר') : null;
   const v = await formDialog(p ? 'עריכת מוצר' : 'מוצר חדש', [
@@ -911,7 +997,7 @@ async function editProduct(ctx, p, preset = {}) {
   const saved = ctx.store.put('products', { ...(p ? clean(p) : {}), ...data, id: p ? p.id : undefined });
   const c = ctx.store.get('cart', saved.id);
   if (c) ctx.store.update('cart', c.id, { name: saved.name, supplierId: saved.supplierId });
-  toast(p ? 'נשמר ✓' : `"${saved.name}" נוסף לקטלוג ✓`, { kind: 'ok' });
+  toastOnce(p ? 'נשמר ✓' : `"${saved.name}" נוסף לקטלוג ✓`, { kind: 'ok' });
 }
 
 // ---------- stock count walkthrough ----------
@@ -920,7 +1006,7 @@ function openCount(ctx) {
   const box = h('div', { class: 'm-orders cnt' });
   let stage = 'pick', list = [], idx = 0, vals = {}, skipped = 0, sup = null, cur = '';
   let onKey = null;
-  const m = modal({ title: '📋 ספירת מלאי', body: box, onClose: () => onKey && document.removeEventListener('keydown', onKey) });
+  const m = sheet({ title: '📋 ספירת מלאי', body: box, onClose: () => onKey && document.removeEventListener('keydown', onKey) });
   const cartQty = id => { const c = ctx.store.get('cart', id); return c ? Number(c.qty) || 0 : 0; };
   const stepOf = p => Number(p.step) || 1;
   const ceilStep = (n, st) => r2(Math.ceil(n / st - 1e-9) * st);
@@ -932,7 +1018,7 @@ function openCount(ctx) {
     const all = allProds(ctx).filter(p => (s === 'all' ? true : p.supplierId === s.id));
     list = all.filter(p => Number(p.par) > 0).sort((a, b) => String(a.category || '').localeCompare(String(b.category || ''), 'he') || byName(a, b));
     skipped = all.length - list.length;
-    if (!list.length) { toast(all.length ? 'לאף מוצר כאן אין יעד מלאי. מגדירים אותו בעריכת המוצר בקטלוג.' : 'אין מוצרים לספק הזה', { kind: 'warn', ms: 4500 }); return; }
+    if (!list.length) { toastOnce(all.length ? 'לאף מוצר כאן אין יעד מלאי. מגדירים אותו בעריכת המוצר בקטלוג.' : 'אין מוצרים לספק הזה', { kind: 'warn', ms: 4500 }); return; }
     idx = 0; vals = {}; cur = ''; stage = 'walk'; render();
   }
   function pickView() {
@@ -942,8 +1028,8 @@ function openCount(ctx) {
     return [
       h('p', { class: 'cnt-intro' }, 'בוחרים ספק, עוברים על המדף מוצר-מוצר, ואנחנו מחשבים כמה צריך להזמין. 💪'),
       h('div', { class: 'mo-pick' },
-        sups.filter(s => n(s)).sort((a, b) => isOrderDay(b) - isOrderDay(a)).map(s => h('button', { class: 'mo-pick-btn', type: 'button', onClick: () => start(s) },
-          emojiDot(s.emoji), h('span', { class: 'grow' }, s.name, h('small', `${n(s)} מוצרים לספירה`)), isOrderDay(s) && ui.pill('מזמינים היום', 'gold'), h('span', { class: 'mo-chev' }, '‹'))),
+        sups.filter(s => n(s)).sort((a, b) => openToday(b) - openToday(a)).map(s => h('button', { class: 'mo-pick-btn', type: 'button', onClick: () => start(s) },
+          emojiDot(s.emoji), h('span', { class: 'grow' }, s.name, h('small', `${n(s)} מוצרים לספירה`)), openToday(s) && ui.pill('מזמינים היום', 'gold'), h('span', { class: 'mo-chev' }, '‹'))),
         prods.some(p => Number(p.par) > 0) && h('button', { class: 'mo-pick-btn', type: 'button', onClick: () => start('all') }, emojiDot('🏪'), h('span', { class: 'grow' }, 'כל המאפייה', h('small', `${prods.filter(p => Number(p.par) > 0).length} מוצרים`)), h('span', { class: 'mo-chev' }, '‹'))),
       !prods.some(p => Number(p.par) > 0) && ui.empty('🎯', 'כדי לספור צריך "יעד מלאי" למוצרים. מגדירים אותו בעריכת מוצר בקטלוג.'),
     ];
@@ -973,10 +1059,11 @@ function openCount(ctx) {
     const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', '⌫'];
     onKey && document.removeEventListener('keydown', onKey);
     onKey = e => {
-      if (stage !== 'walk' || e.target.tagName === 'INPUT') return;
+      if (stage !== 'walk' || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
       if (/^[0-9.]$/.test(e.key)) press(e.key);
+      else if (e.key === ',') press('.');
       else if (e.key === 'Backspace') press('⌫');
-      else if (e.key === 'Enter') next();
+      else if (e.key === 'Enter') { e.preventDefault(); next(); } // a focused button must not also get a click
     };
     document.addEventListener('keydown', onKey);
     upd();
@@ -987,7 +1074,7 @@ function openCount(ctx) {
       h('div', { class: 'cnt-card' },
         h('div', { class: 'cnt-emo' }, p.emoji || guessEmoji(p.name) || '📦'),
         h('div', { class: 'cnt-name' }, p.name),
-        h('div', { class: 'cnt-q' }, `כמה ${p.unit || 'יח׳'} יש עכשיו?`),
+        h('div', { class: 'cnt-q' }, `כמה ${unitsWord(p.unit)} יש עכשיו?`),
         h('div', { class: 'cnt-disp' }, disp, h('span', { class: 'cnt-unit' }, p.unit || '')),
         needEl),
       h('div', { class: 'cnt-pad', dir: 'ltr' }, keys.map(k => h('button', { class: 'cnt-key' + (k === '⌫' ? ' fn' : ''), type: 'button', onClick: () => press(k) }, k))),
@@ -1051,7 +1138,7 @@ function renderSuppliers(body, ctx) {
   mount(body, list, fab);
   const paint = () => {
     const y = window.scrollY;
-    const sups = allSups(ctx).sort((a, b) => isOrderDay(b) - isOrderDay(a) || byName(a, b));
+    const sups = allSups(ctx).sort((a, b) => openToday(b) - openToday(a) || byName(a, b));
     const prods = allProds(ctx), cart = cartList(ctx);
     if (!sups.length) {
       mount(list, ui.empty('🚚', 'עוד אין ספקים. מוסיפים פעם אחת (שם, טלפון, ימי הזמנה) ומעכשיו שולחים הזמנה בלחיצה.',
@@ -1063,14 +1150,15 @@ function renderSuppliers(body, ctx) {
     mount(list, sups.map(s => {
       const np = prods.filter(p => p.supplierId === s.id).length;
       const nc = cart.filter(c => c.supplierId === s.id).length;
-      return h('div', { class: 'card mo-sup' + (isOrderDay(s) ? ' today' : '') },
+      return h('div', { class: 'card mo-sup' + (openToday(s) ? ' today' : '') },
         h('div', { class: 'row' }, emojiDot(s.emoji, 'lg'),
           h('div', { class: 'grow' }, h('h3', s.name), h('div', { class: 'muted' }, [s.contact, s.phone && h('span', { class: 'num' }, s.phone)].filter(Boolean).reduce((a, x, i) => (i ? [...a, ' · ', x] : [x]), []), !s.contact && !s.phone ? 'אין עדיין פרטי קשר' : null)),
           s.phone && h('a', { class: 'icon-btn mo-call', href: 'tel:' + String(s.phone).replace(/[^\d+]/g, ''), 'aria-label': 'חיוג' }, '📞'),
           s.phone && h('button', { class: 'icon-btn mo-wa', type: 'button', 'aria-label': 'ווצאפ', onClick: () => ui.openWhatsApp(s.phone, '') }, waIcon()),
           ctx.isManager() && h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'עריכה', onClick: () => editSupplier(ctx, s) }, '✎')),
         h('div', { class: 'mo-days' }, ui.DAYS_SHORT.map((d, i) => h('span', { class: 'mo-day' + (isOrderDay(s, i) ? ' on' : '') + (i === today ? ' now' : '') }, d))),
-        h('div', { class: 'og-pills' }, supPills(s), ui.pill(`📦 ${np} מוצרים`, ''), s.minOrder && ui.pill(`מינימום ${s.minOrder}`, ''), !s.phone && ui.pill('📱 חסר טלפון', 'warn')),
+        h('div', { class: 'og-pills' }, supPills(s), ui.pill(`📦 ${np} מוצרים`, ''), s.minOrder && ui.pill(`מינימום ${s.minOrder}`, ''),
+          !s.phone && (ctx.isManager() ? h('button', { class: 'pill warn mo-pill-btn', type: 'button', onClick: () => editSupplier(ctx, s) }, '📱 חסר טלפון · להוסיף') : ui.pill('📱 חסר טלפון', 'warn'))),
         s.note ? h('p', { class: 'mo-sup-note' }, '📝 ' + s.note) : null,
         nc ? h('button', { class: 'btn ghost sm mo-sup-cart', type: 'button', onClick: () => ctx.nav('orders') }, `🧺 ${nc} ברשימה · לשליחה ←`) : null);
     }));
@@ -1086,10 +1174,20 @@ async function editSupplier(ctx, s) {
     const modalEl = e.currentTarget.closest('.modal');
     const np = allProds(ctx).filter(p => p.supplierId === s.id);
     if (!(await confirmDialog(`למחוק את ${s.name}?${np.length ? ` ${np.length} המוצרים שלו יישארו בקטלוג תחת "בלי ספק".` : ''}`, { danger: true, ok: 'מחיקה' }))) return;
+    const nc = cartList(ctx).filter(c => c.supplierId === s.id);
+    const keep = clean(ctx.store.get('suppliers', s.id) || s);
     np.forEach(p => ctx.store.update('products', p.id, { supplierId: null }));
-    cartList(ctx).filter(c => c.supplierId === s.id).forEach(c => ctx.store.update('cart', c.id, { supplierId: null }));
+    nc.forEach(c => ctx.store.update('cart', c.id, { supplierId: null }));
     ctx.store.remove('suppliers', s.id);
-    toast(`${s.name} נמחק`);
+    toastOnce(`${s.name} נמחק${nc.length ? ` · ${nc.length} פריטים ברשימה עברו ל"בלי ספק"` : ''}`, {
+      ms: 6000, action: 'ביטול',
+      onAction: () => {
+        ctx.store.put('suppliers', keep);
+        np.forEach(p => { if (ctx.store.get('products', p.id)) ctx.store.update('products', p.id, { supplierId: s.id }); });
+        nc.forEach(c => { if (ctx.store.get('cart', c.id)) ctx.store.update('cart', c.id, { supplierId: s.id }); });
+        toastOnce(`${s.name} חזר ✓`, { kind: 'ok' });
+      },
+    });
     modalEl && modalEl.querySelector('.modal-head .icon-btn').click();
   } }, '🗑️ מחיקת הספק') : null;
   const cur = s || { days: [], emoji: '' };
@@ -1105,7 +1203,7 @@ async function editSupplier(ctx, s) {
   ], { ok: s ? 'שמירה' : 'הוספה', extra: del && h('div', { class: 'm-orders mo-extra' }, del) });
   if (!v) return;
   const saved = ctx.store.put('suppliers', { ...(s ? clean(s) : {}), ...v, emoji: v.emoji || guessEmoji(v.name) || '🚚', id: s ? s.id : undefined });
-  toast(s ? 'נשמר ✓' : `${saved.name} נוסף ✓`, { kind: 'ok' });
+  toastOnce(s ? 'נשמר ✓' : `${saved.name} נוסף ✓`, { kind: 'ok' });
 }
 
 // ---------- screen: history ----------
@@ -1175,12 +1273,13 @@ function orderCard(ctx, o) {
   return h('div', { class: 'card mo-order' + (old ? ' old' : '') },
     h('div', { class: 'row' }, emojiDot((s && s.emoji) || o.supplierEmoji, ''),
       h('div', { class: 'grow' }, h('b', (s && s.name) || o.supplierName || 'ספק'),
-        h('div', { class: 'muted mo-o-meta' }, personAvatar(ctx, o.sentBy, o.sentById, 'xs'), ` ${firstName(o.sentBy) || '—'} · ${ui.fmtDateTime(o.sentAt)} · ${ui.relTime(o.sentAt)}`)),
+        h('div', { class: 'muted mo-o-meta' }, personAvatar(ctx, o.sentBy, o.sentById, 'xs'),
+          h('span', `${firstName(o.sentBy) || '—'} · ${Date.now() - new Date(o.sentAt).getTime() < 12 * 3600000 ? ui.relTime(o.sentAt) : ui.fmtDateTime(o.sentAt)}`))),
       ui.pill(st, sk)),
     o.deliveryDate ? h('div', { class: 'mo-o-del' }, `🚚 לאספקה: ${ui.fmtDayDate(o.deliveryDate)}`) : null,
     h('ul', { class: 'mo-o-lines' }, (o.lines || []).map(l => h('li', { class: l.recv ? 'r-' + l.recv : '' },
       h('span', { class: 'grow' }, l.name, l.note ? h('small', { class: 'muted' }, ` (${l.note})`) : null),
-      h('b', { class: 'num' }, qtyTxt(l.qty, l.unit)),
+      h('b', qtyEl(l.qty, l.unit)),
       l.recv === 'ok' && h('span', { class: 'mo-r ok' }, '✓'),
       l.recv === 'missing' && h('span', { class: 'mo-r bad' }, 'חסר'),
       l.recv === 'partial' && h('span', { class: 'mo-r warn' }, `הגיע ${fmtQty(l.recvQty || 0)}`)))),
@@ -1189,14 +1288,15 @@ function orderCard(ctx, o) {
     h('div', { class: 'row wrap mo-o-acts' },
       o.status === 'sent' && h('button', { class: 'btn primary sm', type: 'button', onClick: () => openReceive(ctx, o) }, '📦 התקבלה'),
       o.status !== 'sent' && h('button', { class: 'btn ghost sm', type: 'button', onClick: () => openReceive(ctx, o) }, '✎ עדכון קבלה'),
-      miss.length && !o.missingAddedAt && h('button', { class: 'btn gold sm', type: 'button', onClick: () => addMissing(ctx, o) }, `➕ להוסיף חסרים לרשימה (${miss.length})`),
-      miss.length && o.missingAddedAt ? ui.pill('החסרים נוספו לרשימה ✓', 'ok') : null,
+      miss.length > 0 && !o.missingAddedAt && h('button', { class: 'btn gold sm', type: 'button', onClick: () => addMissing(ctx, o) }, `➕ להוסיף חסרים לרשימה (${miss.length})`),
+      miss.length > 0 && o.missingAddedAt ? ui.pill('החסרים נוספו לרשימה ✓', 'ok') : null,
       h('button', { class: 'btn ghost sm', type: 'button', onClick: () => reorder(ctx, o) }, '🔁 להזמין שוב')));
 }
 function addMissing(ctx, o) {
   const miss = missingOf(o);
   if (!miss.length) return;
-  addMany(ctx, miss.map(l => ({ productId: l.productId, name: l.name, qty: l.miss, unit: l.unit, supplierId: o.supplierId, note: l.note })), `${miss.length} חסרים חזרו לרשימה ✓`);
+  addMany(ctx, miss.map(l => ({ productId: l.productId, name: l.name, qty: l.miss, unit: l.unit, supplierId: o.supplierId, note: l.note })), `${miss.length} חסרים חזרו לרשימה ✓`,
+    () => { if (ctx.store.get('orders', o.id)) ctx.store.update('orders', o.id, { missingAddedAt: null }); });
   ctx.store.update('orders', o.id, { missingAddedAt: nowISO() });
 }
 function reorder(ctx, o) {
@@ -1215,7 +1315,7 @@ function openReceive(ctx, o) {
     const l = o.lines[i];
     const qIn = st[i].s === 'partial' ? h('input', { class: 'rcv-q', type: 'text', inputmode: 'decimal', placeholder: 'כמה הגיע?', value: st[i].q, onInput: e => { st[i].q = e.target.value; } }) : null;
     const el = h('div', { class: 'rcv-row s-' + st[i].s },
-      h('div', { class: 'row' }, h('b', { class: 'grow' }, l.name), h('span', { class: 'num muted' }, qtyTxt(l.qty, l.unit))),
+      h('div', { class: 'row' }, h('b', { class: 'grow' }, l.name), h('span', { class: 'muted' }, qtyEl(l.qty, l.unit))),
       h('div', { class: 'rcv-segs' }, seg(i, 'ok', '✓ הגיע'), seg(i, 'partial', '½ חלקי'), seg(i, 'missing', '✕ חסר')),
       qIn);
     if (rowEls[i]) rowEls[i].replaceWith(el); else rows.appendChild(el);
@@ -1227,7 +1327,7 @@ function openReceive(ctx, o) {
   const body = h('div', { class: 'm-orders rcv' },
     h('p', { class: 'muted' }, `עוברים על מה שהגיע מ${o.supplierName || 'הספק'}. מה שחסר, אפשר להחזיר לרשימה בלחיצה.`),
     h('div', { class: 'rcv-top' }, allOk), rows, h('label', { class: 'field' }, h('span', { class: 'field-label' }, 'הערות'), note));
-  modal({
+  sheet({
     title: '📦 קבלת סחורה', body,
     actions: [
       { label: 'ביטול', kind: 'ghost' },
@@ -1241,11 +1341,11 @@ function openReceive(ctx, o) {
         const allGood = lines.every(l => l.recv === 'ok');
         const upd = ctx.store.update('orders', o.id, { lines, status: allGood ? 'received' : 'partial', receivedBy: me.name || '', receivedAt: nowISO(), issues: note.value.trim() });
         const miss = missingOf(upd);
-        if (!miss.length) { toast('הסחורה נקלטה ✓ תודה!', { kind: 'ok' }); return; }
+        if (!miss.length) { toastOnce('הסחורה נקלטה ✓ תודה!', { kind: 'ok' }); return; }
         setTimeout(() => {
-          const mm = modal({
+          const mm = sheet({
             title: `חסרו ${miss.length} פריטים`,
-            body: h('div', { class: 'm-orders' }, h('ul', { class: 'mo-o-lines' }, miss.map(l => h('li', h('span', { class: 'grow' }, l.name), h('b', { class: 'num' }, qtyTxt(l.miss, l.unit))))),
+            body: h('div', { class: 'm-orders' }, h('ul', { class: 'mo-o-lines' }, miss.map(l => h('li', h('span', { class: 'grow' }, l.name), h('b', qtyEl(l.miss, l.unit))))),
               h('p', { class: 'muted' }, 'להחזיר אותם לרשימה כדי שלא נשכח?')),
             actions: [{ label: 'לא צריך', kind: 'ghost' }, { label: '➕ להוסיף חסרים לרשימה', kind: 'primary', onClick: () => addMissing(ctx, ctx.store.get('orders', o.id)) }],
           });
@@ -1271,7 +1371,7 @@ function widgets(ctx) {
       const regular = orders.filter(o => o.supplierId === s.id && new Date(o.sentAt).getTime() > since).length >= 2;
       const sentToday = orders.some(o => o.supplierId === s.id && ui.isoDate(o.sentAt) === ui.todayISO());
       return { s, n, regular, sentToday, m: minsToCutoff(s) };
-    }).filter(x => (x.n || (x.regular && !x.sentToday)) && (x.m == null || x.m > 0 || x.n));
+    }).filter(x => (x.n || (x.regular && !x.sentToday)) && (x.m == null || x.m > 0));
     if (todays.length) {
       todays.sort((a, b) => (a.m ?? 9999) - (b.m ?? 9999));
       const urgent = todays.some(x => x.n && x.m != null && x.m > 0 && x.m <= 90);
@@ -1282,16 +1382,32 @@ function widgets(ctx) {
           x.m != null ? (x.m > 0 ? ui.pill(`⏰ עוד ${fmtDur(x.m)}`, x.m <= 90 ? 'bad' : 'info') : ui.pill('נסגר', '')) : null))),
         h('button', { class: 'btn primary block', type: 'button', onClick: () => ctx.nav('orders') }, '🧺 לרשימה ולשליחה')) });
     }
+    // (a2) evening / night shift: tomorrow's order day, for suppliers that already have lines waiting
+    const hr = new Date().getHours();
+    if (hr >= 14) {
+      const shown = new Set(todays.map(x => x.s.id));
+      const tmr = sups.filter(s => !shown.has(s.id) && isOrderDay(s, (dowNow() + 1) % 7))
+        .map(s => ({ s, n: cart.filter(c => c.supplierId === s.id).length })).filter(x => x.n);
+      if (tmr.length) {
+        out.push({ order: 40, el: h('div', { class: 'card m-orders mo-w framed' },
+          h('div', { class: 'card-head' }, h('span', { class: 'mo-w-ic' }, '🌙'), h('h3', `מחר מזמינים מ: ${tmr.map(x => x.s.name).join(', ')}`)),
+          h('div', { class: 'mo-w-rows' }, tmr.map(x => h('div', { class: 'mo-w-row' }, emojiDot(x.s.emoji), h('span', { class: 'grow' }, x.s.name),
+            ui.pill(`${x.n} ברשימה`, 'gold'), x.s.cutoff ? ui.pill(`עד ${x.s.cutoff}`, '') : null))),
+          h('p', { class: 'muted mo-w-p' }, 'אפשר לשלוח כבר עכשיו, שיהיה מוכן לבוקר.'),
+          h('button', { class: 'btn ghost block', type: 'button', onClick: () => ctx.nav('orders') }, '🧺 לרשימה')) });
+      }
+    }
     // (b) cart summary
     if (cart.length) {
       const people = [];
       for (const c of cart) if (c.addedBy && !people.some(p => p.name === c.addedBy)) people.push({ name: c.addedBy, id: c.addedById });
-      const nSup = new Set(cart.map(c => c.supplierId || '')).size;
+      const nSup = new Set(cart.map(c => c.supplierId).filter(id => id && ctx.store.get('suppliers', id))).size;
       out.push({ order: 45, el: h('div', { class: 'card m-orders mo-w mo-w-cart', role: 'button', tabindex: '0', onClick: () => ctx.nav('orders') },
         h('div', { class: 'row' }, h('span', { class: 'mo-w-big' }, '🧺'),
-          h('div', { class: 'grow' }, h('b', `ברשימה: ${cart.length} פריטים אצל ${nSup} ${nSup === 1 ? 'ספק' : 'ספקים'}`),
-            h('div', { class: 'muted' }, cart.slice(-3).reverse().map(c => c.name).join(' · '))),
-          h('div', { class: 'mo-stack' }, people.slice(0, 3).map(p => personAvatar(ctx, p.name, p.id, 'sm'))))) });
+          h('div', { class: 'grow' }, h('b', `ברשימה: ${cart.length === 1 ? 'פריט אחד' : cart.length + ' פריטים'}${nSup ? ` אצל ${nSup === 1 ? 'ספק אחד' : nSup + ' ספקים'}` : ''}`),
+            h('div', { class: 'muted mo-w-names' }, cart.slice().sort((a, b) => String(b.addedAt || b._at).localeCompare(String(a.addedAt || a._at))).slice(0, 4).map(c => c.name).join(' · '))),
+          h('div', { class: 'mo-stack' }, people.slice(0, 3).map(p => personAvatar(ctx, p.name, p.id, 'sm'))),
+          h('span', { class: 'mo-chev', 'aria-hidden': 'true' }, '‹'))) });
     }
     // (c) not received
     const late = orders.filter(o => o.status === 'sent' && Date.now() - new Date(o.sentAt).getTime() > 86400000);
@@ -1336,6 +1452,9 @@ export default {
   quick(ctx) { return [{ emoji: '🧺', label: 'להוסיף לרשימה', run: c => openQuickSheet(c || ctx) }]; },
   badge(ctx) { try { const n = cartList(ctx).length; return n || null; } catch { return null; } },
   addToCart,
+  // for the board: "2 ארגזים, הקטנים" -> {qty:2, unit:'ארגז', name:'הקטנים'}; "חלב" -> the catalog's "חלב 3%" (only a clear winner)
+  parseQty: str => parseOne(String(str || '').replace(/[,،;]/g, ' ')),
+  matchProduct: (ctx, name) => { try { return findLikely(ctx, name); } catch { return null; } },
   openQuickAdd: openQuickSheet,
   openCount,
 };
@@ -1355,7 +1474,10 @@ const CSS = `
 .m-orders .mo-chev{color:var(--muted);font-size:22px;line-height:1}
 .m-orders .mo-hscroll{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -14px 10px;padding:2px 14px}
 .m-orders .mo-hscroll::-webkit-scrollbar{display:none}
-.m-orders .mo-hscroll .chip{flex:none}
+.m-orders .mo-hscroll .chip{flex:none;min-height:40px}
+.m-orders .ol-name,.m-orders .li-title,.m-orders .qa-opt .n,.m-orders .qa-all-i .n,.m-orders .snd-line .grow,.m-orders .mo-o-lines .grow,.m-orders .rcv-row b,.m-orders .cnt-name,.m-orders .og-head h3,.m-orders .mo-sup h3,.m-orders .ol-note{overflow-wrap:anywhere}
+.m-orders .mo-pill-btn{border:none;cursor:pointer;font:700 12px/1.3 var(--sans)}
+.m-orders .og-share{align-self:center}
 .m-orders .mo-tip{text-align:center;color:var(--muted);font-size:13px;margin:6px 10px 14px}
 .m-orders .mo-extra{margin-top:12px;display:flex;flex-direction:column;gap:8px}
 .m-orders .mo-meta{font-size:13px}
@@ -1426,6 +1548,7 @@ const CSS = `
 .m-orders .ol-name{font-weight:700;font-size:16.5px;line-height:1.25}
 .m-orders .ol-who{display:flex;align-items:center;gap:5px;font-size:12.5px;color:var(--muted);margin-top:3px;flex-wrap:wrap}
 .m-orders .ol-ed{color:var(--muted)}
+.m-orders .ol-via{color:var(--brown-2);font-weight:600}
 .m-orders .ol-note{font-size:13px;color:var(--brown-2);background:var(--paper-2);border-radius:8px;padding:2px 8px;margin-top:5px;display:inline-block;max-width:100%}
 .m-orders .mo-assign{min-height:32px;margin-top:6px;font-size:13px;border-color:var(--gold);color:var(--gold-d)}
 .m-orders .ol-qty{display:flex;flex-direction:column;align-items:center;gap:2px;flex:none}
@@ -1490,7 +1613,7 @@ const CSS = `
 .m-orders .mo-incart{flex:none;display:flex;flex-direction:column;align-items:center;line-height:1;padding:4px 8px;border-radius:10px;background:var(--gold);color:#fff}
 .m-orders .mo-incart small{font-size:9.5px;font-weight:700;opacity:.9}
 .m-orders .mo-incart b{font-size:16px}
-.m-orders .mo-edit{width:36px;height:36px;font-size:16px;color:var(--muted)}
+.m-orders .mo-edit{width:40px;height:40px;font-size:16px;color:var(--muted)}
 
 /* count */
 .m-orders.cnt .cnt-intro{color:var(--brown-2);margin-bottom:12px}
@@ -1556,6 +1679,7 @@ const CSS = `
 .m-orders .mo-o-issues{font-size:13.5px;color:var(--brown-2);margin:6px 2px}
 .m-orders .mo-o-recv{font-size:12.5px;margin:2px}
 .m-orders .mo-o-acts{margin-top:10px;gap:8px}
+.m-orders .mo-o-acts .btn.sm{min-height:40px}
 .m-orders.rcv .rcv-top{display:flex;justify-content:flex-end;margin:10px 0 4px}
 .m-orders .rcv-row{padding:10px 0;border-bottom:1px dashed var(--line)}
 .m-orders .rcv-segs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px}
@@ -1574,6 +1698,8 @@ const CSS = `
 .m-orders .mo-w-row .mo-emo{width:28px;height:28px;font-size:15px}
 .m-orders.mo-w-cart{cursor:pointer}
 .m-orders .mo-w-big{font-size:32px}
+.m-orders .mo-w-names{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.m-orders .mo-w-p{margin:-4px 0 10px;font-size:13.5px}
 
 /* confetti */
 .m-orders.mo-confetti{position:fixed;inset:0;pointer-events:none;z-index:300;overflow:hidden}

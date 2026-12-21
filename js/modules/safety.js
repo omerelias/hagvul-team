@@ -26,7 +26,8 @@ const TEMP_FIXES = ['הועבר למקרר אחר', 'הדלת נשארה פתו�
 const CHECK_FIXES = ['נוקה עכשיו', 'הושלם מלאי', 'דווח למנהל', 'הוזמן תיקון', 'יטופל במשמרת הבאה'];
 
 // module state that survives tab switches
-const S = { filter: 'all', range: 30, just: null, openAreas: new Set(), tabsScroll: 0 };
+// filter: null = pick by time of day on first open (opening checks in the morning, closing at night)
+const S = { filter: null, range: 30, just: null, openAreas: new Set(), tabsScroll: 0, showDone: false, repFull: false };
 
 // ---------- time helpers ----------
 const HOUR = 3600e3;
@@ -61,6 +62,14 @@ function tempsByFridge(store) {
 }
 const actionsAll = store => store.list('actions').sort((a, b) => String(a.due || '9999').localeCompare(String(b.due || '9999')) || String(a.ref || '').localeCompare(String(b.ref || ''), 'he', { numeric: true }));
 const pestAll = store => store.list('pest').sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+
+// History-aware check list for the report and the streak: a check added today must not turn
+// last month into "missed", and a deleted check still counts for the days it existed.
+function checksTimeline(store) {
+  const live = new Set(store.list('checks').map(c => c.id));
+  return sortChecks(store.list('checks', { includeDeleted: true }).map(c => ({ ...c, _gone: !live.has(c.id) })));
+}
+const activeOn = (c, d) => (!c.createdAt || wdOf(c.createdAt) <= d) && (!c._gone || wdOf(c._at) > d);
 
 function todayStatus(ctx) {
   const store = ctx.store, day = workDay();
@@ -114,7 +123,8 @@ function pestStatus(ctx) {
 
 function streak(store, daily) {
   if (!daily.length) return 0;
-  const full = d => daily.every(c => okLog(store.get('checkLogs', `${d}_${c.id}`)));
+  const tl = checksTimeline(store).filter(isDaily);
+  const full = d => { const list = tl.filter(c => activeOn(c, d)); return list.length > 0 && list.every(c => okLog(store.get('checkLogs', `${d}_${c.id}`))); };
   let n = full(workDay()) ? 1 : 0;
   let d = ui.addDays(workDay(), -1);
   for (let i = 0; i < 120 && full(d); i++) { n++; d = ui.addDays(d, -1); }
@@ -237,8 +247,10 @@ function checkSheet(ctx, c, log, day) {
         ui.haptic(30);
         toast('נרשם כלא תקין — מופיע בהתראות', { kind: 'warn', action: 'לעדכן בווצאפ', onAction: () => ui.shareText(`⚠️ בטיחות מזון · לא תקין\n${c.title}${c.ref ? ` (סעיף ${c.ref})` : ''}\n${note}\n— ${myName(ctx)}`) });
       } },
-      { label: wasBad ? '✓ תוקן' : '✓ תקין', kind: 'primary', onClick: () => {
+      { label: wasBad ? '✓ תוקן' : okLog(log) ? 'שמירה' : '✓ תקין', kind: 'primary', onClick: () => {
         const note = ta.value.trim();
+        // already done: only the note changes, the person who did it keeps the credit
+        if (okLog(log)) { if (note !== (log.note || '')) { store.update('checkLogs', id, { note }); toast('ההערה נשמרה', { kind: 'ok' }); } return; }
         const prev = wasBad ? log : null;
         const before = todayStatus(ctx);
         store.put('checkLogs', { id, period: periodFor(c.freq, day), checkId: c.id, ok: true, by: myName(ctx), at: nowISO(),
@@ -299,9 +311,9 @@ function renderToday(el, ctx) {
           who.length ? h('span', { class: 'who-did' }, 'סימנו: ' + who.map(([n, k]) => `${n.split(' ')[0]} (${k})`).join(', ')) : null))),
     h('div', { class: 'stat-links' },
       tp.rows.length ? h('button', { class: 'sl' + (tp.alerts.length ? ' bad' : tp.missing.length ? ' warn' : ' ok'), onClick: () => ctx.nav('safety/temps') },
-        h('span', '🌡️'), tp.alerts.length ? `${tp.alerts.length} חריגות` : tp.missing.length ? `${tp.missing.length} לרישום` : 'טמפ׳ ✓') : null,
+        h('span', '🌡️'), tp.alerts.length ? (tp.alerts.length === 1 ? 'חריגה אחת' : `${tp.alerts.length} חריגות`) : tp.missing.length ? `${tp.missing.length} לרישום` : 'טמפ׳ ✓') : null,
       h('button', { class: 'sl' + (acts.some(a => countdown(a.due).kind === 'bad') ? ' bad' : acts.length ? ' warn' : ' ok'), onClick: () => ctx.nav('safety/actions') },
-        h('span', '🛠️'), acts.length ? `${acts.length} ליקויים` : 'ליקויים ✓'),
+        h('span', '🛠️'), acts.length ? (acts.length === 1 ? 'ליקוי אחד' : `${acts.length} ליקויים`) : 'ליקויים ✓'),
       h('button', { class: 'sl' + (ps.cd && ps.cd.d < 0 ? ' bad' : ps.due || !ps.last ? ' warn' : ' ok'), onClick: () => ctx.nav('safety/pest') },
         h('span', '🐜'), ps.cd ? (ps.cd.d < 0 ? 'הדברה באיחור' : `הדברה ${ps.cd.d === 0 ? 'היום' : 'בעוד ' + ps.cd.d + ' ימ׳'}`) : 'הדברה')));
 
@@ -311,6 +323,7 @@ function renderToday(el, ctx) {
       h('b', c.title), h('span', { class: 'muted' }, ` — ${l.note || ''}`), h('span', { class: 'fix' }, 'תוקן? ›')))) : null;
 
   const cnt = w => st.daily.filter(c => w === 'all' || c.when === w || !c.when || c.when === 'any').filter(c => !okLog(getLog(store, c, day))).length;
+  if (S.filter == null) { const w = slotOf(Date.now()) === 'am' ? 'open' : 'close'; S.filter = cnt(w) && cnt(w) < cnt('all') ? w : 'all'; }
   const filters = h('div', { class: 'chips filt' }, [['all', 'הכול'], ['open', '☀️ פתיחה'], ['close', '🌙 סגירה']].map(([k, l]) => {
     const n = cnt(k);
     return h('button', { class: 'chip' + (S.filter === k ? ' on' : ''), onClick: () => { S.filter = k; renderToday(el, ctx); } }, l, n ? h('span', { class: 'cnt' }, n) : h('span', { class: 'cnt ok' }, '✓'));
@@ -318,7 +331,17 @@ function renderToday(el, ctx) {
 
   const groups = [];
   const shown = st.daily.filter(c => S.filter === 'all' || c.when === S.filter || !c.when || c.when === 'any');
-  for (const a of [...new Set(shown.map(c => c.area || 'כללי'))]) {
+  const shownDone = shown.length && shown.every(c => okLog(getLog(store, c, day)));
+  if (!shownDone) S.showDone = false;
+  if (shownDone && !S.showDone) {
+    groups.push(h('button', { class: 'card good all-done', onClick: () => { S.showDone = true; renderToday(el, ctx); } },
+      h('span', { class: 'ad-ico' }, '✓'),
+      h('span', { class: 'grow' }, h('b', S.filter === 'all' ? `כל ${shown.length} הבדיקות היומיות בוצעו` : `כל בדיקות ה${S.filter === 'open' ? 'פתיחה' : 'סגירה'} בוצעו (${shown.length})`),
+        h('span', { class: 'muted' }, 'טפיחה להצגת הרשימה')),
+      h('span', { class: 'chev' }, '⌄')));
+  }
+  if (shownDone && S.showDone) groups.push(h('button', { class: 'btn ghost sm hide-done', onClick: () => { S.showDone = false; renderToday(el, ctx); } }, 'הסתרת הבדיקות שבוצעו ⌃'));
+  for (const a of shownDone && !S.showDone ? [] : [...new Set(shown.map(c => c.area || 'כללי'))]) {
     const list = shown.filter(c => (c.area || 'כללי') === a);
     const doneN = list.filter(c => okLog(getLog(store, c, day))).length;
     const allDone = doneN === list.length;
@@ -330,10 +353,8 @@ function renderToday(el, ctx) {
         h('span', { class: 'grp-bar' }, h('i', { style: { width: (list.length ? doneN / list.length * 100 : 0) + '%' } })),
         allDone ? pill('✓ הכול', 'ok') : pill(`${doneN}/${list.length}`), allDone ? h('span', { class: 'chev' + (open ? ' up' : '') }, '⌄') : null),
       open ? h('div', { class: 'card ck-card' }, list.map(c => checkRow(ctx, c, day))) : null));
-    if (a === 'מקררים ומקפיאים') groups.push(labelsLink(ctx));
   }
   if (!shown.length) groups.push(ui.empty('🌤️', 'אין בדיקות יומיות בסינון הזה.'));
-  if (!groups.some(g => g.classList && g.classList.contains('lbl-link'))) groups.push(labelsLink(ctx));
 
   const weekly = st.checks.filter(c => c.freq === 'weekly');
   const monthly = st.checks.filter(c => c.freq === 'monthly');
@@ -350,13 +371,14 @@ function renderToday(el, ctx) {
       h('div', { class: 'card ck-card' }, monthly.map(c => checkRow(ctx, c, day, { showWhen: false })))));
   }
 
-  mount(el, hero, alertCard, h('div', { class: 'hint-line' }, 'טפיחה = בוצע · לחיצה ארוכה או ⋯ = הערה / לא תקין'), filters, groups, periodic);
+  mount(el, hero, alertCard, h('div', { class: 'hint-line' }, 'טפיחה = בוצע · לחיצה ארוכה או ⋯ = הערה / לא תקין'), filters, groups, periodic, docsLink(ctx));
 }
 
-function labelsLink(ctx) {
-  return h('button', { class: 'card lbl-link', onClick: () => ctx.nav('labels') },
-    h('span', { class: 'lbl-emoji' }, '🏷️'),
-    h('span', { class: 'grow' }, h('b', 'מדבקות סימון לקופסאות'), h('span', { class: 'muted' }, 'כל קופסה במקרר: שם + תאריך (סעיף 1.2.1)')),
+function docsLink(ctx, sub = 'רישיון עסק, דוח הביקורת, דוחות הדברה — הכול סרוק ומוכן לפקח') {
+  if (!ctx.module('docs')) return null; // no dead end while the documents folder isn't installed
+  return h('button', { class: 'card doc-link no-print', onClick: () => ctx.nav('docs') },
+    h('span', { class: 'doc-emoji' }, '📁'),
+    h('span', { class: 'grow' }, h('b', 'תיק המסמכים'), h('span', { class: 'muted' }, sub)),
     h('span', { class: 'arr' }, '‹'));
 }
 
@@ -406,8 +428,8 @@ function openPad(ctx, fridgeId) {
   let disp, dispWrap;
   function paintDisplay() {
     const v = value();
-    disp.textContent = (buf === '' ? '—' : buf.replace('-', '−')) + '°';
-    dispWrap.className = 'pad-disp' + (v == null ? '' : inRange(cur, v) ? ' ok' : ' bad');
+    disp.textContent = (buf === '' || buf === '-' ? (buf ? '−' : '') + '?' : buf.replace('-', '−')) + '°';
+    dispWrap.className = 'pad-disp' + (v == null ? ' empty' : inRange(cur, v) ? ' ok' : ' bad');
   }
   function draw() {
     const st = status();
@@ -485,6 +507,18 @@ function openPad(ctx, fridgeId) {
   draw();
 }
 
+async function documentAction(ctx, f, t) {
+  const r = await ui.formDialog('פעולה מתקנת', [{ key: 'a', label: `${f.name} · ${fmtT(t.value)}° · ${ui.fmtDateTime(t.at)}`, type: 'textarea', placeholder: TEMP_FIXES[0], required: true, autofocus: true }],
+    { ok: 'שמירה', extra: h('div', { class: 'm-safety' }, h('div', { class: 'chips fix-chips' }, TEMP_FIXES.map(x => h('button', { type: 'button', class: 'chip', onClick: e => {
+      const ta = e.currentTarget.closest('.modal').querySelector('textarea');
+      ta.value = ta.value.trim() ? ta.value.trim() + ' · ' + x : x;
+    } }, x)))) });
+  if (!r) return false;
+  ctx.store.update('temps', t.id, { action: r.a });
+  toast('הפעולה המתקנת נרשמה ✓', { kind: 'ok' });
+  return true;
+}
+
 function fridgeHistory(ctx, f) {
   const store = ctx.store;
   const list = (tempsByFridge(store)[f.id] || []).slice().reverse().slice(0, 40);
@@ -498,8 +532,8 @@ function fridgeHistory(ctx, f) {
         h('div', { class: 'li-main' }, h('div', { class: 'li-title' }, ui.fmtDayDate(wdOf(t.at)), ' · ', num(ui.fmtTime(t.at))),
           h('div', { class: 'li-sub' }, t.by || '—', !ok ? (t.action ? ' · פעולה: ' + t.action : ' · ⚠️ חסרה פעולה מתקנת') : '')),
         !ok && !t.action ? h('button', { class: 'btn sm danger ghost', onClick: async e => {
-          const r = await ui.formDialog('פעולה מתקנת', [{ key: 'a', label: `${f.name} · ${fmtT(t.value)}°`, type: 'textarea', placeholder: TEMP_FIXES[0], required: true, autofocus: true }]);
-          if (r) { store.update('temps', t.id, { action: r.a }); closeSheetOf(e.target); toast('נשמר', { kind: 'ok' }); }
+          const btn = e.currentTarget;
+          if (await documentAction(ctx, f, t)) closeSheetOf(btn);
         } }, 'תיעוד') : null,
         canDel ? h('button', { class: 'icon-btn', 'aria-label': 'מחיקה', onClick: async e => {
           const btn = e.currentTarget;
@@ -536,9 +570,9 @@ function renderTemps(el, ctx) {
   const top = [];
   if (tp.alerts.length) top.push(h('div', { class: 'card alert' },
     h('div', { class: 'card-head' }, h('h3', '🚨 חריגה בטמפרטורה')),
-    tp.alerts.map(r => h('button', { class: 'bad-li', onClick: () => fridgeHistory(ctx, r.f) },
-      h('b', r.f.name), ' ', num(fmtT(r.last.value) + '°'), h('span', { class: 'muted' }, ` · ${ui.relTime(r.last.at)} · ${r.last.action ? 'פעולה: ' + r.last.action : 'חסרה פעולה מתקנת'}`),
-      h('span', { class: 'fix' }, 'מדידה חוזרת ›')))));
+    tp.alerts.map(r => h('button', { class: 'bad-li', onClick: () => r.last.action ? openPad(ctx, r.f.id) : documentAction(ctx, r.f, r.last) },
+      h('b', r.f.name), ' ', num(deg(r.last.value)), h('span', { class: 'muted' }, ` · ${ui.relTime(r.last.at)} · ${r.last.action ? 'פעולה: ' + r.last.action : 'חסרה פעולה מתקנת'}`),
+      h('span', { class: 'fix' }, r.last.action ? 'מדידה חוזרת ›' : 'מה עשינו? ›')))));
   if (tp.missing.length) top.push(h('div', { class: 'card warn remind' },
     h('div', { class: 'row' },
       h('span', { class: 'rem-ico' }, tp.slot === 'am' ? '☀️' : '🌙'),
@@ -619,7 +653,7 @@ function renderActions(el, ctx) {
   const done = all.filter(a => a.status === 'done').sort((a, b) => String(b.doneAt || '').localeCompare(String(a.doneAt || '')));
   const pct = all.length ? done.length / all.length : 0;
   const latest = open.map(a => a.due).filter(Boolean).sort().pop();
-  const header = h('div', { class: 'card framed act-head' },
+  const header = !all.length ? null : h('div', { class: 'card framed act-head' },
     h('div', { class: 'row' },
       h('span', { class: 'ah-ico' }, '🏛️'),
       h('div', { class: 'grow' }, h('b', 'ביקורת משרד הבריאות'), h('div', { class: 'muted' }, 'מחוז תל אביב · ', num(INSPECTION))),
@@ -674,6 +708,23 @@ async function editVisit(ctx, v) {
   toast(v ? 'נשמר' : '🐜 הביקור נשמר בתיק ההדברה', { kind: 'ok' });
 }
 
+// the pest-control reports scanned into the documents folder, per visit (null when docs isn't installed)
+function pestScans(ctx) {
+  const docs = ctx.module('docs');
+  if (!docs || !docs.listFor) return null;
+  return v => { try { const l = docs.listFor(ctx, { linkCol: 'pest', linkId: v.id }); return Array.isArray(l) ? l.length : 0; } catch { return 0; } };
+}
+function docsBtn(ctx, v) {
+  const docs = ctx.module('docs');
+  if (!docs || !docs.openScan) return null;
+  let n = 0, files = [];
+  try { const l = docs.listFor && docs.listFor(ctx, { linkCol: 'pest', linkId: v.id }); files = Array.isArray(l) ? l : []; n = files.length; } catch (e) { console.warn(e); }
+  return h('button', { class: 'scan-btn' + (n ? ' on' : ''), onClick: () => {
+    if (n) { if (docs.open) docs.open(ctx, files[0].id); else ctx.nav('docs'); return; }
+    try { docs.openScan(ctx, { category: 'pest', docDate: v.date, title: `דוח הדברה ${fullDate(v.date)}${v.company ? ' · ' + v.company : ''}`, linkCol: 'pest', linkId: v.id }); }
+    catch (e) { console.error(e); ctx.nav('docs'); }
+  } }, n ? `📎 דוח המדביר סרוק (${n}) · לצפייה` : '📷 סריקת דוח המדביר לתיק');
+}
 function renderPest(el, ctx) {
   const store = ctx.store;
   const ps = pestStatus(ctx);
@@ -690,8 +741,8 @@ function renderPest(el, ctx) {
     h('div', { class: 'row', style: { alignItems: 'flex-start' } },
       h('span', { class: 'ps-ico' }, '📤'),
       h('div', { class: 'grow' }, h('b', 'דוחות הדברה לפורטל שירות המזון'),
-        h('div', { class: 'muted' }, 'כל דוח חודשי של המדביר חייב לעלות לפורטל, ותיק ההדברה צריך להיות זמין לפקח (סעיף 8.29).'),
-        ps.visits.length ? h('div', { style: { marginTop: '6px' } }, ps.notUploaded.length ? pill(`${ps.notUploaded.length} עוד לא הועלו`, 'warn') : pill('✓ הכול הועלה', 'ok')) : null)));
+        h('div', { class: 'muted' }, 'כל דוח חודשי של המדביר חייב לעלות לפורטל, ותיק ההדברה צריך להיות זמין לפקח (סעיף\u00a08.29).'),
+        ps.visits.length ? h('div', { style: { marginTop: '6px' } }, ps.notUploaded.length ? pill(ps.notUploaded.length === 1 ? 'דוח אחד עוד לא הועלה' : `${ps.notUploaded.length} דוחות עוד לא הועלו`, 'warn') : pill('✓ הכול הועלה', 'ok')) : null)));
   const list = ps.visits.map(v => h('div', { class: 'card visit' },
     h('div', { class: 'row' },
       h('div', { class: 'v-date' }, h('b', { class: 'num' }, ui.fmtDate(v.date)), h('small', ui.DAYS[ui.dayOfWeek(v.date)])),
@@ -702,12 +753,14 @@ function renderPest(el, ctx) {
       store.update('pest', v.id, v.portal ? { portal: false, portalAt: null, portalBy: null } : { portal: true, portalAt: nowISO(), portalBy: myName(ctx) });
       if (!v.portal) toast('📤 סומן: הועלה לפורטל', { kind: 'ok' });
     } }, h('span', { class: 'check' + (v.portal ? ' on' : '') }, v.portal ? '✓' : ''), h('span', { class: 'grow' }, 'הועלה לפורטל'),
-      v.portal && v.portalAt ? h('small', { class: 'muted' }, `${v.portalBy || ''} · `, num(ui.fmtDate(wdOf(v.portalAt))))  : null)));
+      v.portal && v.portalAt ? h('small', { class: 'muted' }, `${v.portalBy || ''} · `, num(ui.fmtDate(wdOf(v.portalAt))))  : null),
+    docsBtn(ctx, v)));
   mount(el,
     status || h('div', { class: 'card' }, ui.empty('🐜', 'עוד לא נרשם ביקור מדביר. כשהמדביר מגיע — רושמים כאן, ותיק ההדברה מוכן לפקח.',
       h('button', { class: 'btn primary', onClick: () => editVisit(ctx, null) }, '+ רישום ביקור ראשון'))),
     portal,
-    list.length ? ui.section('תיק הדברה', list) : null);
+    list.length ? ui.section('תיק הדברה', list) : null,
+    docsLink(ctx, 'דוחות המדביר הסרוקים, לצד רישיון העסק ודוח הביקורת'));
 }
 
 // ======================================================================
@@ -715,7 +768,7 @@ function renderPest(el, ctx) {
 // ======================================================================
 function firstDataDay(store) {
   let first = null;
-  for (const l of store.list('checkLogs')) { const p = String(l.period || ''); const d = p.length === 10 ? p : l.at ? wdOf(l.at) : null; if (d && (!first || d < first)) first = d; }
+  for (const l of store.list('checkLogs')) { const p = String(l.period || ''); const d = l.at ? wdOf(l.at) : p.length === 10 ? p : null; if (d && (!first || d < first)) first = d; }
   for (const t of store.list('temps')) { const d = wdOf(t.at); if (!first || d < first) first = d; }
   return first;
 }
@@ -727,39 +780,49 @@ function reportData(ctx, days) {
   const start = first && first > want ? first : want;
   const dates = [];
   if (first) for (let d = start; d <= end; d = ui.addDays(d, 1)) dates.push(d);
-  const checks = checksAll(store);
-  const daily = checks.filter(isDaily);
-  const areas = [...new Set(daily.map(c => c.area || 'כללי'))];
+  const checks = checksTimeline(store);
+  const allDaily = checks.filter(isDaily);
+  const dailyOn = d => allDaily.filter(c => activeOn(c, d));
+  const daily = dailyOn(end);
+  const areas = [...new Set((dates.length ? dates : [end]).flatMap(d => dailyOn(d)).sort((a, b) => areaOf(a.area).i - areaOf(b.area).i).map(c => c.area || 'כללי'))];
   const matrix = dates.map(d => {
+    const dl = dailyOn(d);
     const cells = areas.map(a => {
-      const list = daily.filter(c => (c.area || 'כללי') === a);
+      const list = dl.filter(c => (c.area || 'כללי') === a);
       const ok = list.filter(c => okLog(store.get('checkLogs', `${d}_${c.id}`))).length;
       return list.length ? ok / list.length : null;
     });
-    const logs = daily.map(c => ({ c, l: store.get('checkLogs', `${d}_${c.id}`) }));
+    const logs = dl.map(c => ({ c, l: store.get('checkLogs', `${d}_${c.id}`) }));
     const missed = logs.filter(x => !okLog(x.l)).map(x => x.c);
     const bad = logs.filter(x => x.l && x.l.ok === false);
-    const total = daily.length ? (daily.length - missed.length) / daily.length : 0;
+    const total = dl.length ? (dl.length - missed.length) / dl.length : 0;
     return { d, cells, missed, bad, total };
   });
   const byF = tempsByFridge(store);
-  const fridges = fridgesAll(store).map(f => ({ f, list: (byF[f.id] || []).filter(t => { const d = wdOf(t.at); return d >= start && d <= end; }) }));
+  // fridges removed from the list keep their readings in the log for the days they were in use
+  const liveF = new Set(fridgesAll(store).map(f => f.id));
+  const fridges = store.list('fridges', { includeDeleted: true })
+    .sort((a, b) => (liveF.has(b.id) - liveF.has(a.id)) || (a.order ?? 0) - (b.order ?? 0))
+    .map(f => ({ f, gone: !liveF.has(f.id), list: (byF[f.id] || []).filter(t => { const d = wdOf(t.at); return d >= start && d <= end; }) }))
+    .filter(x => !x.gone || x.list.length);
   const periodic = [];
   for (const c of checks.filter(c => !isDaily(c))) {
     const seen = new Set();
     for (const d of dates.length ? dates : [end]) {
       const p = periodFor(c.freq, d);
-      if (seen.has(p)) continue; seen.add(p);
+      if (seen.has(p) || !activeOn(c, d)) continue; seen.add(p);
       periodic.push({ c, p, l: store.get('checkLogs', `${p}_${c.id}`) });
     }
   }
   const pest = pestAll(store);
   const actions = actionsAll(store);
-  const avg = matrix.length ? matrix.reduce((s, r) => s + r.total, 0) / matrix.length : 0;
-  const fullDays = matrix.filter(r => r.total >= 1).length;
+  matrix.forEach(r => { r.live = r.d === end && r.total < 1; });
+  const closed = matrix.filter(r => !r.live);
+  const avg = closed.length ? closed.reduce((s, r) => s + r.total, 0) / closed.length : matrix.length ? matrix[0].total : 0;
+  const fullDays = closed.filter(r => r.total >= 1).length;
   const allT = fridges.flatMap(x => x.list.map(t => ({ ...t, f: x.f })));
   const oor = allT.filter(t => !inRange(t.f, t.value));
-  return { start, end, dates, areas, matrix, fridges, periodic, pest, actions, avg, fullDays, allT, oor, first, daily };
+  return { start, end, dates, areas, matrix, closed, fridges, periodic, pest, actions, avg, fullDays, allT, oor, first, daily };
 }
 
 function readiness(ctx) {
@@ -776,15 +839,25 @@ function readiness(ctx) {
   const tempsS = slots ? have / slots : 0;
   const undocumented = r.oor.filter(t => !t.action).length;
   const acts = r.actions; const overdue = acts.filter(a => a.status !== 'done' && countdown(a.due).d < 0).length;
-  const actS = acts.length ? Math.max(0, acts.filter(a => a.status === 'done').length / acts.length - overdue * 0.15) : 1;
+  const openN = acts.filter(a => a.status !== 'done').length;
+  // an open item that is still on schedule is fine to show an inspector ("in progress, due 30/1")
+  const actS = acts.length ? Math.max(0, (acts.length - openN + (openN - overdue) * 0.8) / acts.length - overdue * 0.15) : 1;
   const ps = pestStatus(ctx);
   const pestS = !ps.last ? 0 : (ps.cd && ps.cd.d < 0 ? 0.4 : 1) * (ps.visits.length ? 1 - 0.5 * ps.notUploaded.length / ps.visits.length : 1);
   const items = [
-    { k: 'בדיקות יומיות', s: checksS, tip: checksS >= 0.9 ? `ממוצע ${Math.round(checksS * 100)}% — מעולה, ממשיכים ככה` : `ממוצע ${Math.round(checksS * 100)}% — כל משמרת מסמנת עד הסוף` },
-    { k: 'רישום טמפרטורות', s: Math.max(0, tempsS - undocumented * 0.1), tip: undocumented ? `${undocumented} חריגות בלי פעולה מתקנת` : tempsS >= 0.9 ? 'כמעט כל הימים מתועדים' : `${slots - have} ימי-מקרר בלי רישום` },
-    { k: 'ליקויים מהביקורת', s: actS, tip: overdue ? `${overdue} באיחור!` : `${acts.filter(a => a.status !== 'done').length} פתוחים` },
-    { k: 'תיק הדברה', s: pestS, tip: !ps.last ? 'אין ביקור רשום' : ps.notUploaded.length ? `${ps.notUploaded.length} דוחות לא הועלו לפורטל` : ps.cd && ps.cd.d < 0 ? 'ביקור באיחור' : 'מעודכן' },
+    { k: 'בדיקות יומיות', s: checksS, go: 'safety', tip: !rows.length ? 'עוד אין סימונים — מתחילים היום' : checksS >= 0.9 ? `ממוצע ${Math.round(checksS * 100)}% — מעולה, ממשיכים ככה` : `ממוצע ${Math.round(checksS * 100)}% — כל משמרת מסמנת עד הסוף` },
+    { k: 'רישום טמפרטורות', go: 'safety/temps', s: Math.max(0, tempsS - undocumented * 0.1), tip: !fr.length ? 'לא הוגדרו מקררים' : !have ? 'עוד אין רישומי טמפ׳' : undocumented ? `${undocumented} חריגות בלי פעולה מתקנת` : tempsS >= 0.9 ? 'כמעט כל הימים מתועדים' : `${slots - have} ימי-מקרר בלי רישום` },
+    { k: 'ליקויים מהביקורת', s: actS, go: 'safety/actions', tip: overdue ? `${overdue} באיחור!` : openN ? `${openN} בטיפול, כולם בזמן` : acts.length ? 'הכול טופל 🏆' : 'אין ליקויים פתוחים' },
+    { k: 'תיק הדברה', s: pestS, go: 'safety/pest', tip: !ps.last ? 'אין ביקור רשום' : ps.notUploaded.length ? (ps.notUploaded.length === 1 ? 'דוח אחד לא הועלה לפורטל' : `${ps.notUploaded.length} דוחות לא הועלו לפורטל`) : ps.cd && ps.cd.d < 0 ? 'ביקור באיחור' : 'מעודכן' },
   ];
+  const docs = ctx.module('docs');
+  let rd = null;
+  try { rd = docs && docs.readiness ? docs.readiness(ctx) : null; } catch { rd = null; }
+  if (Array.isArray(rd) && rd.length) {
+    const miss = rd.filter(x => !x.ok);
+    items.push({ k: 'תיק מסמכים', s: (rd.length - miss.length) / rd.length, go: 'docs',
+      tip: !miss.length ? 'הכול סרוק ומוכן ✓' : `חסר: ${miss.slice(0, 2).map(x => x.label).join(', ')}${miss.length > 2 ? ` ועוד ${miss.length - 2}` : ''}` });
+  }
   const score = items.reduce((s, x) => s + Math.min(1, Math.max(0, x.s)), 0) / items.length;
   return { score, items, has: !!r.first };
 }
@@ -796,29 +869,30 @@ function buildReport(ctx, days) {
   const pctTxt = p => p == null ? '' : Math.round(p * 100) + '%';
   const sec = (t, ...c) => h('section', { class: 'rs' }, h('h2', t), ...c);
   const doneTxt = l => okLog(l) ? `✓ ${l.by || ''} ${ui.fmtDateTime(l.at)}` : l && l.ok === false ? `✗ ${l.note || 'לא תקין'}` : '—';
+  const scans = pestScans(ctx);
   return h('div', { class: 'rep' },
     h('header', { class: 'rh' },
       h('div', { class: 'rh-main' }, h('div', { class: 'rh-name' }, ctx.CONFIG.BAKERY || 'מאפיית הגבול'),
         h('div', { class: 'rh-sub' }, 'יומן מערכת איכות עצמית לפי עקרונות HACCP')),
       h('div', { class: 'rh-meta' },
-        h('div', BIZ.address), h('div', 'רישיון עסק מס׳ ', num(BIZ.licence)),
+        h('div', BIZ.address), h('div', 'רישיון יצרן מס׳ ', num(BIZ.licence)),
         h('div', 'תקופה: ', num(`${fullDate(r.start)} – ${fullDate(r.end)}`)),
         h('div', { class: 'small' }, 'הופק ', num(ui.fmtDateTime(nowISO())), me.name ? ` · ${me.name}` : ''))),
     !r.first ? h('p', { class: 'rnote' }, 'אין עדיין נתונים בתקופה. ברגע שמתחילים לסמן בדיקות ולרשום טמפרטורות — היומן מתמלא לבד.') : null,
     r.first && r.first > ui.addDays(r.end, -(days - 1)) ? h('p', { class: 'rnote' }, 'המערכת הדיגיטלית פועלת מ-', num(fullDate(r.first)), '.') : null,
     h('div', { class: 'rk' },
       h('div', h('b', pctTxt(r.avg)), h('span', 'ביצוע בדיקות יומיות')),
-      h('div', h('b', num(`${r.fullDays}/${r.matrix.length}`)), h('span', 'ימים מלאים')),
+      h('div', h('b', num(`${r.fullDays}/${r.closed.length || r.matrix.length}`)), h('span', 'ימים מלאים')),
       h('div', h('b', num(String(r.allT.length))), h('span', 'רישומי טמפ׳')),
       h('div', h('b', num(String(r.oor.length))), h('span', 'חריגות (מתועדות ' + r.oor.filter(t => t.action).length + ')')),
       h('div', h('b', num(`${r.actions.filter(a => a.status === 'done').length}/${r.actions.length}`)), h('span', 'ליקויים טופלו'))),
     sec('1. בדיקות ניקיון ותברואה יומיות',
       r.matrix.length ? T(['תאריך', ...r.areas.map(a => areaOf(a).short), 'סה״כ', 'לא בוצע / לא תקין'],
-        r.matrix.map(x => h('tr', { class: x.total >= 1 ? 'full' : x.total === 0 ? 'zero' : '' },
+        r.matrix.map(x => h('tr', { class: x.total >= 1 ? 'full' : x.live ? 'live' : x.total === 0 ? 'zero' : '' },
           h('td', { class: 'nw' }, ui.DAYS_SHORT[ui.dayOfWeek(x.d)], ' ', num(ui.fmtDate(x.d))),
           x.cells.map(p => h('td', { class: 'c ' + (p == null ? '' : p >= 1 ? 'ok' : p === 0 ? 'no' : 'part') }, p == null ? '' : p >= 1 ? '✓' : pctTxt(p))),
           h('td', { class: 'c b' }, pctTxt(x.total)),
-          h('td', { class: 'miss' }, x.total === 0 ? 'לא סומנו בדיקות' : [
+          h('td', { class: 'miss' }, x.live ? (x.total === 0 ? 'היום · המשמרת עוד לא סימנה' : `היום · בתהליך (נשארו ${x.missed.length})`) : x.total === 0 ? 'לא סומנו בדיקות' : [
             (m => m.length > 4 ? m.slice(0, 3).map(c => c.title).join(' · ') + ` ועוד ${m.length - 3}` : m.map(c => c.title).join(' · '))(x.missed.filter(c => !x.bad.some(b => b.c.id === c.id))),
             x.bad.length ? h('span', { class: 'badn' }, (x.missed.length > x.bad.length ? ' · ' : '') + x.bad.map(b => `✗ ${b.c.title}: ${b.l.note || ''}`).join(' · ')) : null,
           ]))), 'matrix') : h('p', { class: 'rnote' }, 'אין נתונים.')),
@@ -827,14 +901,14 @@ function buildReport(ctx, days) {
         h('td', { class: 'nw' }, x.c.freq === 'weekly' ? ['שבוע ', num(ui.fmtDate(x.p))] : monthName(x.p)),
         h('td', x.c.title), h('td', { class: 'num' }, x.c.ref || ''), h('td', doneTxt(x.l)))))) : null,
     sec('3. רישום טמפרטורות (בוקר / ערב)',
-      r.fridges.length ? r.fridges.map(({ f, list }) => {
+      r.fridges.length ? r.fridges.map(({ f, list, gone }) => {
         const days = [...new Set(list.map(t => wdOf(t.at)))];
         const cell = ts => ts.length ? ts.map((t, i) => {
           const bad = !inRange(f, t.value);
           return h('span', { class: 'tv' + (bad ? ' bad' : '') }, i ? h('br') : null, h('b', { class: 'num' }, (bad ? '⚠ ' : '') + deg(t.value)), ' ', h('span', { class: 'num' }, ui.fmtTime(t.at)), ' · ', t.by || '');
         }) : '—';
         return h('div', { class: 'rf' },
-          h('h3', `${f.name} `, h('small', '(תקין ', rangeEl(f), ` · ${list.length} רישומים)`)),
+          h('h3', `${f.name} `, h('small', '(תקין ', rangeEl(f), ` · ${list.length} רישומים${gone ? ' · הוסר מהרשימה' : ''})`)),
           days.length ? T(['תאריך', '☀ בוקר', '☾ ערב', 'חריגה — פעולה מתקנת'], days.map(d => {
             const ts = list.filter(t => wdOf(t.at) === d);
             const bad = ts.filter(t => !inRange(f, t.value));
@@ -851,13 +925,38 @@ function buildReport(ctx, days) {
         h('td', { class: 'num nw' }, a.due ? fullDate(a.due) : ''), h('td', a.owner ? ctx.empName(a.owner) : ''),
         h('td', { class: 'nw' }, a.status === 'done' ? ['✓ בוצע', a.doneAt ? [' ', num(fullDate(a.doneAt))] : '', a.doneBy ? ` · ${a.doneBy}` : ''] : countdown(a.due).d < 0 ? 'באיחור' : 'בטיפול')))) : h('p', { class: 'rnote' }, 'אין ליקויים פתוחים.')),
     sec('5. הדברה',
-      r.pest.length ? T(['תאריך', 'חברה', 'ממצאים', 'ביקור הבא', 'הועלה לפורטל'], r.pest.map(v => h('tr', {},
+      r.pest.length ? T(['תאריך', 'חברה', 'ממצאים', 'ביקור הבא', 'הועלה לפורטל', ...(scans ? ['דוח המדביר'] : [])], r.pest.map(v => h('tr', {},
         h('td', { class: 'num nw' }, fullDate(v.date)), h('td', v.company || ''), h('td', v.findings || ''),
-        h('td', { class: 'num nw' }, v.nextDate ? fullDate(v.nextDate) : ''), h('td', v.portal ? '✓' : '✗')))) : h('p', { class: 'rnote' }, 'לא נרשמו ביקורי הדברה.')),
+        h('td', { class: 'num nw' }, v.nextDate ? fullDate(v.nextDate) : ''), h('td', v.portal ? '✓' : '✗'),
+        scans ? h('td', { class: 'nw' }, scans(v) ? '✓ סרוק בתיק' : '—') : null))) : h('p', { class: 'rnote' }, 'לא נרשמו ביקורי הדברה.')),
+    docsSection(ctx, sec, T),
     h('footer', { class: 'rsig' },
       h('div', 'אחראי/ת בטיחות מזון: ', h('span', { class: 'ln' })),
       h('div', 'חתימה: ', h('span', { class: 'ln' })),
       h('div', 'תאריך: ', h('span', { class: 'ln sm' }))));
+}
+
+// 6. what's on file in the documents folder (licence, inspection, procedures...) with validity
+function docsSection(ctx, sec, T) {
+  const docs = ctx.module('docs');
+  if (!docs || !docs.listFor) return null;
+  const cats = [['license', 'רישוי'], ['health', 'משרד הבריאות'], ['haccp', 'HACCP ונהלים'], ['lab', 'מעבדה ומים'], ['staff', 'עובדים'], ['suppliers', 'ספקים']];
+  const today = ui.todayISO();
+  const rows = [];
+  for (const [id, label] of cats) {
+    let list = [];
+    try { list = docs.listFor(ctx, { category: id }) || []; } catch { list = []; }
+    for (const f of list) if (!f.replacedBy) rows.push({ f, label });
+  }
+  if (!rows.length) return null;
+  return sec('6. מסמכים בתיק (סרוקים באפליקציה)',
+    T(['תיקייה', 'מסמך', 'תאריך', 'בתוקף עד'], rows.map(({ f, label }) => {
+      const exp = f.expires && f.expires < today;
+      return h('tr', { class: exp ? 'oor' : '' },
+        h('td', { class: 'nw' }, label), h('td', f.title || ''),
+        h('td', { class: 'num nw' }, f.docDate ? fullDate(f.docDate) : ''),
+        h('td', { class: 'nw' }, f.expires ? [num(fullDate(f.expires)), exp ? ' · פג תוקף' : ''] : '—'));
+    })));
 }
 
 function waSummary(ctx, days) {
@@ -868,7 +967,7 @@ function waSummary(ctx, days) {
   return [
     `🧼 ${ctx.CONFIG.BAKERY} · סיכום בטיחות מזון`,
     `תקופה: ${ui.fmtDate(r.start)}–${ui.fmtDate(r.end)}`,
-    `✅ בדיקות יומיות: ${Math.round(r.avg * 100)}% בממוצע · ${r.fullDays}/${r.matrix.length} ימים מלאים`,
+    `✅ בדיקות יומיות: ${Math.round(r.avg * 100)}% בממוצע · ${r.fullDays}/${r.closed.length || r.matrix.length} ימים מלאים`,
     `🌡️ טמפרטורות: ${r.allT.length} רישומים · ${r.oor.length ? `${r.oor.length} חריגות (${r.oor.filter(t => t.action).length} מתועדות)` : 'בלי חריגות'}`,
     `🛠️ ליקויים: ${r.actions.length - open.length}/${r.actions.length} טופלו${next ? ` · הקרוב: ${next.title}${next.due ? ' עד ' + ui.fmtDate(next.due) : ''}` : ''}`,
     `🐜 הדברה: ${ps.last ? `ביקור אחרון ${ui.fmtDate(ps.last.date)}${ps.next ? ' · הבא ' + ui.fmtDate(ps.next) : ''}${ps.notUploaded.length ? ` · ${ps.notUploaded.length} לא הועלו לפורטל` : ''}` : 'לא נרשם ביקור'}`,
@@ -884,7 +983,7 @@ function renderReport(el, ctx) {
         h('div', { class: 'muted' }, sc >= 85 ? 'אנחנו מוכנים 💪' : sc >= 60 ? 'כמעט שם — עוד קצת' : rd.has ? 'יש מה לסדר — הנה מה' : 'מתחילים לסמן, והדוח מתמלא לבד'))),
     h('div', { class: 'rd-items' }, rd.items.map(it => {
       const s = Math.max(0, Math.min(1, it.s));
-      return h('div', { class: 'rd-i' }, h('span', { class: 'rd-k' }, s >= 0.9 ? '✅' : s >= 0.6 ? '🟡' : '🔴', ' ', it.k),
+      return h(it.go ? 'button' : 'div', { class: 'rd-i' + (it.go ? ' go' : ''), type: it.go ? 'button' : null, onClick: it.go ? () => ctx.nav(it.go) : null }, h('span', { class: 'rd-k' }, s >= 0.9 ? '✅' : s >= 0.6 ? '🟡' : '🔴', ' ', it.k),
         h('span', { class: 'rd-bar' }, h('i', { style: { width: (s * 100).toFixed(0) + '%' } })), h('span', { class: 'rd-tip muted' }, it.tip));
     })));
   const ctrl = h('div', { class: 'card no-print rep-ctrl' },
@@ -893,8 +992,22 @@ function renderReport(el, ctx) {
     h('div', { class: 'row wrap', style: { gap: '8px', marginTop: '12px' } },
       h('button', { class: 'btn primary grow', onClick: () => window.print() }, '🖨️ הדפסה / PDF'),
       h('button', { class: 'btn wa grow', onClick: () => ui.shareText(waSummary(ctx, S.range), 'סיכום בטיחות מזון') }, '📲 סיכום לווצאפ')),
+    ctx.module('docs') ? h('button', { class: 'btn ghost block', style: { marginTop: '8px' }, onClick: () => ctx.nav('docs/pack') }, '🕵️ תיק מסמכים לפקח — PDF אחד') : null,
     h('p', { class: 'muted', style: { marginTop: '8px', fontSize: '13px' } }, 'בהדפסה בוחרים "שמירה כ-PDF" — ומקבלים קובץ מסודר לתת לפקח.'));
-  mount(el, ready, ctrl, h('div', { class: 'rep-wrap' }, buildReport(ctx, S.range)));
+  // On a phone the A4 page is shown whole, like a sheet of paper; a tap enlarges it.
+  const rep = buildReport(ctx, S.range);
+  const wrapEl = h('div', { class: 'rep-wrap' + (S.repFull ? ' full' : '') }, rep);
+  const zoomBtn = h('button', { class: 'chip zoom-t no-print', type: 'button', onClick: () => { S.repFull = !S.repFull; renderReport(el, ctx); } });
+  const fit = () => {
+    const w = wrapEl.clientWidth - 28;
+    const small = w > 0 && w < 600;
+    zoomBtn.hidden = !small;
+    zoomBtn.textContent = S.repFull ? '↔ התאמה למסך' : '🔍 הגדלה';
+    rep.style.zoom = small && !S.repFull ? (w / 600).toFixed(3) : '';
+  };
+  rep.addEventListener('click', () => { if (!zoomBtn.hidden) { S.repFull = !S.repFull; renderReport(el, ctx); } });
+  mount(el, ready, ctrl, h('div', { class: 'rep-bar no-print' }, h('span', { class: 'muted' }, 'תצוגה מקדימה של הדף המודפס'), zoomBtn), wrapEl);
+  fit(); requestAnimationFrame(fit); // the tab body may not be on the page yet on first paint
 }
 
 // ======================================================================
@@ -911,7 +1024,7 @@ async function editCheck(ctx, c) {
   ], { extra: c ? delButton('מחיקת הבדיקה', `למחוק את "${c.title}"? הסימונים הישנים יישארו ביומן.`, () => store.remove('checks', c.id)) : null });
   if (!v) return;
   const order = c && c.area === v.area ? c.order : Math.max(0, ...store.list('checks').filter(x => x.area === v.area).map(x => x.order || 0)) + 1;
-  store.put('checks', { ...(c || {}), ...v, order, id: c && c.id });
+  store.put('checks', { ...(c || { createdAt: nowISO() }), ...v, order, id: c && c.id });
   toast('נשמר', { kind: 'ok' });
 }
 
@@ -969,7 +1082,7 @@ function injectCSS() {
 
 /* filters + groups */
 .m-safety .filt{margin:0 0 12px;flex-wrap:nowrap}
-.m-safety .filt .chip{flex:1;justify-content:center;min-height:42px}
+.m-safety .filt .chip{flex:1;justify-content:center;min-height:42px;white-space:nowrap;padding:0 8px;gap:5px}
 .m-safety .cnt{min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--gold);color:#fff;font:800 11.5px/20px var(--sans);text-align:center}
 .m-safety .cnt.ok{background:var(--ok)}
 .m-safety .grp{margin-bottom:6px}
@@ -999,12 +1112,12 @@ function injectCSS() {
 .m-safety .more{width:40px;height:40px;flex:none;border-radius:50%;font:900 20px/1 var(--sans);color:var(--muted)}
 .m-safety .more:active{background:var(--line-2)}
 .m-safety .per{font:600 13px var(--sans);color:var(--muted)}
-.m-safety .lbl-link{display:flex;align-items:center;gap:12px;width:100%;text-align:start;margin:4px 0 14px;border-style:dashed;border-color:var(--line-2);background:var(--paper)}
-.m-safety .lbl-link b{display:block;color:var(--brown)}
-.m-safety .lbl-link .muted{font-size:13px}
-.m-safety .lbl-emoji{font-size:28px}
+.m-safety .doc-link{display:flex;align-items:center;gap:12px;width:100%;text-align:start;margin:4px 0 14px;border-style:dashed;border-color:var(--line-2);background:var(--paper)}
+.m-safety .doc-link b{display:block;color:var(--brown)}
+.m-safety .doc-link .muted{font-size:13px}
+.m-safety .doc-emoji{font-size:28px}
 .m-safety .arr{font-size:22px;color:var(--gold-d);font-weight:800}
-.m-safety .lbl-link:active{transform:scale(.98)}
+.m-safety .doc-link:active{transform:scale(.98)}
 
 /* check sheet */
 .m-safety.sheet-ck .bad-note{background:var(--bad-bg);color:var(--bad);border-radius:12px;padding:10px 12px;margin-bottom:12px;font-size:14px}
@@ -1053,10 +1166,11 @@ function injectCSS() {
 @keyframes mSafFlash{from{opacity:0;transform:translateY(-6px)}}
 .m-safety .pad-fr{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:2px 16px 4px}
 .m-safety .pad-fr::-webkit-scrollbar{display:none}
-.m-safety .pad-fr .chip{flex:none;min-height:38px}
+.m-safety .pad-fr .chip{flex:none;min-height:40px;display:block;line-height:37px;max-width:210px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .m-safety .pad-fr .chip.done:not(.on){color:var(--ok);border-color:rgba(61,122,74,.35)}
 .m-safety .pad-top{display:grid;grid-template-columns:52px 1fr;grid-template-rows:auto auto;align-items:center;gap:0 8px}
 .m-safety .pad-disp{grid-column:2;grid-row:1;text-align:center;font:900 64px/1.05 var(--serif);color:var(--brown);border-radius:18px;background:var(--paper);padding:8px 0 4px;border:2px solid var(--line);transition:color .15s,border-color .15s,background .15s}
+.m-safety .pad-disp.empty{color:var(--line-2)}
 .m-safety .pad-disp.ok{color:var(--ok);border-color:rgba(61,122,74,.45);background:var(--ok-bg)}
 .m-safety .pad-disp.bad{color:var(--bad);border-color:rgba(168,58,44,.5);background:var(--bad-bg)}
 .m-safety .pad-disp.shake{animation:mSafShake .35s}
@@ -1115,12 +1229,17 @@ function injectCSS() {
 .m-safety .visit .v-date b{display:block;font:900 20px/1 var(--serif);color:var(--brown)}
 .m-safety .visit .v-date small{font-size:11.5px;color:var(--muted);font-weight:700}
 .m-safety .portal-tg{display:flex;align-items:center;gap:10px;width:100%;margin-top:10px;padding:8px 10px;border-radius:12px;background:var(--paper);min-height:48px;font-weight:700;text-align:start;color:var(--brown-2)}
+.m-safety .scan-btn{display:flex;align-items:center;justify-content:center;width:100%;margin-top:8px;min-height:44px;border-radius:12px;border:1.5px dashed var(--line-2);font-weight:700;font-size:14px;color:var(--brown-2)}
+.m-safety .scan-btn.on{border-style:solid;color:var(--info);border-color:var(--info)}
 .m-safety .portal-tg.on{background:var(--ok-bg);color:var(--ok)}
 
 /* report */
 .m-safety .ready .rd-t{font:900 21px/1.2 var(--serif);color:var(--brown)}
 .m-safety .rd-items{margin-top:12px;display:flex;flex-direction:column;gap:8px}
 .m-safety .rd-i{display:grid;grid-template-columns:1fr 70px;grid-template-rows:auto auto;gap:2px 10px;align-items:center}
+.m-safety button.rd-i{width:calc(100% + 16px);margin:0 -8px;padding:6px 8px;min-height:44px;border:0;border-radius:12px;background:none;color:inherit;font:inherit;text-align:start;cursor:pointer}
+.m-safety button.rd-i:active{background:var(--line)}
+.m-safety button.rd-i .rd-tip::after{content:' ‹';font-weight:700;color:var(--muted)}
 .m-safety .rd-k{font-weight:700;font-size:14.5px}
 .m-safety .rd-bar{display:flex;height:6px;border-radius:3px;background:var(--line);overflow:hidden}
 .m-safety .rd-bar i{display:block;height:100%;background:var(--gold)}
@@ -1153,6 +1272,7 @@ function injectCSS() {
 .m-safety .rep .rt td.miss{font-size:10.5px;color:#444}
 .m-safety .rep .rt .badn{color:#a33;font-weight:700}
 .m-safety .rep .rt tr.zero td{color:#777}
+.m-safety .rep .rt tr.live td{color:#8a7a68;font-style:italic}
 .m-safety .rep .rt tr.oor td{background:#fbe6e2;font-weight:700}
 .m-safety .rep .rt.temps td{font-size:10.5px}
 .m-safety .rep .rt.temps td:first-child{width:60px}
@@ -1169,6 +1289,19 @@ function injectCSS() {
 .m-safety .set-t{display:block;font-weight:700}
 .m-safety .set-p{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
 
+/* touch targets: the kit's .sm buttons are 34px, too small for floury fingers */
+.m-safety .btn.sm{min-height:40px}
+.m-safety .rep-ctrl .chip,.m-safety .zoom-t{min-height:40px}
+.m-safety .all-done{display:flex;align-items:center;gap:12px;width:100%;text-align:start;padding:14px 16px}
+.m-safety .all-done b{display:block;color:var(--ok);font:800 17px/1.25 var(--serif)}
+.m-safety .all-done .muted{font-size:13px}
+.m-safety .ad-ico{width:38px;height:38px;flex:none;border-radius:50%;background:var(--ok);color:#fff;display:flex;align-items:center;justify-content:center;font:900 20px/1 var(--sans);animation:mSafPop .5s cubic-bezier(.3,1.6,.5,1)}
+.m-safety .hide-done{display:flex;margin:0 auto 8px}
+.m-safety .fix-chips{margin-top:10px}
+.m-safety .rep-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:4px 2px 8px;font-size:13px}
+.m-safety .rep-wrap:not(.full) .rep{cursor:zoom-in}
+.m-safety .rep-wrap.full .rep{cursor:zoom-out}
+
 /* widgets */
 .m-safety.w-click{cursor:pointer}
 .m-safety.w-click:active{transform:scale(.99)}
@@ -1180,12 +1313,14 @@ function injectCSS() {
   .m-safety .rep{background:#f7f3ec}
   .m-safety .key{box-shadow:0 2px 0 rgba(0,0,0,.4)}
   .m-safety .cnt{color:#2a1a0c}
+  .m-safety .tab.on .badge{background:#2a1a0c;color:#f0d9ae}
+  .m-safety .ring svg circle:first-child{stroke:var(--line-2)}
 }
 @media print{
   @page{size:A4;margin:11mm}
   .m-safety .tab-body>:not(.rep-wrap){display:none!important}
   .m-safety .rep-wrap{overflow:visible;margin:0;padding:0}
-  .m-safety .rep{box-shadow:none;border-radius:0;padding:0;min-width:0;background:#fff!important;color:#000!important;font-size:10pt}
+  .m-safety .rep{zoom:1!important;box-shadow:none;border-radius:0;padding:0;min-width:0;background:#fff!important;color:#000!important;font-size:10pt}
   .m-safety .rep *{color:#000!important}
   .m-safety .rep .rt th{background:#eee!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
   .m-safety .rep .rt tr.oor td{background:#f1f1f1!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
@@ -1218,6 +1353,8 @@ function tabItems(ctx) {
   return items;
 }
 
+// the checks that belong to this part of the day come first (closing checks at night)
+const nowFirst = list => { const w = slotOf(Date.now()) === 'am' ? 'open' : 'close'; return list.slice().sort((a, b) => (b.when === w) - (a.when === w)); };
 function wCard(cls, onClick, ...children) {
   return h('div', { class: 'card m-safety w-click ' + cls, role: 'button', tabindex: '0', onClick, onKeydown: e => { if (e.key === 'Enter') onClick(); } }, ...children);
 }
@@ -1242,7 +1379,7 @@ export default {
       mount(wrap, tabsEl, body);
       tabsEl.scrollLeft = keep;
     };
-    const off = ui.live(ctx.store, ['checks', 'checkLogs', 'fridges', 'temps', 'pest', 'actions', 'employees'], wrap, paint);
+    const off = ui.live(ctx.store, ['checks', 'checkLogs', 'fridges', 'temps', 'pest', 'actions', 'employees', 'files'], wrap, paint);
     const on = tabsEl && tabsEl.querySelector('.tab.on');
     if (on && !S.tabsScroll) { const r = on.getBoundingClientRect(); if (r.left < 0 || r.right > innerWidth) tabsEl.scrollLeft += r.left < 0 ? r.left - 14 : r.right - innerWidth + 14; }
     // refresh "x minutes ago", reminders and day rollover once a minute
@@ -1263,7 +1400,8 @@ export default {
       const st = todayStatus(ctx), tp = tempStatus(ctx);
       // (b) red alert: out-of-range temps / not-ok checks
       if (tp.alerts.length || st.bad.length) {
-        out.push({ order: 5, el: wCard('alert', () => ctx.nav(tp.alerts.length ? 'safety/temps' : 'safety'),
+        const fix = tp.alerts.find(r => !r.last.action), again = tp.alerts[0];
+        out.push({ order: 5, el: wCard('alert', () => fix ? ctx.nav('safety/temps') : again ? openPad(ctx, again.f.id) : ctx.nav('safety'),
           h('div', { class: 'card-head' }, h('h3', '🚨 בטיחות מזון — צריך טיפול')),
           tp.alerts.map(r => h('div', { class: 'w-li' }, h('span', fridgeEmoji(r.f)), h('span', { class: 'grow' }, h('b', r.f.name), ' ', num(fmtT(r.last.value) + '°'), h('span', { class: 'w-sub' }, ` · ${ui.relTime(r.last.at)}${r.last.action ? '' : ' · חסרה פעולה מתקנת'}`)), pill(r.last.action ? 'לבדוק שוב' : 'חריגה', 'bad'))),
           st.bad.map(({ c, l }) => h('div', { class: 'w-li' }, h('span', '⚠️'), h('span', { class: 'grow' }, h('b', c.title), h('span', { class: 'w-sub' }, l.note ? ` · ${l.note}` : '')), pill('לא תקין', 'bad')))) });
@@ -1274,7 +1412,7 @@ export default {
         out.push({ order: !all && isEvening() ? 15 : 40, el: wCard(all ? 'good' : '', () => ctx.nav('safety'),
           h('div', { class: 'row' }, ui.ring(st.pct, `${st.done}/${st.total}`, 60),
             h('div', { class: 'grow' }, h('h3', { style: { margin: 0 } }, all ? '✨ כל בדיקות הבטיחות בוצעו' : st.remaining.length === 1 ? 'נשארה בדיקת בטיחות אחת' : `נשארו ${st.remaining.length} בדיקות בטיחות`),
-              h('div', { class: 'w-sub' }, all ? 'יום נקי ומסודר. כל הכבוד!' : st.remaining.slice(0, 2).map(c => c.title).join(' · ') + (st.remaining.length > 2 ? ' …' : ''))),
+              h('div', { class: 'w-sub' }, all ? 'יום נקי ומסודר. כל הכבוד!' : nowFirst(st.remaining).slice(0, 2).map(c => c.title).join(' · ') + (st.remaining.length > 2 ? ' …' : ''))),
             !all ? h('span', { class: 'btn sm primary' }, 'לסמן') : null)) });
       }
       // (c) no temperature log today / evening round due
@@ -1300,8 +1438,13 @@ export default {
       if (ps.cd && ps.cd.d <= 3) {
         out.push({ order: ps.cd.d < 0 ? 18 : 30, el: wCard(ps.cd.d < 0 ? 'alert' : 'warn', () => ctx.nav('safety/pest'),
           h('div', { class: 'row' }, h('span', { style: { fontSize: '30px' } }, '🐜'),
-            h('div', { class: 'grow' }, h('h3', { style: { margin: 0 } }, ps.cd.d < 0 ? 'ביקור המדביר באיחור' : ps.cd.d === 0 ? 'המדביר מגיע היום' : `ביקור מדביר ${ps.cd.text}`),
-              h('div', { class: 'w-sub' }, ps.last.company || '', ps.last.company ? ' · ' : '', 'אחרי הביקור: לרשום ולהעלות לפורטל')))) });
+            h('div', { class: 'grow' }, h('h3', { style: { margin: 0 } }, ps.cd.d < 0 ? `ביקור המדביר ${ps.cd.text}` : ps.cd.d === 0 ? 'המדביר מגיע היום' : `ביקור מדביר ${ps.cd.text}`),
+              h('div', { class: 'w-sub' }, ps.last.company || '', ps.last.company ? ' · ' : '',
+                ps.cd.d < 0 ? 'לתאם ביקור — תיק ההדברה צריך דוח לכל חודש' : `אחרי הביקור: לרשום${ctx.module('docs') ? ', לסרוק את הדוח' : ''} ולהעלות לפורטל`)),
+            ps.last.phone ? h('button', { class: 'btn wa sm', type: 'button', onClick: e => {
+              e.stopPropagation();
+              ui.openWhatsApp(ps.last.phone, `שלום, כאן ${ctx.CONFIG.BAKERY} (יפת 262). נשמח לתאם את ביקור ההדברה${ps.next ? ` (${ps.cd.d < 0 ? 'היה מתוכנן' : 'מתוכנן'} ל-${fullDate(ps.next)})` : ''}. תודה!`);
+            } }, '📲 תיאום') : null)) });
       }
       return out;
     } catch (e) { console.error('safety widgets', e); return []; }
@@ -1327,4 +1470,8 @@ export default {
   // for other modules
   openTempPad: (ctx, fridgeId) => openPad(ctx, fridgeId),
   todayStatus,
+  // { visits, last, next, cd:{d,text,kind}|null, notUploaded, due } — docs uses it to time its pest-scan reminder
+  pestStatus,
+  // true while safety's own home card about the pest visit is showing (so docs doesn't add a second one)
+  pestCardShown: ctx => { try { const ps = pestStatus(ctx); return !!(ps.cd && ps.cd.d <= 3); } catch { return false; } },
 };

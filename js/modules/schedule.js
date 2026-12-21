@@ -19,7 +19,7 @@ const DEFAULT_TYPES = [
 ];
 
 // view state survives re-renders and tab switches
-const S = { ws: null, day: 0, view: null, swipe: 0, gridX: 0, availWs: null, availFor: null, draft: null, hMode: 'week', hAnchor: null, recent: new Map() };
+const S = { ws: null, day: 0, view: null, swipe: 0, gridX: null, availWs: null, availFor: null, drafts: new Map(), hMode: 'week', hAnchor: null, recent: new Map() };
 
 // ---------- time ----------
 const pad = n => String(n).padStart(2, '0');
@@ -34,8 +34,10 @@ function interval(date, st) {
   if (e <= s) e = new Date(y, mo, da + 1, 0, toMin(st.end));
   return [s.getTime(), e.getTime()];
 }
+const upcoming = (date, st) => interval(date, st)[0] > Date.now();
 const shiftEmoji = st => { const hr = toMin(st.start) / 60; return hr >= 4 && hr < 11 ? '☀️' : hr >= 11 && hr < 18 ? '🌇' : '🌙'; };
 const fmtH = n => { const r = Math.round(n * 10) / 10; return Number.isInteger(r) ? String(r) : r.toFixed(1); };
+const plural = (n, one, many) => (n === 1 ? one : `${n} ${many}`);
 const firstName = n => String(n || '').trim().split(/\s+/)[0] || '?';
 const dm = iso => { const d = ui.parseISO(iso); return `${d.getDate()}.${d.getMonth() + 1}`; };
 const monthName = d => d.toLocaleDateString('he-IL', { month: 'long' });
@@ -68,13 +70,25 @@ function getTypes(ctx) {
   return ctx.store.list('shiftTypes').filter(t => t.name && t.start && t.end)
     .sort((a, b) => (a.order ?? 99) - (b.order ?? 99) || toMin(a.start) - toMin(b.start));
 }
+// every shift type ever made (deleted ones too): old assignments keep their hours
+function typesEver(ctx) {
+  const out = {};
+  for (const t of ctx.store.list('shiftTypes', { includeDeleted: true })) if (t.start && t.end) out[t.id] = { ...t, name: t.name || 'משמרת' };
+  for (const t of ctx.store.list('shiftTypes')) out[t.id] = t;
+  return out;
+}
 const needOf = (st, date) => Math.max(0, Math.round(Number((st.need || [])[ui.dayOfWeek(date)]) || 0));
-const maxOf = e => { const v = e.maxShifts; if (v === '' || v == null) return MAX_DEFAULT; const n = Number(v); return isNaN(n) ? MAX_DEFAULT : Math.max(0, n); };
+const maxOf = e => { const v = e && e.maxShifts; if (v === '' || v == null) return MAX_DEFAULT; const n = Number(String(v).replace(',', '.')); return isNaN(n) ? MAX_DEFAULT : Math.max(0, Math.floor(n)); };
 const assignKey = (date, shiftId, empId) => `${date}_${shiftId}_${empId}`;
 const weekDoc = (ctx, ws) => ctx.store.get('weeks', ws);
 const isPub = (ctx, ws) => !!(weekDoc(ctx, ws) || {}).published;
 const canSee = (ctx, ws) => ctx.isManager() || isPub(ctx, ws);
 const liveSwap = s => s.status === 'open' || s.status === 'taken';
+// a swap is still relevant while its shift has not ended
+function swapAhead(ctx, s) {
+  const st = ctx.store.get('shiftTypes', s.shiftId);
+  return st ? interval(s.date, st)[1] > Date.now() : s.date >= ui.todayISO();
+}
 
 function buildData(ctx, ws) {
   const types = getTypes(ctx);
@@ -87,13 +101,16 @@ function buildData(ctx, ws) {
   const eById = Object.fromEntries(all.map(e => [e.id, e]));
   const avail = {};
   for (const d of ctx.store.list('avail')) if (d.weekStart === ws) avail[d.empId] = d;
-  const cell = {}, byEmp = {};
-  for (const a of week) (cell[a.date + '|' + a.shiftId] ||= []).push(a);
+  const emps = ctx.employees();
+  const activeIds = new Set(emps.map(e => e.id));
+  // cell = people on the team; ghost = assignments of someone who left (shown struck out, not counted)
+  const cell = {}, ghost = {}, byEmp = {};
+  for (const a of week) ((activeIds.has(a.empId) ? cell : ghost)[a.date + '|' + a.shiftId] ||= []).push(a);
   for (const a of range) (byEmp[a.empId] ||= []).push(a);
   for (const k in cell) cell[k].sort((a, b) => (eById[a.empId]?.name || '').localeCompare(eById[b.empId]?.name || '', 'he'));
   const swaps = {};
   for (const s of ctx.store.list('swaps')) if (liveSwap(s) && s.date >= ws && s.date <= days[6]) swaps[s.assignId] = s;
-  return { ws, days, types, tById, range, week, emps: ctx.employees(), all, eById, avail, cell, byEmp, swaps };
+  return { ws, days, types, tById, range, week, emps, activeIds, all, eById, avail, cell, ghost, byEmp, swaps };
 }
 
 // How well does employee e fit shift st on date? (for the picker)
@@ -140,6 +157,12 @@ function unassign(ctx, a) {
   for (const sw of ctx.store.list('swaps')) if (sw.assignId === a.id && liveSwap(sw)) ctx.store.update('swaps', sw.id, { status: 'cancelled' });
 }
 const plainAssign = a => { const d = { id: a.id, date: a.date, shiftId: a.shiftId, empId: a.empId }; if (a.job) d.job = a.job; return d; };
+// a sheet closes itself on a route change (the phone's back button), so navigate first and open it once the new screen is up
+function navThen(ctx, path, fn) {
+  if (location.hash === '#/' + path) { fn(); return; }
+  window.addEventListener('hashchange', () => setTimeout(fn, 0), { once: true });
+  ctx.nav(path);
+}
 const appLink = path => location.origin + location.pathname + '#/' + path;
 
 // ---------- auto scheduler ----------
@@ -151,7 +174,8 @@ function plan(ctx, ws, rebuild) {
   const today = ui.todayISO();
   const fillFrom = ws > today ? ws : today;
   const fillDays = D.days.filter(d => d >= fillFrom);
-  const removes = rebuild ? D.week.filter(a => a.date >= fillFrom) : [];
+  // people who left the team give their upcoming seats back, in both modes
+  const removes = D.week.filter(a => upcoming(a.date, D.tById[a.shiftId]) && (rebuild || !D.activeIds.has(a.empId)));
   const gone = new Set(removes.map(a => a.id));
   const cands = D.emps.filter(e => maxOf(e) > 0)
     .sort((a, b) => a.name.localeCompare(b.name, 'he') || (a.id < b.id ? -1 : 1));
@@ -192,18 +216,25 @@ function plan(ctx, ws, rebuild) {
 
   const open = [];
   for (const date of fillDays) for (const st of D.types) {
+    if (!upcoming(date, st)) continue;
     const miss = needOf(st, date) - (cnt[ck(date, st.id)] || 0);
     for (let k = 0; k < miss; k++) open.push({ date, st });
   }
   const totalOpen = open.length;
   const missing = [];
-  // 1) greedy, most constrained slot first
+  // 1) greedy, round by round: the emptiest shift gets the next person (so when there are not
+  //    enough people every shift still gets someone and the gaps are spread over the week);
+  //    a slot whose candidates are about to run out jumps the queue; then fewest candidates first
   while (open.length) {
-    let bi = 0, bl = null;
+    let bi = 0, bl = null, bk = null;
+    const seats = {};
+    for (const o of open) seats[ck(o.date, o.st.id)] = (seats[ck(o.date, o.st.id)] || 0) + 1;
     for (let i = 0; i < open.length; i++) {
-      const o = open[i];
+      const o = open[i], c = ck(o.date, o.st.id);
       const l = cands.filter(e => !why(e, o.date, o.st));
-      if (!bl || l.length < bl.length) { bi = i; bl = l; if (!l.length) break; }
+      const key = [l.length <= seats[c] ? 0 : 1, (cnt[c] || 0) / (needOf(o.st, o.date) || 1), l.length];
+      const better = !bk || key[0] < bk[0] || (key[0] === bk[0] && (key[1] < bk[1] - 1e-9 || (Math.abs(key[1] - bk[1]) < 1e-9 && key[2] < bk[2])));
+      if (better) { bi = i; bl = l; bk = key; }
     }
     const o = open.splice(bi, 1)[0];
     if (!bl.length) { missing.push(o); continue; }
@@ -253,6 +284,55 @@ function plan(ctx, ws, rebuild) {
     if (!improved) break;
   }
 
+  // 4) wishes: someone who asked for a slot gets it, by trading one of their new non-preferred
+  //    slots with whoever holds it (or taking an empty seat there and leaving theirs to another)
+  function tryPref(x, d, pst) {
+    const [s0, e0] = interval(d, pst);
+    const clash = L(x.id).filter(e => e.date === d || (s0 >= e.e ? s0 - e.e : e.s >= e0 ? e.s - e0 : -1) < REST);
+    if (clash.some(e => !e.isNew || mark(x.id, e.date, e.shiftId) === 'prefer')) return false;
+    const options = clash.length ? [clash] : L(x.id).filter(e => e.isNew && mark(x.id, e.date, e.shiftId) !== 'prefer').map(e => [e]);
+    for (const dr of options) {
+      dr.forEach(e => del(x, e));
+      if (why(x, d, pst)) { dr.forEach(e => putBack(x, e)); continue; }
+      const hole = missing.findIndex(m => m.date === d && m.st.id === pst.id);
+      let y = null, ye = null;
+      if (hole < 0) {
+        y = cands.find(c => c.id !== x.id && mark(c.id, d, pst.id) !== 'prefer' && L(c.id).some(e => e.isNew && e.date === d && e.shiftId === pst.id));
+        if (!y) { dr.forEach(e => putBack(x, e)); continue; }
+        ye = L(y.id).find(e => e.isNew && e.date === d && e.shiftId === pst.id);
+        del(y, ye);
+      }
+      const nx = add(x, d, pst);
+      const added = [], holes = [];
+      for (const e of dr) {
+        const st = D.tById[e.shiftId];
+        const zs = cands.filter(z => z.id !== x.id && !why(z, e.date, st)).sort((p, q) => (y && p.id === y.id ? -1 : 0) - (y && q.id === y.id ? -1 : 0) || cost(p, e.date, st) - cost(q, e.date, st));
+        if (zs.length) added.push([zs[0], add(zs[0], e.date, st)]); else holes.push({ date: e.date, st });
+      }
+      if (holes.length <= (hole >= 0 ? 1 : 0)) {
+        if (hole >= 0) missing.splice(hole, 1);
+        missing.push(...holes);
+        return true;
+      }
+      added.forEach(([z, en]) => del(z, en));
+      del(x, nx);
+      if (y) putBack(y, ye);
+      dr.forEach(e => putBack(x, e));
+    }
+    return false;
+  }
+  for (const x of cands) {
+    for (const [k, v] of Object.entries(((D.avail[x.id] || {}).marks) || {})) {
+      if (v !== 'prefer') continue;
+      const [d, sid] = k.split('|');
+      const pst = D.tById[sid];
+      if (!pst || d < fillFrom || d > D.days[6] || !upcoming(d, pst)) continue;
+      if (L(x.id).some(e => e.date === d && e.shiftId === sid)) continue;
+      if (!needOf(pst, d)) continue;
+      tryPref(x, d, pst);
+    }
+  }
+
   // results
   const order = Object.fromEntries(D.types.map((t, i) => [t.id, i]));
   let adds = [];
@@ -267,9 +347,10 @@ function plan(ctx, ws, rebuild) {
   const kept = adds.filter(a => remIds.has(a.id)).length;
   adds = adds.filter(a => !remIds.has(a.id))
     .sort((a, b) => a.date.localeCompare(b.date) || order[a.shiftId] - order[b.shiftId]);
+  // why nobody could take it, with counts (the two biggest blockers), e.g. "5 כבר עובדים באותו יום · 3 במקסימום"
   const REASON = {
-    day: 'כולם כבר משובצים באותו יום', no: 'מי שפנוי ביקש לא לעבוד', job: 'אין מי שמתאים לתפקיד',
-    max: 'כולם הגיעו למקסימום משמרות', rest: 'אין מספיק מנוחה בין משמרות',
+    day: n => `${n === 1 ? 'אחד' : n} כבר ${n === 1 ? 'עובד' : 'עובדים'} באותו יום`, no: n => `${n === 1 ? 'אחד' : n} ${n === 1 ? 'ביקש' : 'ביקשו'} לא`,
+    job: n => `${n === 1 ? 'אחד' : n} בלי התפקיד`, max: n => `${n === 1 ? 'אחד' : n} במקסימום משמרות`, rest: n => `${n === 1 ? 'אחד' : n} בלי 8 שע׳ מנוחה`,
   };
   const mg = {};
   for (const m of missing) {
@@ -277,8 +358,8 @@ function plan(ctx, ws, rebuild) {
     if (!mg[k]) {
       const c = {};
       for (const e of cands) { const r = why(e, m.date, m.st); if (r) c[r] = (c[r] || 0) + 1; }
-      const top = Object.entries(c).sort((a, b) => b[1] - a[1])[0];
-      mg[k] = { date: m.date, st: m.st, n: 0, reason: !cands.length ? 'אין עובדים בצוות' : top ? REASON[top[0]] : 'אין מספיק אנשים' };
+      const top = Object.entries(c).sort((a, b) => b[1] - a[1]).slice(0, 2);
+      mg[k] = { date: m.date, st: m.st, n: 0, reason: !cands.length ? 'אין עובדים בצוות' : top.length ? top.map(([r, n]) => REASON[r](n)).join(' · ') : 'אין מספיק אנשים' };
     }
     mg[k].n++;
   }
@@ -310,7 +391,7 @@ function applyPlan(ctx, P) {
   });
   const removed = P.removes.map(plainAssign);
   ui.haptic(20);
-  toast(P.adds.length ? `נוספו ${P.adds.length} שיבוצים ✨` : 'הסידור עודכן', {
+  toast(P.adds.length ? `${P.adds.length === 1 ? 'נוסף שיבוץ אחד' : `נוספו ${P.adds.length} שיבוצים`} ✨` : 'הסידור עודכן', {
     kind: 'ok', ms: 7000, action: 'ביטול',
     onAction: () => { ids.forEach(id => ctx.store.remove('assign', id)); removed.forEach(r => ctx.store.put('assign', r)); toast('בוטל, הכול חזר כמו שהיה'); },
   });
@@ -328,7 +409,9 @@ function openAuto(ctx, ws) {
       h('button', { class: rebuild ? '' : 'on', onClick: () => { rebuild = false; paint(); } }, 'השלמת החסרים'),
       h('button', { class: rebuild ? 'on' : '', onClick: () => { rebuild = true; paint(); } }, 'לבנות מחדש'));
     const parts = [seg];
-    if (rebuild) parts.push(h('p', { class: 'sch-warnline' }, `⚠️ השיבוצים מ${P.fillFrom === D.ws ? 'תחילת השבוע' : 'היום'} והלאה יימחקו, והכול ייבנה מאפס.`));
+    const left = P.removes.filter(r => !D.activeIds.has(r.empId)).length;
+    if (left && !rebuild) parts.push(h('p', { class: 'sch-warnline soft' }, `👋 ${left === 1 ? 'שיבוץ אחד של מי שכבר לא בצוות מתפנה' : `${left} שיבוצים של מי שכבר לא בצוות מתפנים`} למישהו אחר.`));
+    if (rebuild) parts.push(h('p', { class: 'sch-warnline' }, `⚠️ כל השיבוצים ${P.fillFrom === D.ws ? 'של השבוע' : 'מהמשמרת הבאה והלאה'} יימחקו, והכול ייבנה מאפס.`));
     if (D.days[6] < ui.todayISO()) {
       parts.push(empty('🕰️', 'השבוע הזה כבר מאחורינו. אפשר לשבץ רק מהיום והלאה.'));
     } else if (!P.cands.length) {
@@ -337,13 +420,13 @@ function openAuto(ctx, ws) {
       parts.push(empty('👌', 'הכול כבר משובץ! אין משמרות חסרות השבוע.'));
     } else {
       parts.push(h('div', { class: 'sch-auto-hero' },
-        h('div', { class: 'sch-auto-big' }, P.adds.length ? `נוספו ${P.adds.length} שיבוצים` : 'אין שיבוצים חדשים',
-          P.missingSlots ? h('span', { class: 'sch-auto-miss' }, `, ${P.missing.length} משמרות חסרות אנשים`) : h('span', { class: 'sch-auto-ok' }, ' · הכול מאויש 🎉')),
+        h('div', { class: 'sch-auto-big' }, P.adds.length ? (P.adds.length === 1 ? 'נוסף שיבוץ אחד' : `נוספו ${P.adds.length} שיבוצים`) : 'אין שיבוצים חדשים',
+          P.missingSlots ? h('span', { class: 'sch-auto-miss' }, `, ${plural(P.missing.length, 'משמרת אחת חסרה', 'משמרות חסרות')} אנשים`) : h('span', { class: 'sch-auto-ok' }, ' · הכול מאויש 🎉')),
         h('div', { class: 'kpis' },
-          h('div', { class: 'kpi' }, h('b', null, '+' + P.adds.length), h('span', 'שיבוצים')),
+          h('div', { class: 'kpi' }, h('b', { class: 'num' }, '+' + P.adds.length), h('span', 'שיבוצים')),
           h('div', { class: 'kpi' }, h('b', null, String(P.missingSlots)), h('span', 'מקומות חסרים')),
-          h('div', { class: 'kpi' }, h('b', null, P.prefT ? `${P.prefH}/${P.prefT}` : '—'), h('span', 'בקשות "מעדיף"')),
-          P.removes.length ? h('div', { class: 'kpi' }, h('b', null, '−' + P.removes.length), h('span', 'יוסרו')) : null)));
+          h('div', { class: 'kpi' }, h('b', { class: 'num' }, P.prefT ? `${P.prefH}/${P.prefT}` : '—'), h('span', 'בקשות "מעדיף"')),
+          P.removes.length ? h('div', { class: 'kpi' }, h('b', { class: 'num' }, '−' + P.removes.length), h('span', 'יוסרו')) : null)));
       // per day diff
       const byDay = {};
       for (const a of P.adds) ((byDay[a.date] ||= {})[a.shiftId] ||= { add: [], rem: [], miss: null }).add.push(a);
@@ -369,6 +452,8 @@ function openAuto(ctx, ws) {
           h('span', { class: 'sch-load-n' }, firstName(l.e.name)),
           h('div', { class: 'sch-bar' }, h('i', { style: { width: (l.h / maxH * 100) + '%' } }), h('b', { style: { insetInlineStart: (l.max * 8 / maxH * 100) + '%' } })),
           h('span', { class: 'sch-load-v num' }, `${fmtH(l.h)}h · ${l.n}/${l.max}`)))));
+      if (P.missingSlots) parts.push(h('div', { class: 'sch-auto-more' }, h('span', { class: 'muted' }, 'חסרות ידיים? עובד/ת חדש/ה נכנס/ת מיד לחישוב.'),
+        h('button', { class: 'btn ghost sm', onClick: async () => { await ctx.editEmployee(null); paint(); } }, '+ עובד/ת')));
       parts.push(h('p', { class: 'muted sch-auto-foot' }, 'מכבדים "לא יכול", מקסימום משמרות, משמרת אחת ביום ו-8 שעות מנוחה (בלי בוקר אחרי לילה). הסידור נשאר טיוטה עד שמפרסמים.'));
     }
     mount(body, parts);
@@ -386,14 +471,17 @@ function openAuto(ctx, ws) {
 function waText(ctx, ws, note) {
   const D = buildData(ctx, ws);
   const bakery = (ctx.CONFIG && ctx.CONFIG.BAKERY) || 'מאפיית הגבול';
-  const L = [`🥖 *${bakery} · סידור עבודה*`, `🗓️ ${weekLabel(ws) ? weekLabel(ws) + ' · ' : ''}${dm(ws)}–${dm(D.days[6])}`, ''];
+  const L = [`🥖 *${bakery} · סידור עבודה*`, `🗓️ ${weekLabel(ws) ? weekLabel(ws) + ' · ' : ''}${dm(ws)}-${dm(D.days[6])}`, ''];
   if (note) L.push(`📝 ${note}`, '');
+  // hours once at the top, so every day line is just "shift: names" (reads cleanly right to left)
+  // (a plain hyphen keeps "06:00-14:00" in order inside Hebrew text, an en dash would flip it)
+  L.push('⏰ *השעות*', ...D.types.map(st => `${shiftEmoji(st)} ${st.name} ${st.start}-${st.end}`), '');
   for (const d of D.days) {
     const lines = [];
     for (const st of D.types) {
       const names = (D.cell[d + '|' + st.id] || []).map(a => D.eById[a.empId]?.name || '?');
       if (!names.length && !needOf(st, d)) continue;
-      lines.push(`${shiftEmoji(st)} ${st.name} ${st.start}–${st.end}: ${names.length ? names.join(', ') : '—'}`);
+      lines.push(`${shiftEmoji(st)} ${st.name}: ${names.length ? names.join(', ') : '—'}`);
     }
     if (!lines.length) continue;
     L.push(`*יום ${ui.DAYS[ui.dayOfWeek(d)]} ${dm(d)}*`, ...lines, '');
@@ -407,7 +495,7 @@ function openPublish(ctx, ws) {
   const D = buildData(ctx, ws);
   const today = ui.todayISO();
   let miss = 0;
-  for (const d of D.days) if (d >= today) for (const st of D.types) miss += Math.max(0, needOf(st, d) - (D.cell[d + '|' + st.id] || []).length);
+  for (const d of D.days) if (d >= today) for (const st of D.types) if (upcoming(d, st)) miss += Math.max(0, needOf(st, d) - (D.cell[d + '|' + st.id] || []).length);
   const note = h('textarea', { rows: 2, placeholder: 'הודעה לצוות (לא חובה) · למשל: מוצ״ש עמוס, באים רעבים 🥟' });
   note.value = wk.note || '';
   const pre = h('pre', { class: 'sch-wa', dir: 'rtl' });
@@ -419,7 +507,7 @@ function openPublish(ctx, ws) {
   modal({
     title: wk.published ? '📣 שליחת עדכון לצוות' : '📣 פרסום הסידור',
     body: h('div', { class: 'm-schedule sch-pub' },
-      miss ? h('div', { class: 'card warn sch-pub-warn' }, `⚠️ עוד ${miss} מקומות חסרים בסידור. אפשר לפרסם עכשיו ולהשלים אחר כך.`) : h('div', { class: 'card good sch-pub-warn' }, '✓ כל המשמרות מאוישות. כל הכבוד!'),
+      miss ? h('div', { class: 'card warn sch-pub-warn' }, `⚠️ ${miss === 1 ? 'עוד מקום אחד חסר' : `עוד ${miss} מקומות חסרים`} בסידור. אפשר לפרסם עכשיו ולהשלים אחר כך.`) : h('div', { class: 'card good sch-pub-warn' }, '✓ כל המשמרות מאוישות. כל הכבוד!'),
       h('label', { class: 'field' }, h('span', { class: 'field-label' }, 'הודעה לצוות'), note),
       h('div', { class: 'sch-wa-k' }, 'כך זה ייראה בקבוצה:'), pre),
     actions: [
@@ -437,15 +525,15 @@ function openPicker(ctx, date, st) {
   const paint = () => {
     const D = buildData(ctx, ws);
     const cur = D.tById[st.id] || st;
-    const cellList = D.cell[date + '|' + st.id] || [];
+    const cellList = [...(D.cell[date + '|' + st.id] || []), ...(D.ghost[date + '|' + st.id] || [])];
     const seen = new Set();
     const list = [];
     for (const e of D.emps) { list.push(evalCand(D, e, date, cur)); seen.add(e.id); }
-    for (const a of cellList) if (!seen.has(a.empId) && D.eById[a.empId]) list.push(evalCand(D, D.eById[a.empId], date, cur));
+    for (const a of cellList) if (!seen.has(a.empId)) list.push({ ...evalCand(D, D.eById[a.empId] || { id: a.empId, name: '?' }, date, cur), gone: true });
     const score = c => (c.mark === 'prefer' ? 30 : 0) - (c.mark === 'no' ? 100 : 0) - c.issues.filter(i => i.k !== 'no').length * 40 - c.hours;
     list.sort((a, b) => score(b) - score(a) || a.e.name.localeCompare(b.e.name, 'he'));
     const inShift = list.filter(c => c.assigned), free = list.filter(c => !c.assigned && c.ok), rest = list.filter(c => !c.assigned && !c.ok);
-    const n = needOf(cur, date), have = inShift.length;
+    const n = needOf(cur, date), have = inShift.filter(c => !c.gone).length;
     const toggle = async c => {
       if (c.assigned) {
         const a = cellList.find(x => x.empId === c.e.id);
@@ -470,7 +558,7 @@ function openPicker(ctx, date, st) {
       return h('button', { class: 'sch-cand' + (c.assigned ? ' on' : '') + (c.ok || c.assigned ? '' : ' blocked'), onClick: () => toggle(c) },
         avatar(e.name, e.color),
         h('div', { class: 'li-main' },
-          h('div', { class: 'li-title' }, e.name, e.id === meId ? h('small', { class: 'sch-you' }, ' (את/ה)') : null, (e.jobs || []).length ? h('small', { class: 'sch-jobs' }, ' · ' + e.jobs.join(', ')) : null),
+          h('div', { class: 'li-title' }, e.name, e.id === meId ? h('small', { class: 'sch-you' }, ' (את/ה)') : null, c.gone ? h('small', { class: 'sch-gone-tag' }, ' · כבר לא בצוות') : (e.jobs || []).length ? h('small', { class: 'sch-jobs' }, ' · ' + e.jobs.join(', ')) : null),
           h('div', { class: 'sch-cand-sub' }, markEl, h('span', { class: 'muted' }, `${fmtH(c.hours)} שע׳ השבוע · `, h('span', { class: 'num' }, `${c.shifts}/${c.max}`), ' משמרות')),
           issues.map(i => h('div', { class: 'sch-issue' }, '⚠️ ', i.t))),
         h('span', { class: 'sch-tg', 'aria-hidden': 'true' }, c.assigned ? '✓' : '+'));
@@ -481,14 +569,14 @@ function openPicker(ctx, date, st) {
         h('div', { class: 'sch-pk-hrs' }, hrsEl(cur), h('span', { class: 'muted' }, ` · ${fmtH(durH(cur))} שע׳`)),
         h('div', { class: 'sch-pk-need' }, h('div', { class: 'sch-segbar' }, Array.from({ length: Math.max(n, have) }, (_, i) => h('i', { class: i < have ? (i < n ? 'f' : 'x') : '' }))),
           h('b', { class: 'num' }, `${have}/${n}`)),
-        have < n && free.length ? h('button', { class: 'btn gold sm', onClick: fill }, `✨ מילוי ${Math.min(n - have, free.length)}`) : null), cur.color),
+        have < n && free.length && interval(date, cur)[1] > Date.now() ? h('button', { class: 'btn gold sm', onClick: fill }, `✨ מילוי ${Math.min(n - have, free.length)}`) : null), cur.color),
       inShift.length ? [h('div', { class: 'sch-pk-sec' }, 'במשמרת'), inShift.map(row)] : null,
       free.length ? [h('div', { class: 'sch-pk-sec' }, 'פנויים ומתאימים'), free.map(row)] : null,
       rest.length ? [h('div', { class: 'sch-pk-sec' }, 'עם הסתייגות'), rest.map(row)] : null,
       !list.length ? empty('👥', 'עוד אין עובדים בצוות.') : null,
       h('div', { class: 'row wrap sch-pk-foot' },
         h('button', { class: 'btn ghost sm', onClick: () => ctx.editEmployee(null) }, '+ עובד/ת חדש/ה'),
-        myA && date >= ui.todayISO() ? h('button', { class: 'btn ghost sm', onClick: () => { m.close(); openShiftSheet(ctx, date, cur); } }, '🔁 בקשת החלפה למשמרת שלי') : null));
+        myA && upcoming(date, cur) ? h('button', { class: 'btn ghost sm', onClick: () => { m.close(); openShiftSheet(ctx, date, cur); } }, '🔁 בקשת החלפה למשמרת שלי') : null));
   };
   const off = ctx.store.on(['assign', 'employees', 'avail', 'shiftTypes'], paint);
   paint();
@@ -518,7 +606,7 @@ function openShiftSheet(ctx, date, st) {
           emp.phone && emp.id !== me.id ? h('button', { class: 'btn wa sm', onClick: () => ui.openWhatsApp(emp.phone, `היי ${firstName(emp.name)} 👋`) }, 'ווצאפ') : null);
       }) : h('p', { class: 'muted' }, 'עוד אף אחד לא משובץ למשמרת הזו.')),
     ];
-    if (mineA && date >= ui.todayISO()) {
+    if (mineA && upcoming(date, st)) {
       if (sw && sw.status === 'open') {
         parts.push(h('div', { class: 'card warn sch-swap-box' }, h('b', '🔁 ביקשת החלפה'), h('p', { class: 'muted' }, 'הבקשה מחכה למי שייקח. נעדכן כשמישהו מתנדב/ת.'),
           h('div', { class: 'row wrap' },
@@ -543,7 +631,7 @@ function openShiftSheet(ctx, date, st) {
 // ---------- swaps ----------
 function swapAsk(ctx, D, sw) {
   const st = D.tById[sw.shiftId] || {};
-  return `🔁 מי יכול/ה להחליף אותי?\n${shiftEmoji(st)} ${st.name} · יום ${ui.DAYS[ui.dayOfWeek(sw.date)]} ${dm(sw.date)} · ${st.start}–${st.end}${sw.note ? `\n📝 ${sw.note}` : ''}\nלוקחים באפליקציה 🙏 ${appLink('schedule/swaps')}`;
+  return `🔁 מי יכול/ה להחליף אותי?\n${shiftEmoji(st)} ${st.name} · יום ${ui.DAYS[ui.dayOfWeek(sw.date)]} ${dm(sw.date)} · ${st.start}-${st.end}${sw.note ? `\n📝 ${sw.note}` : ''}\nלוקחים באפליקציה 🙏 ${appLink('schedule/swaps')}`;
 }
 function requestSwap(ctx, a, note) {
   const exists = ctx.store.list('swaps').find(s => s.assignId === a.id && liveSwap(s));
@@ -553,26 +641,43 @@ function requestSwap(ctx, a, note) {
   ui.haptic(15);
   toast('הבקשה פורסמה לצוות 🔁', { kind: 'ok', ms: 6000, action: 'לשלוח בקבוצה', onAction: () => ui.openWhatsApp('', swapAsk(ctx, D, sw)) });
 }
+const inThatShift = (ctx, sw, empId) => !!empId && !!ctx.store.get('assign', assignKey(sw.date, sw.shiftId, empId));
 async function takeSwap(ctx, sw) {
   const me = ctx.me();
+  if (!me) return;
   const D = buildData(ctx, ui.weekStart(sw.date));
   const st = D.tById[sw.shiftId];
+  const fresh = ctx.store.get('swaps', sw.id);
+  if (!fresh || fresh.status !== 'open') { toast(fresh && fresh.status === 'taken' ? 'מישהו כבר לקח את המשמרת הזו 🙌' : 'הבקשה הזו כבר נסגרה'); return; }
   if (!st || !ctx.store.get('assign', sw.assignId)) { ctx.store.update('swaps', sw.id, { status: 'cancelled' }); toast('המשמרת הזו כבר לא קיימת', { kind: 'warn' }); return; }
+  if (inThatShift(ctx, sw, me.id)) { toast('את/ה כבר במשמרת הזו 🙂', { kind: 'warn' }); return; }
   const c = evalCand(D, me, sw.date, st);
-  const hard = c.issues.filter(i => i.k !== 'max');
-  if (hard.length && !(await confirmDialog(`שימו לב: ${hard.map(i => i.t).join(' · ')}. לקחת בכל זאת?`, { ok: 'לקחת בכל זאת' }))) return;
+  // the taker reads it about themselves ("you marked", not "he/she asked")
+  const hard = c.issues.filter(i => i.k !== 'max').map(i => (i.k === 'no' ? 'סימנת "לא יכול" במשמרת הזו' : i.k === 'day' ? i.t.replace(/^כבר ב/, 'את/ה כבר ב') : i.t));
+  if (hard.length && !(await confirmDialog(`שימו לב: ${hard.join(' · ')}. לקחת בכל זאת?`, { ok: 'לקחת בכל זאת' }))) return;
+  const now = ctx.store.get('swaps', sw.id);
+  if (!now || now.status !== 'open') { toast('מישהו הקדים אותך 🙌'); return; }
   ctx.store.update('swaps', sw.id, { status: 'taken', toEmp: me.id, takenAt: new Date().toISOString() });
   ui.haptic(15);
-  if (ctx.isManager()) { approveSwap(ctx, { ...sw, toEmp: me.id, status: 'taken' }); return; }
+  if (ctx.isManager()) { approveSwap(ctx, { ...now, toEmp: me.id, status: 'taken' }, { checked: true }); return; }
   const from = ctx.store.get('employees', sw.fromEmp) || {};
   toast('איזה מלאך 😇 מחכה לאישור מנהל', {
     kind: 'ok', ms: 6000, action: `לעדכן את ${firstName(from.name)}`,
     onAction: () => ui.openWhatsApp(from.phone, `היי ${firstName(from.name)}, לקחתי לך את ה${st.name} ביום ${ui.DAYS[ui.dayOfWeek(sw.date)]} ${dm(sw.date)} 🙌`),
   });
 }
-function approveSwap(ctx, sw) {
+async function approveSwap(ctx, sw, { checked = false } = {}) {
   const a = ctx.store.get('assign', sw.assignId);
   if (!a || !sw.toEmp) { ctx.store.update('swaps', sw.id, { status: 'cancelled' }); toast('המשמרת כבר לא קיימת, הבקשה נסגרה', { kind: 'warn' }); return; }
+  const toE = ctx.store.get('employees', sw.toEmp);
+  if (!toE || toE.active === false) { rejectSwap(ctx, sw); return; }
+  if (inThatShift(ctx, sw, sw.toEmp)) { ctx.store.update('swaps', sw.id, { status: 'open', toEmp: null }); toast(`${firstName(toE.name)} כבר במשמרת הזו, הבקשה חזרה להיות פתוחה`, { kind: 'warn' }); return; }
+  if (!checked) {
+    const D = buildData(ctx, ui.weekStart(a.date));
+    const st0 = D.tById[a.shiftId];
+    const issues = st0 ? evalCand(D, toE, a.date, st0).issues : [];
+    if (issues.length && !(await confirmDialog(`שימו לב, ל${firstName(toE.name)}: ${issues.map(i => i.t).join(' · ')}. לאשר בכל זאת?`, { ok: 'לאשר בכל זאת' }))) return;
+  }
   ctx.store.remove('assign', a.id);
   const nid = assignKey(a.date, a.shiftId, sw.toEmp);
   const doc = { id: nid, date: a.date, shiftId: a.shiftId, empId: sw.toEmp };
@@ -585,7 +690,7 @@ function approveSwap(ctx, sw) {
   ui.haptic(20);
   toast('ההחלפה אושרה ✓', {
     kind: 'ok', ms: 6000, action: `לעדכן את ${firstName(to.name)}`,
-    onAction: () => ui.openWhatsApp(to.phone, `✓ ההחלפה אושרה: את/ה ב${st.name} ביום ${ui.DAYS[ui.dayOfWeek(a.date)]} ${dm(a.date)} (${st.start}–${st.end}). תודה! 🥖`),
+    onAction: () => ui.openWhatsApp(to.phone, `✓ ההחלפה אושרה: את/ה ב${st.name} ביום ${ui.DAYS[ui.dayOfWeek(a.date)]} ${dm(a.date)} (${st.start}-${st.end}). תודה! 🥖`),
   });
 }
 function rejectSwap(ctx, sw) { ctx.store.update('swaps', sw.id, { status: 'open', toEmp: null }); toast('הבקשה חזרה להיות פתוחה'); }
@@ -598,8 +703,8 @@ function swapCard(ctx, sw, actions, { compact = false } = {}) {
     h('div', { class: 'sch-emoji' }, shiftEmoji(st)),
     h('div', { class: 'li-main' },
       h('div', { class: 'li-title' }, `${st.name} · יום ${ui.DAYS[ui.dayOfWeek(sw.date)]} `, h('span', { class: 'num' }, dm(sw.date))),
-      h('div', { class: 'li-sub' }, hrsEl(st), ' · ', firstName(from.name), to ? [' ← ', h('b', firstName(to.name))] : ' מחפש/ת מחליף/ה'),
-      sw.note ? h('div', { class: 'sch-swap-note' }, `“${sw.note}”`) : null),
+      h('div', { class: 'li-sub' }, hrsEl(st), h('span', { class: 'sch-swap-who' }, firstName(from.name), to ? [' ← ', h('b', firstName(to.name))] : ' מחפש/ת מחליף/ה')),
+      sw.note ? h('div', { class: 'sch-swap-note' }, '📝 ', sw.note) : null),
     h('div', { class: 'sch-swap-acts' }, actions)), st.color);
 }
 
@@ -616,6 +721,7 @@ function editType(ctx, st) {
     { key: 'start', label: 'התחלה', type: 'time', value: st.start, half: true, dir: 'ltr' },
     { key: 'end', label: 'סיום', type: 'time', value: st.end, half: true, dir: 'ltr', hint: 'סיום לפני ההתחלה = נגמר אחרי חצות' },
   ]);
+  f.inputs.name.input.maxLength = 24;
   let color = st.color || PALETTE[0];
   const sw = h('div', { class: 'sch-swatches' });
   const paintSw = () => mount(sw, PALETTE.map(c => withC(h('button', { type: 'button', class: 'sch-sw' + (c === color ? ' on' : ''), 'aria-label': c, onClick: () => { color = c; paintSw(); } }), c)));
@@ -633,6 +739,7 @@ function editType(ctx, st) {
       if (!f.validate()) return false;
       const v = f.values();
       if (!/^\d{1,2}:\d{2}$/.test(v.start) || !/^\d{1,2}:\d{2}$/.test(v.end)) { toast('שעה לא תקינה', { kind: 'warn' }); return false; }
+      if (toMin(v.start) === toMin(v.end)) { toast('ההתחלה והסיום באותה שעה. משמרת של 24 שעות? 🙂', { kind: 'warn' }); return false; }
       const need = needIns.map(i => Math.max(0, Math.min(30, parseInt(i.value, 10) || 0)));
       const doc = { ...st, name: v.name, start: v.start.padStart(5, '0'), end: v.end.padStart(5, '0'), color, need, jobs: [...jobs] };
       ctx.store.put('shiftTypes', doc);
@@ -665,17 +772,17 @@ function tabBar(ctx, tab) {
   const me = ctx.me() || {};
   const mgr = ctx.isManager();
   const today = ui.todayISO();
-  const swaps = ctx.store.list('swaps').filter(s => s.date >= today);
-  const swapN = mgr ? swaps.filter(liveSwap).length : swaps.filter(s => s.status === 'open' && s.fromEmp !== me.id).length;
+  const swaps = ctx.store.list('swaps').filter(s => swapAhead(ctx, s));
+  const swapN = mgr ? swaps.filter(liveSwap).length : swaps.filter(s => s.status === 'open' && s.fromEmp !== me.id && !inThatShift(ctx, s, me.id)).length;
   const nextWs = ui.addDays(ui.weekStart(), 7);
   const mySub = (ctx.store.get('avail', `${nextWs}_${me.id}`) || {}).submittedAt;
   const items = [
-    { id: 'week', label: '📅 סידור' },
-    { id: 'avail', label: '✋ אילוצים', badge: !mySub && getTypes(ctx).length ? '!' : null },
-    { id: 'swaps', label: '🔁 החלפות', badge: swapN || null },
-    { id: 'hours', label: '⏱️ שעות' },
+    { id: 'week', label: 'סידור' },
+    { id: 'avail', label: 'אילוצים', badge: !mySub && getTypes(ctx).length ? '!' : null },
+    { id: 'swaps', label: 'החלפות', badge: swapN || null },
+    { id: 'hours', label: 'שעות' },
   ];
-  if (mgr) items.push({ id: 'types', label: '⚙️ משמרות' });
+  if (mgr) items.push({ id: 'types', label: 'משמרות' });
   return ui.tabs(items, tab, id => ctx.nav(id === 'week' ? 'schedule' : 'schedule/' + id));
 }
 
@@ -697,8 +804,8 @@ function viewWeek(el, ctx, paint) {
   const D = buildData(ctx, ws);
   const wk = weekDoc(ctx, ws) || {};
   const pub = !!wk.published;
-  const go = n => { S.ws = ui.addDays(S.ws, 7 * n); S.swipe = n; paint(); };
-  const toToday = () => { const t = bakeryToday(); S.ws = ui.weekStart(t); S.day = ui.dayOfWeek(t); paint(); };
+  const go = n => { S.ws = ui.addDays(S.ws, 7 * n); S.swipe = n; S.gridX = null; paint(); };
+  const toToday = () => { const t = bakeryToday(); S.ws = ui.weekStart(t); S.day = ui.dayOfWeek(t); S.gridX = null; paint(); };
   const status = D.types.length && (mgr || pub) ? (pub ? pill('✓ פורסם', 'ok') : pill('טיוטה', 'warn')) : null;
   el.append(weekNav(ws, null, () => go(-1), () => go(1), toToday, status));
 
@@ -740,11 +847,8 @@ function viewWeek(el, ctx, paint) {
     h('button', { class: S.view === 'grid' ? 'on' : '', onClick: () => { S.view = 'grid'; localStorage.setItem('hg:sch:view', 'grid'); paint(); } }, 'כל השבוע'));
   el.append(h('div', { class: 'sch-bar-row' },
     mine.length ? h('div', { class: 'sch-mine' }, '🙋 ',
-      h('b', null, `${mine.length} משמרות`), ` · ${fmtH(mine.reduce((s, a) => s + durH(D.tById[a.shiftId]), 0))} שע׳`,
-      h('span', { class: 'sch-mine-days' }, mine.map(a => h('button', {
-        class: 'sch-mine-d', title: D.tById[a.shiftId].name,
-        onClick: () => { S.day = ui.dayOfWeek(a.date); S.view = 'day'; paint(); },
-      }, ui.DAYS_SHORT[ui.dayOfWeek(a.date)], shiftEmoji(D.tById[a.shiftId]))))) : h('div', { class: 'sch-mine muted' }, mgr ? '' : 'השבוע אין לך משמרות 🌴'),
+      h('b', null, plural(mine.length, 'משמרת אחת', 'משמרות')), ` · ${fmtH(mine.reduce((s, a) => s + durH(D.tById[a.shiftId]), 0))} שע׳`)
+      : h('div', { class: 'sch-mine muted' }, mgr ? '' : 'השבוע אין לך משמרות 🌴'),
     viewToggle));
 
   el.append(S.view === 'grid' ? gridView(ctx, D) : dayView(ctx, D, paint));
@@ -765,7 +869,7 @@ function dayView(ctx, D, paint) {
     let dot = null;
     if (mgr) {
       let need = 0, have = 0;
-      for (const st of D.types) { const n = needOf(st, d), c = (D.cell[d + '|' + st.id] || []).length; need += n; have += Math.min(c, n); }
+      for (const st of D.types) { if (interval(d, st)[1] <= Date.now()) continue; const n = needOf(st, d), c = (D.cell[d + '|' + st.id] || []).length; need += n; have += Math.min(c, n); }
       if (need) dot = h('i', { class: have >= need ? 'ok' : 'bad' });
     } else if (D.week.some(a => a.date === d && a.empId === meId)) dot = h('i', { class: 'me' });
     return h('button', {
@@ -805,8 +909,9 @@ function personChip(ctx, D, a, { short = false, i = 0 } = {}) {
   const meId = (ctx.me() || {}).id;
   const t = S.recent.get(a.id);
   const pop = t && Date.now() - t < 2500;
-  void i;
-  const el = h('span', { class: 'sch-chip' + (a.empId === meId ? ' me' : '') + (pop ? ' pop' : '') + (e.active === false ? ' gone' : '') },
+  if (t && !pop) S.recent.delete(a.id);
+  const gone = !D.activeIds.has(a.empId);
+  const el = h('span', { class: 'sch-chip' + (a.empId === meId ? ' me' : '') + (pop ? ' pop' : '') + (gone ? ' gone' : ''), title: gone ? 'כבר לא בצוות' : e.name },
     smAvatar(e.name, e.color), h('span', { class: 'sch-chip-n' }, short ? firstName(e.name) : e.name),
     a.job && !short ? h('small', a.job) : null,
     D.swaps[a.id] ? h('span', { class: 'sch-chip-sw', title: 'מחפש/ת החלפה' }, '🔁') : null);
@@ -818,6 +923,7 @@ function shiftCard(ctx, D, date, st) {
   const mgr = ctx.isManager();
   const meId = (ctx.me() || {}).id;
   const list = D.cell[date + '|' + st.id] || [];
+  const ghosts = mgr ? D.ghost[date + '|' + st.id] || [] : [];
   const n = needOf(st, date), have = list.length;
   if (!n && !have && !mgr) return null;
   const [s, e] = interval(date, st);
@@ -835,9 +941,10 @@ function shiftCard(ctx, D, date, st) {
     h('div', { class: 'grow' },
       h('div', { class: 'sch-shift-name' }, st.name, live ? h('span', { class: 'sch-live' }, 'עכשיו') : null, mine ? h('span', { class: 'sch-mine-tag' }, 'את/ה כאן') : null),
       h('div', { class: 'sch-shift-sub' }, hrsEl(st), h('span', { class: 'muted' }, ` · ${fmtH(durH(st))} שע׳`))),
-    n || have ? h('div', { class: 'sch-need ' + (have < n ? 'under' : have > n ? 'over' : 'full'), title: `${have} מתוך ${n}` }, h('span', { class: 'num' }, `${have}/${n}`)) : h('span', { class: 'muted sch-off' }, 'סגור')),
-  have || holes ? h('div', { class: 'sch-people' },
+    n || have ? h('div', { class: 'sch-need ' + (past ? 'done' : have < n ? 'under' : have > n ? 'over' : 'full'), title: `${have} מתוך ${n}` }, h('span', { class: 'num' }, `${have}/${n}`)) : h('span', { class: 'muted sch-off' }, 'סגור')),
+  have || holes || ghosts.length ? h('div', { class: 'sch-people' },
     list.map((a, i) => personChip(ctx, D, a, { i })),
+    ghosts.map(a => personChip(ctx, D, a)),
     Array.from({ length: past ? 0 : holes }, () => h('span', { class: 'sch-chip hole' }, h('span', { class: 'sch-hole-av' }, '+'), mgr ? 'לשבץ' : 'חסר'))) : null);
   return withC(c, st.color);
 }
@@ -855,18 +962,28 @@ function gridView(ctx, D) {
         const list = D.cell[d + '|' + st.id] || [];
         const n = needOf(st, d), have = list.length;
         const open = () => (mgr ? openPicker(ctx, d, st) : openShiftSheet(ctx, d, st));
-        return h('td', { class: [d === today ? 'today' : '', !n && !have ? 'off' : have < n ? 'under' : 'full', d < today ? 'past' : ''].join(' '), onClick: open },
+        const ended = !upcoming(d, st) && interval(d, st)[1] <= Date.now();
+        return h('td', { class: [d === today ? 'today' : '', !n && !have ? 'off' : ended ? '' : have < n ? 'under' : 'full', ended ? 'past' : ''].join(' '), onClick: open },
           h('div', { class: 'sch-gcell' },
-            list.map(a => {
+            [...list, ...(mgr ? D.ghost[d + '|' + st.id] || [] : [])].map(a => {
               const e = D.eById[a.empId] || { name: '?' };
-              return withC(h('span', { class: 'sch-gname' + (a.empId === meId ? ' me' : '') + (D.swaps[a.id] ? ' sw' : '') }, firstName(e.name)), e.color || ui.colorFor(e.name));
+              return withC(h('span', { class: 'sch-gname' + (a.empId === meId ? ' me' : '') + (D.swaps[a.id] ? ' sw' : '') + (D.activeIds.has(a.empId) ? '' : ' gone'), title: e.name }, firstName(e.name)), e.color || ui.colorFor(e.name));
             }),
-            Array.from({ length: Math.max(0, n - have) }, () => h('span', { class: 'sch-gname hole' }, '＋')),
+            Array.from({ length: ended ? 0 : Math.max(0, n - have) }, () => h('span', { class: 'sch-gname hole' }, '＋')),
             n || have ? h('span', { class: 'sch-gneed num' }, `${have}/${n}`) : h('span', { class: 'sch-gneed' }, '—')));
       })))));
   const wrap = h('div', { class: 'sch-grid-wrap' }, table);
   wrap.addEventListener('scroll', () => { S.gridX = wrap.scrollLeft; }, { passive: true });
-  requestAnimationFrame(() => { wrap.scrollLeft = S.gridX || 0; });
+  requestAnimationFrame(() => {
+    if (S.gridX != null) { wrap.scrollLeft = S.gridX; return; }
+    const th = table.querySelector('thead th.today');
+    if (th && wrap.scrollWidth > wrap.clientWidth) {
+      const w = wrap.getBoundingClientRect(), t = th.getBoundingClientRect();
+      const stick = (table.querySelector('.sch-corner') || th).getBoundingClientRect().width;
+      wrap.scrollLeft += (t.left + t.width / 2) - (w.left + (w.width - stick) / 2);
+    }
+    S.gridX = wrap.scrollLeft;
+  });
   return wrap;
 }
 
@@ -876,7 +993,7 @@ function openMore(ctx, ws, paint) {
     ['📋', 'העתקה מהשבוע הקודם', 'אותם אנשים באותן משמרות (רק איפה שפנוי)', () => copyPrev(ctx, ws)],
     ['📝', 'הערה לשבוע', 'מופיעה בראש הסידור ובהודעה לקבוצה', () => editNote(ctx, ws)],
     ['🖨️', 'הדפסה לתלייה במטבח', '', () => { S.view = 'grid'; paint(); setTimeout(() => window.print(), 200); }],
-    ['🧹', 'ניקוי השבוע', 'מוחק את השיבוצים מהיום והלאה', () => clearWeek(ctx, ws)],
+    ['🧹', 'ניקוי השבוע', 'מוחק את השיבוצים שעוד לא התחילו', () => clearWeek(ctx, ws)],
     pub ? ['🙈', 'ביטול הפרסום', 'השבוע יחזור להיות טיוטה', () => { ctx.store.update('weeks', ws, { published: false }); toast('הסידור חזר לטיוטה'); }] : null,
   ].filter(Boolean);
   const m = modal({
@@ -893,21 +1010,21 @@ function copyPrev(ctx, ws) {
   const added = [];
   for (const a of src) {
     const date = ui.addDays(a.date, 7);
-    if (date < today) continue;
+    if (date < today || !upcoming(date, D.tById[a.shiftId])) continue;
     if ((D.cell[date + '|' + a.shiftId] || []).length + added.filter(x => x.date === date && x.shiftId === a.shiftId).length >= needOf(D.tById[a.shiftId], date)) continue;
     if (D.week.some(x => x.date === date && x.empId === a.empId) || added.some(x => x.date === date && x.empId === a.empId)) continue;
     if ((((D.avail[a.empId] || {}).marks) || {})[date + '|' + a.shiftId] === 'no') continue;
     added.push(assign(ctx, date, D.tById[a.shiftId], D.eById[a.empId]));
   }
   if (!added.length) { toast(src.length ? 'אין מה להעתיק, הכול כבר משובץ' : 'בשבוע הקודם לא היו שיבוצים'); return; }
-  toast(`הועתקו ${added.length} שיבוצים 📋`, { kind: 'ok', ms: 6000, action: 'ביטול', onAction: () => added.forEach(a => ctx.store.remove('assign', a.id)) });
+  toast(`${added.length === 1 ? 'הועתק שיבוץ אחד' : `הועתקו ${added.length} שיבוצים`} 📋`, { kind: 'ok', ms: 6000, action: 'ביטול', onAction: () => added.forEach(a => ctx.store.remove('assign', a.id)) });
 }
 async function clearWeek(ctx, ws) {
   const today = ui.todayISO();
   const D = buildData(ctx, ws);
-  const list = D.week.filter(a => a.date >= today);
+  const list = D.week.filter(a => upcoming(a.date, D.tById[a.shiftId]));
   if (!list.length) { toast('אין מה לנקות'); return; }
-  if (!(await confirmDialog(`למחוק ${list.length} שיבוצים מהיום והלאה?`, { danger: true, ok: 'ניקוי' }))) return;
+  if (!(await confirmDialog(`למחוק ${list.length} שיבוצים${ws <= today ? ' מהמשמרת הבאה והלאה' : ''}?`, { danger: true, ok: 'ניקוי' }))) return;
   const back = list.map(plainAssign);
   list.forEach(a => unassign(ctx, a));
   toast('השבוע נוקה', { ms: 6000, action: 'ביטול', onAction: () => back.forEach(a => ctx.store.put('assign', a)) });
@@ -921,11 +1038,13 @@ async function editNote(ctx, ws) {
 }
 
 // ----- constraints -----
+// unsent edits are kept per week and person, so moving between weeks never loses them
 function getDraft(ctx, ws, empId) {
   const key = `${ws}_${empId}`;
   const doc = ctx.store.get('avail', key);
-  if (!S.draft || S.draft.key !== key || !S.draft.dirty) S.draft = { key, ws, empId, marks: { ...((doc || {}).marks || {}) }, note: (doc || {}).note || '', dirty: false };
-  return S.draft;
+  let d = S.drafts.get(key);
+  if (!d || !d.dirty) { d = { key, ws, empId, marks: { ...((doc || {}).marks || {}) }, note: (doc || {}).note || '', dirty: false }; S.drafts.set(key, d); }
+  return d;
 }
 const MARK = { '': ['⚪', 'אפשר'], no: ['🔴', 'לא יכול'], prefer: ['🟢', 'מעדיף'] };
 const NEXT = { '': 'no', no: 'prefer', prefer: '' };
@@ -955,7 +1074,7 @@ function viewAvail(el, ctx, paint) {
     const vals = Object.values(dr.marks);
     const no = vals.filter(v => v === 'no').length, pr = vals.filter(v => v === 'prefer').length;
     mount(stat,
-      dr.dirty ? pill(doc && doc.submittedAt ? '✏️ יש שינויים שלא נשלחו' : 'עוד לא הוגש', 'warn')
+      dr.dirty ? pill(doc && doc.submittedAt ? '✏️ יש שינויים שלא נשלחו' : '✏️ עוד לא נשלח', 'warn')
         : doc && doc.submittedAt ? pill(`✓ הוגש ${ui.fmtDateTime(doc.submittedAt)}`, 'ok') : pill('עוד לא הוגש', 'warn'),
       h('span', { class: 'muted' }, `🔴 ${no} · 🟢 ${pr}`));
   };
@@ -966,15 +1085,17 @@ function viewAvail(el, ctx, paint) {
   const cells = {};
   const paintCell = (b, k) => {
     const v = dr.marks[k] || '';
-    b.className = 'sch-av-cell' + (v ? ' ' + v : '');
+    b.className = 'sch-av-cell' + (v ? ' ' + v : '') + (b.disabled ? ' past' : '');
     mount(b, h('span', { class: 'sch-av-e' }, MARK[v][0]), h('small', MARK[v][1]));
     b.setAttribute('aria-label', MARK[v][1]);
   };
   grid.append(h('div', { class: 'sch-av-corner' }), ...types.map(st => withC(h('div', { class: 'sch-av-h' }, h('span', shiftEmoji(st)), h('b', st.name), hrsEl(st)), st.color)));
+  const today = bakeryToday();
   for (const d of days) {
     const i = ui.dayOfWeek(d);
+    const gone = d < today;
     grid.append(h('button', {
-      class: 'sch-av-day', title: 'לחיצה: כל היום "לא יכול"',
+      class: 'sch-av-day' + (gone ? ' past' : ''), title: 'לחיצה: כל היום "לא יכול"', disabled: gone,
       onClick: () => {
         const keys = types.map(st => d + '|' + st.id);
         const allNo = keys.every(k => dr.marks[k] === 'no');
@@ -984,12 +1105,12 @@ function viewAvail(el, ctx, paint) {
     }, h('b', ui.DAYS_SHORT[i]), h('small', { class: 'num' }, dm(d))));
     for (const st of types) {
       const k = d + '|' + st.id;
-      const b = h('button', { class: 'sch-av-cell', onClick: () => {
+      const b = h('button', { class: 'sch-av-cell', disabled: gone, onClick: () => {
         const v = NEXT[dr.marks[k] || ''];
         if (v) dr.marks[k] = v; else delete dr.marks[k];
         paintCell(b, k); b.classList.add('tap'); ui.haptic(8); dirty();
       } });
-      cells[k] = b; paintCell(b, k); grid.append(b);
+      cells[k] = b; paintCell(b, k); if (gone) b.classList.add('past'); grid.append(b);
     }
   }
   const note = h('textarea', { rows: 3, placeholder: 'משהו שחשוב לדעת? למשל: ביום שני יש לי מבחן, בחמישי רק עד 20:00…', onInput: ev => { dr.note = ev.target.value; dirty(); } });
@@ -1008,27 +1129,31 @@ function viewAvail(el, ctx, paint) {
     h('button', { class: 'btn primary big', onClick: submit }, doc && doc.submittedAt ? 'עדכון ההגשה' : 'הגשה ✓')));
 
   if (mgr) {
-    const emps = ctx.employees();
+    // people with "max 0 shifts" are not scheduled, so they are not chased for constraints
+    const emps = ctx.employees().filter(e => maxOf(e) > 0);
     const subs = emps.map(e => ({ e, d: ctx.store.get('avail', `${ws}_${e.id}`) }));
     const done = subs.filter(s => s.d && s.d.submittedAt), miss = subs.filter(s => !(s.d && s.d.submittedAt));
-    const remind = e => `היי ${firstName(e.name)} 👋 מחכים לאילוצים שלך ל${weekLabel(ws) || 'שבוע'} ${dm(ws)}–${dm(days[6])} 🙏\nלוקח דקה: ${appLink('schedule/avail')}`;
-    const pick = e => { S.availFor = e.id === me.id ? null : e.id; S.draft = null; paint(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+    // nobody reminds themselves: the manager's own row opens their grid instead
+    const others = miss.filter(s => s.e.id !== me.id);
+    const remind = e => `היי ${firstName(e.name)} 👋 מחכים לאילוצים שלך ל${weekLabel(ws) || 'שבוע'} ${dm(ws)}-${dm(days[6])} 🙏\nלוקח דקה: ${appLink('schedule/avail')}`;
+    const pick = e => { S.availFor = e.id === me.id ? null : e.id; paint(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
     el.append(section(`מי הגיש · ${done.length}/${emps.length}`,
       card(
         h('div', { class: 'row sch-subs-head' }, ui.ring(emps.length ? done.length / emps.length : 0, `${done.length}/${emps.length}`, 58),
           h('div', { class: 'grow' }, h('b', miss.length ? `חסרים עוד ${miss.length}` : 'כולם הגישו! 🎉'), h('div', { class: 'muted' }, 'לחיצה על שם פותחת את האילוצים שלו/ה')),
-          miss.length > 1 ? h('button', { class: 'btn wa sm', onClick: () => ui.openWhatsApp('', `🗓️ תזכורת: אילוצים ל${weekLabel(ws) || 'שבוע'} ${dm(ws)}–${dm(days[6])}\nעוד לא הגישו: ${miss.map(s => firstName(s.e.name)).join(', ')} 🙏\n${appLink('schedule/avail')}`) }, 'תזכורת לקבוצה') : null),
+          others.length > 1 ? h('button', { class: 'btn wa sm', onClick: () => ui.openWhatsApp('', `🗓️ תזכורת: אילוצים ל${weekLabel(ws) || 'שבוע'} ${dm(ws)}-${dm(days[6])}\nעוד לא הגישו: ${others.map(s => firstName(s.e.name)).join(', ')} 🙏\n${appLink('schedule/avail')}`) }, 'תזכורת לקבוצה') : null),
         h('div', { class: 'list' },
           miss.map(({ e }) => h('div', { class: 'li sch-sub-li' },
             h('button', { class: 'sch-sub-who', onClick: () => pick(e) }, avatar(e.name, e.color), h('div', { class: 'li-main' }, h('div', { class: 'li-title' }, e.name), h('div', { class: 'li-sub' }, 'עוד לא הגיש/ה'))),
-            h('button', { class: 'btn wa sm', onClick: () => ui.openWhatsApp(e.phone, remind(e)) }, e.phone ? 'תזכורת' : 'ווצאפ'))),
+            e.id === me.id ? h('button', { class: 'btn ghost sm', onClick: () => pick(e) }, 'למלא')
+              : h('button', { class: 'btn wa sm', onClick: () => ui.openWhatsApp(e.phone, remind(e)) }, e.phone ? 'תזכורת' : 'ווצאפ'))),
           done.map(({ e, d }) => {
             const v = Object.values(d.marks || {});
             return h('div', { class: 'li sch-sub-li' },
               h('button', { class: 'sch-sub-who', onClick: () => pick(e) }, avatar(e.name, e.color),
                 h('div', { class: 'li-main' }, h('div', { class: 'li-title' }, e.name, ' ✓'),
                   h('div', { class: 'li-sub' }, `🔴 ${v.filter(x => x === 'no').length} · 🟢 ${v.filter(x => x === 'prefer').length} · ${ui.relTime(d.submittedAt)}`),
-                  d.note ? h('div', { class: 'sch-swap-note' }, `“${d.note}”`) : null)),
+                  d.note ? h('div', { class: 'sch-swap-note' }, '📝 ', d.note) : null)),
               pill('הגיש/ה', 'ok'));
           })))));
   }
@@ -1039,7 +1164,7 @@ function viewHours(el, ctx, paint) {
   const mgr = ctx.isManager();
   const me = ctx.me() || {};
   if (!S.hAnchor) S.hAnchor = ui.todayISO();
-  const types = Object.fromEntries(ctx.store.list('shiftTypes').map(t => [t.id, t]));
+  const types = typesEver(ctx);
   let from, to, label;
   if (S.hMode === 'week') { from = ui.weekStart(S.hAnchor); to = ui.addDays(from, 6); label = rangeLabel(from); }
   else { const d = ui.parseISO(S.hAnchor); from = ui.isoDate(new Date(d.getFullYear(), d.getMonth(), 1)); to = ui.isoDate(new Date(d.getFullYear(), d.getMonth() + 1, 0)); label = `${monthName(d)} ${d.getFullYear()}`; }
@@ -1054,7 +1179,8 @@ function viewHours(el, ctx, paint) {
   el.append(h('div', { class: 'sch-hours-top' }, seg));
   el.append(weekNav(from, label, () => move(-1), () => move(1), null));
   const pubCache = {};
-  const visible = a => mgr || (pubCache[ui.weekStart(a.date)] ??= isPub(ctx, ui.weekStart(a.date)));
+  const visiblePub = a => (pubCache[ui.weekStart(a.date)] ??= isPub(ctx, ui.weekStart(a.date)));
+  const visible = a => mgr || visiblePub(a);
   const list = ctx.store.list('assign').filter(a => a.date >= from && a.date <= to && types[a.shiftId] && visible(a))
     .sort((a, b) => a.date.localeCompare(b.date) || toMin(types[a.shiftId].start) - toMin(types[b.shiftId].start));
   const now = Date.now();
@@ -1065,7 +1191,7 @@ function viewHours(el, ctx, paint) {
     const g = agg[a.empId] ||= { shifts: 0, nights: 0, hours: 0, ahead: 0 };
     const hh = durH(st);
     g.shifts++; g.hours += hh; if (isNight(st)) g.nights++;
-    if (interval(a.date, st)[1] > now) g.ahead += hh;
+    if (interval(a.date, st)[0] > now) g.ahead += hh; // not started yet (a shift running now is already under way)
   }
   const all = Object.fromEntries(ctx.allEmployees().map(e => [e.id, e]));
   const people = (mgr ? [...new Set([...ctx.employees().map(e => e.id), ...Object.keys(agg)])] : [me.id])
@@ -1077,14 +1203,17 @@ function viewHours(el, ctx, paint) {
     h('div', { class: 'kpi' }, h('b', null, String(tot.n)), h('span', 'משמרות')),
     h('div', { class: 'kpi' }, h('b', null, String(tot.ni)), h('span', '🌙 לילות'))));
   const maxH = Math.max(1, ...people.map(p => p.g.hours));
+  // a manager's totals include weeks still in draft: say so, payroll should not be surprised
+  const draftN = mgr ? list.filter(a => !visiblePub(a)).length : 0;
   el.append(card(
     h('div', { class: 'card-head' }, h('h3', mgr ? 'לפי עובד/ת' : 'הסיכום שלך'),
-      h('button', { class: 'btn ghost sm', onClick: () => exportCsv(ctx, from, to, list.filter(a => mgr || a.empId === me.id), types, all, people) }, '⬇️ CSV')),
+      h('button', { class: 'btn ghost sm', onClick: () => exportCsv(ctx, from, to, list.filter(a => mgr || a.empId === me.id), types, all, people, visiblePub) }, '⬇️ CSV')),
+    draftN ? h('p', { class: 'muted sch-h-draft' }, `✏️ כולל ${draftN === 1 ? 'שיבוץ אחד' : `${draftN} שיבוצים`} משבוע שעוד בטיוטה (לא פורסם)`) : null,
     people.length ? h('div', { class: 'list' }, people.map(({ e, g }) => h('div', { class: 'li sch-h-li' },
       avatar(e.name, e.color),
       h('div', { class: 'li-main' },
         h('div', { class: 'li-title' }, e.name),
-        h('div', { class: 'li-sub' }, `${g.shifts} משמרות`, g.nights ? ` · ${g.nights} לילות` : '', g.ahead && g.ahead < g.hours ? ` · ${fmtH(g.ahead)} עוד לפנינו` : g.ahead && g.hours ? ' · הכול עוד לפנינו' : ''),
+        h('div', { class: 'li-sub' }, `${g.shifts} משמרות`, g.nights ? ` · ${g.nights} לילות` : '', g.ahead && g.ahead < g.hours ? ` · ${fmtH(g.ahead)} שע׳ עוד לפנינו` : g.ahead && g.hours ? ' · הכול עוד לפנינו' : ''),
         h('div', { class: 'sch-bar' }, h('i', { style: { width: (g.hours / maxH * 100) + '%' } }))),
       h('div', { class: 'sch-h-val' }, h('b', { class: 'num' }, fmtH(g.hours)), h('small', 'שע׳'))))) : empty('⏱️', 'אין עדיין שעות בתקופה הזו.')));
   if (!mgr) {
@@ -1097,11 +1226,11 @@ function viewHours(el, ctx, paint) {
     })))));
   }
 }
-function exportCsv(ctx, from, to, list, types, all, people) {
+function exportCsv(ctx, from, to, list, types, all, people, isPubA = () => true) {
   const q = v => { const s = String(v ?? ''); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
   const rows = [['שם', 'משמרות', 'לילות', 'שעות'], ...people.map(p => [p.e.name, p.g.shifts, p.g.nights, fmtH(p.g.hours)]), [],
-    ['תאריך', 'יום', 'משמרת', 'התחלה', 'סיום', 'שעות', 'עובד/ת', 'תפקיד'],
-    ...list.map(a => { const st = types[a.shiftId]; return [a.date, ui.DAYS[ui.dayOfWeek(a.date)], st.name, st.start, st.end, fmtH(durH(st)), (all[a.empId] || {}).name || '?', a.job || '']; })];
+    ['תאריך', 'יום', 'משמרת', 'התחלה', 'סיום', 'שעות', 'עובד/ת', 'תפקיד', 'סטטוס'],
+    ...list.map(a => { const st = types[a.shiftId]; return [a.date, ui.DAYS[ui.dayOfWeek(a.date)], st.name, st.start, st.end, fmtH(durH(st)), (all[a.empId] || {}).name || '?', a.job || '', isPubA(a) ? 'פורסם' : 'טיוטה']; })];
   ui.download(`hagvul-hours-${from}_${to}.csv`, '\ufeff' + rows.map(r => r.map(q).join(',')).join('\r\n'), 'text/csv;charset=utf-8');
   toast('הקובץ ירד ✓', { kind: 'ok' });
 }
@@ -1111,7 +1240,7 @@ function viewSwaps(el, ctx) {
   const mgr = ctx.isManager();
   const me = ctx.me() || {};
   const today = ui.todayISO();
-  const all = ctx.store.list('swaps').filter(s => s.date >= today).sort((a, b) => a.date.localeCompare(b.date));
+  const all = ctx.store.list('swaps').filter(s => swapAhead(ctx, s)).sort((a, b) => a.date.localeCompare(b.date));
   const pending = mgr ? all.filter(s => s.status === 'taken') : [];
   const open = all.filter(s => s.status === 'open' && s.fromEmp !== me.id);
   const mine = all.filter(s => liveSwap(s) && (s.fromEmp === me.id || s.toEmp === me.id) && !(mgr && s.status === 'taken'));
@@ -1119,7 +1248,7 @@ function viewSwaps(el, ctx) {
     h('button', { class: 'btn primary sm', onClick: () => approveSwap(ctx, sw) }, 'אישור ✓'),
     h('button', { class: 'btn ghost sm', onClick: () => rejectSwap(ctx, sw) }, 'דחייה')]))));
   el.append(section('מחפשים מחליף/ה', open.length ? open.map(sw => swapCard(ctx, sw, [
-    h('button', { class: 'btn gold sm', onClick: () => takeSwap(ctx, sw) }, '🙋 אני אקח'),
+    inThatShift(ctx, sw, me.id) ? pill('את/ה במשמרת הזו', 'info') : h('button', { class: 'btn gold sm', onClick: () => takeSwap(ctx, sw) }, '🙋 אני אקח'),
     mgr ? h('button', { class: 'btn ghost sm', onClick: () => { ctx.store.update('swaps', sw.id, { status: 'cancelled' }); toast('הבקשה נסגרה'); } }, 'סגירה') : null]))
     : card(empty('🤝', 'אין כרגע בקשות החלפה. איזה צוות!'))));
   if (mine.length) el.append(section('שלי', mine.map(sw => swapCard(ctx, sw, sw.fromEmp === me.id
@@ -1158,7 +1287,7 @@ function nextShiftCard(ctx, nx) {
   const st = nx.shift;
   const me = ctx.me() || {};
   const today = ui.todayISO(), tomorrow = ui.addDays(today, 1);
-  const all = Object.fromEntries(ctx.allEmployees().map(e => [e.id, e]));
+  const all = Object.fromEntries(ctx.employees().map(e => [e.id, e]));
   const co = ctx.store.list('assign').filter(a => a.date === nx.date && a.shiftId === st.id && a.empId !== me.id).map(a => all[a.empId]).filter(Boolean);
   const when = nx.live ? 'עכשיו במשמרת' : nx.date === today ? (isNight(st) ? 'הלילה' : 'היום') : nx.date === tomorrow ? 'מחר' : `ביום ${ui.DAYS[ui.dayOfWeek(nx.date)]}`;
   const cd = h('div', { class: 'sch-count' });
@@ -1169,13 +1298,12 @@ function nextShiftCard(ctx, nx) {
   tick();
   const t = setInterval(() => { if (!cd.isConnected) { clearInterval(t); return; } tick(); }, 30000);
   const el = h('div', { class: 'card m-schedule sch-next' + (nx.live ? ' live' : ''), role: 'button', onClick: () => { S.ws = ui.weekStart(nx.date); S.day = ui.dayOfWeek(nx.date); S.view = 'day'; ctx.nav('schedule'); } },
-    h('div', { class: 'sch-next-k' }, nx.live ? h('span', { class: 'sch-live' }, 'המשמרת שלך') : 'המשמרת הבאה שלך', !isPub(ctx, ui.weekStart(nx.date)) ? pill('טיוטה', 'warn') : null),
+    h('div', { class: 'sch-next-k' }, nx.live ? h('span', { class: 'sch-live' }, 'המשמרת שלך') : 'המשמרת הבאה שלך', !isPub(ctx, ui.weekStart(nx.date)) ? pill('טיוטה', 'warn') : null, h('span', { class: 'grow' }), cd),
     h('div', { class: 'sch-next-row' },
       h('div', { class: 'sch-next-emoji' }, shiftEmoji(st)),
       h('div', { class: 'grow' },
         h('div', { class: 'sch-next-when' }, `${when} · ${st.name}`),
-        h('div', { class: 'sch-next-sub' }, `יום ${ui.DAYS[ui.dayOfWeek(nx.date)]} ${dm(nx.date)} · `, hrsEl(st))),
-      cd),
+        h('div', { class: 'sch-next-sub' }, `יום ${ui.DAYS[ui.dayOfWeek(nx.date)]} ${dm(nx.date)} · `, hrsEl(st)))),
     h('div', { class: 'sch-next-co' }, co.length ? [
       h('span', { class: 'sch-stack' }, co.slice(0, 5).map(e => avatar(e.name, e.color))),
       h('span', { class: 'muted' }, 'איתך: ', co.map(e => firstName(e.name)).join(', '))] : h('span', { class: 'muted' }, 'עוד לא שובצו איתך אחרים')));
@@ -1187,37 +1315,46 @@ function todayCard(ctx) {
   const types = getTypes(ctx);
   if (!types.length) return null;
   const meId = (ctx.me() || {}).id;
+  const mgr = ctx.isManager();
   const rows = [];
-  if (canSee(ctx, ui.weekStart(y))) for (const r of shiftsOn(ctx, y)) { const [, e] = interval(y, r.shift); if (e > now && r.emps.length) rows.push({ ...r, date: y, live: true, from: 'אתמול' }); }
-  if (canSee(ctx, ui.weekStart(today))) for (const r of shiftsOn(ctx, today)) { const [s, e] = interval(today, r.shift); rows.push({ ...r, date: today, live: now >= s && now < e, past: e <= now }); }
-  if (!rows.some(r => r.emps.length)) return null;
+  if (canSee(ctx, ui.weekStart(y))) for (const r of shiftsOn(ctx, y)) { const [, e] = interval(y, r.shift); if (e > now && r.emps.length) rows.push({ ...r, date: y, live: true, from: 'מאתמול' }); }
+  if (canSee(ctx, ui.weekStart(today))) for (const r of shiftsOn(ctx, today)) {
+    const [s, e] = interval(today, r.shift), live = now >= s && now < e;
+    // an empty shift is news only for a manager, and only while it is running or still ahead
+    if (!r.emps.length && !(mgr && e > now && needOf(r.shift, today))) continue;
+    rows.push({ ...r, date: today, live, past: e <= now });
+  }
+  if (!rows.length) return null;
   return h('div', { class: 'card m-schedule sch-todayw', onClick: () => { S.ws = ui.weekStart(bakeryToday()); S.day = ui.dayOfWeek(bakeryToday()); S.view = 'day'; ctx.nav('schedule'); } },
     h('div', { class: 'card-head' }, h('h3', '🥖 היום במאפייה'), h('span', { class: 'muted' }, `יום ${ui.DAYS[ui.dayOfWeek(today)]}`)),
     rows.map(r => withC(h('div', { class: 'sch-tw-row' + (r.live ? ' live' : '') + (r.past ? ' past' : '') },
       h('div', { class: 'sch-tw-st' }, h('span', { class: 'sch-tw-e' }, shiftEmoji(r.shift)),
         h('div', null, h('b', r.shift.name), h('div', { class: 'sch-tw-h' }, hrsEl(r.shift), r.from ? ` · ${r.from}` : ''))),
-      h('div', { class: 'sch-tw-ppl' }, r.emps.length ? r.emps.map(e => h('span', { class: 'sch-tw-p' + (e.id === meId ? ' me' : '') }, smAvatar(e.name, e.color), firstName(e.name))) : h('span', { class: 'muted' }, '—')),
+      h('div', { class: 'sch-tw-ppl' }, r.emps.length ? r.emps.map(e => h('span', { class: 'sch-tw-p' + (e.id === meId ? ' me' : '') }, smAvatar(e.name, e.color), firstName(e.name))) : h('span', { class: 'sch-tw-none' }, r.live ? 'אין אף אחד במשמרת! 😬' : 'עוד אף אחד לא משובץ')),
       r.live ? h('span', { class: 'sch-live sch-tw-live', title: 'עכשיו' }) : null), r.shift.color)));
 }
 
 function managerCard(ctx) {
   const types = getTypes(ctx);
   if (!types.length) {
-    return h('div', { class: 'card framed m-schedule sch-mgrw' },
+    const first = h('div', { class: 'card framed m-schedule sch-mgrw' },
       h('div', { class: 'card-head' }, h('h3', '📅 סידור עבודה')),
       h('p', { class: 'muted' }, 'עוד לא הוגדרו משמרות. בלחיצה אחת מקימים בוקר, ערב ולילה, ומשם השיבוץ האוטומטי עושה את השאר.'),
       h('button', { class: 'btn primary', onClick: () => ctx.nav('schedule/types') }, 'להקמת משמרות'));
+    first.order = 36;
+    return first;
   }
   const today = ui.todayISO(), cur = ui.weekStart(), nextWs = ui.addDays(cur, 7);
   const emps = ctx.employees().filter(e => maxOf(e) > 0);
   const done = emps.filter(e => (ctx.store.get('avail', `${nextWs}_${e.id}`) || {}).submittedAt).length;
   const D = buildData(ctx, cur);
   let missing = 0, cells = 0;
-  for (const d of D.days) if (d >= today) for (const st of D.types) { const m = needOf(st, d) - (D.cell[d + '|' + st.id] || []).length; if (m > 0) { missing += m; cells++; } }
+  for (const d of D.days) if (d >= today) for (const st of D.types) { if (!upcoming(d, st)) continue; const m = needOf(st, d) - (D.cell[d + '|' + st.id] || []).length; if (m > 0) { missing += m; cells++; } }
   const pubCur = isPub(ctx, cur), pubNext = isPub(ctx, nextWs);
   const dow = ui.dayOfWeek(today);
   if (!missing && pubCur && (done === emps.length || pubNext)) return null;
-  return h('div', { class: 'card m-schedule sch-mgrw' },
+  const goNext = dow >= 3 && !pubNext && done >= Math.ceil(emps.length * 0.6) && emps.length;
+  const el = h('div', { class: 'card m-schedule sch-mgrw' },
     h('div', { class: 'card-head' }, h('h3', '📅 סידור עבודה'), pubNext ? pill('שבוע הבא פורסם', 'ok') : null),
     h('div', { class: 'sch-mgrw-rows' },
       !pubNext && emps.length ? h('button', { class: 'sch-mgrw-row', onClick: () => { S.availWs = nextWs; S.availFor = null; ctx.nav('schedule/avail'); } },
@@ -1225,20 +1362,23 @@ function managerCard(ctx) {
         h('div', { class: 'grow' }, h('b', `${done}/${emps.length} הגישו אילוצים`), h('div', { class: 'muted' }, `לשבוע הבא${done < emps.length ? ' · לשלוח תזכורת?' : ' · אפשר לשבץ!'}`)), h('span', { class: 'sch-chev' }, '‹')) : null,
       missing ? h('button', { class: 'sch-mgrw-row', onClick: () => { S.ws = cur; ctx.nav('schedule'); } },
         h('span', { class: 'sch-mgrw-ic bad' }, String(missing)),
-        h('div', { class: 'grow' }, h('b', `${missing} מקומות חסרים השבוע`), h('div', { class: 'muted' }, `ב-${cells} משמרות · ✨ השיבוץ האוטומטי ישלים`)), h('span', { class: 'sch-chev' }, '‹')) : null,
+        h('div', { class: 'grow' }, h('b', missing === 1 ? 'מקום אחד חסר השבוע' : `${missing} מקומות חסרים השבוע`), h('div', { class: 'muted' }, `${cells === 1 ? 'במשמרת אחת' : `ב-${cells} משמרות`} · ✨ השיבוץ האוטומטי ישלים`)), h('span', { class: 'sch-chev' }, '‹')) : null,
       !pubCur ? h('button', { class: 'sch-mgrw-row', onClick: () => { S.ws = cur; ctx.nav('schedule'); } },
         h('span', { class: 'sch-mgrw-ic warn' }, '!'),
         h('div', { class: 'grow' }, h('b', 'הסידור של השבוע עוד טיוטה'), h('div', { class: 'muted' }, 'העובדים לא רואים אותו עד הפרסום')), h('span', { class: 'sch-chev' }, '‹')) : null,
-      dow >= 3 && !pubNext && done >= Math.ceil(emps.length * 0.6) && emps.length ? h('button', { class: 'btn gold block sch-mgrw-go', onClick: ev => { ev.stopPropagation(); S.ws = nextWs; ctx.nav('schedule'); setTimeout(() => openAuto(ctx, nextWs), 120); } }, '✨ לשבץ את שבוע הבא') : null));
+      goNext ? h('button', { class: 'btn gold block sch-mgrw-go', onClick: ev => { ev.stopPropagation(); S.ws = nextWs; navThen(ctx, 'schedule', () => openAuto(ctx, nextWs)); } }, '✨ לשבץ את שבוע הבא') : null));
+  // something to do (holes, a draft week, next week ready to fill) stays above the home fold; a plain status waits below
+  el.order = missing || !pubCur || goNext ? 36 : 44;
+  return el;
 }
 
 function swapsCard(ctx) {
   const mgr = ctx.isManager();
   const me = ctx.me() || {};
   const today = ui.todayISO();
-  const all = ctx.store.list('swaps').filter(s => s.date >= today).sort((a, b) => a.date.localeCompare(b.date));
+  const all = ctx.store.list('swaps').filter(s => swapAhead(ctx, s)).sort((a, b) => a.date.localeCompare(b.date));
   const pending = mgr ? all.filter(s => s.status === 'taken') : [];
-  const open = all.filter(s => s.status === 'open' && s.fromEmp !== me.id);
+  const open = all.filter(s => s.status === 'open' && s.fromEmp !== me.id && !inThatShift(ctx, s, me.id));
   if (!pending.length && !open.length) return null;
   const stop = fn => ev => { ev.stopPropagation(); fn(); };
   return h('div', { class: 'card m-schedule sch-swapw', onClick: () => ctx.nav('schedule/swaps') },
@@ -1262,9 +1402,14 @@ function availNudge(ctx) {
 }
 
 // ---------- exports ----------
-export function shiftsOn(ctx, dateISO) {
+// staff only see published weeks (a draft is still in the oven), managers see everything.
+// shiftsOn(ctx, date, { publishedOnly: true }) hides drafts for managers too (team-facing screens).
+export function shiftsOn(ctx, dateISO, { publishedOnly = false } = {}) {
+  if (!dateISO) return [];
+  const ws = ui.weekStart(dateISO);
+  if (publishedOnly ? !isPub(ctx, ws) : !canSee(ctx, ws)) return [];
   const types = getTypes(ctx);
-  const all = Object.fromEntries(ctx.allEmployees().map(e => [e.id, e]));
+  const all = Object.fromEntries(ctx.employees().map(e => [e.id, e]));
   const list = ctx.store.list('assign').filter(a => a.date === dateISO);
   return types.map(st => ({
     shift: st,
@@ -1338,18 +1483,23 @@ export default {
       if (nudge) out.push({ order: 24, el: nudge });
       const td = todayCard(ctx);
       if (td) out.push({ order: 30, el: td });
-      if (ctx.isManager()) { const m = managerCard(ctx); if (m) out.push({ order: 40, el: m }); }
+      if (ctx.isManager()) { const m = managerCard(ctx); if (m) out.push({ order: m.order || 40, el: m }); }
       return out;
     } catch (e) { console.error('schedule widgets', e); return []; }
   },
   quick() {
-    return [{ emoji: '📅', label: 'הסידור שלי', run: ctx => { const t = bakeryToday(); S.ws = ui.weekStart(t); S.day = ui.dayOfWeek(t); S.view = 'day'; ctx.nav('schedule'); } }];
+    return [{ emoji: '📅', label: 'הסידור שלי', run: ctx => {
+      // this week still in the oven for staff? open on the week of my next shift instead of an empty screen
+      let t = bakeryToday();
+      if (!canSee(ctx, ui.weekStart(t))) { const nx = myNextShift(ctx); if (nx) t = nx.date; }
+      S.ws = ui.weekStart(t); S.day = ui.dayOfWeek(t); S.view = 'day'; ctx.nav('schedule');
+    } }];
   },
   badge(ctx) {
     try {
       if (!ctx.isManager()) return null;
       const today = ui.todayISO();
-      const n = ctx.store.list('swaps').filter(s => liveSwap(s) && s.date >= today).length;
+      const n = ctx.store.list('swaps').filter(s => liveSwap(s) && swapAhead(ctx, s)).length;
       return n || null;
     } catch { return null; }
   },
@@ -1370,7 +1520,8 @@ const CSS = `
 .m-schedule .sch-wk-mid{flex:1;text-align:center;min-width:0}
 .m-schedule .sch-wk-range{font:800 21px/1.15 var(--serif);color:var(--brown)}
 .m-schedule .sch-wk-sub{display:flex;gap:8px;justify-content:center;align-items:center;margin-top:5px;font-size:13px;font-weight:700;color:var(--muted);min-height:24px}
-.m-schedule .sch-today-chip{min-height:26px;padding:0 10px;font-size:12.5px}
+.m-schedule .sch-today-chip{position:relative;min-height:28px;padding:0 10px;font-size:12.5px}
+.m-schedule .sch-today-chip::after{content:'';position:absolute;inset:-7px -4px}
 .m-schedule .sch-arrow{flex:none;width:44px;height:44px;border-radius:50%;border:1.5px solid var(--line-2);font:700 26px/1 var(--sans);color:var(--brown);display:flex;align-items:center;justify-content:center;background:var(--card);padding-bottom:3px;transition:transform .1s}
 .m-schedule .sch-arrow:active{transform:scale(.9)}
 .m-schedule .sch-actions{display:flex;gap:8px;margin-bottom:10px}
@@ -1386,7 +1537,7 @@ const CSS = `
 .m-schedule .sch-mine-days{display:inline-flex;gap:4px;margin-inline-start:4px}
 .m-schedule .sch-mine-d{display:inline-flex;align-items:center;gap:1px;padding:2px 6px;border-radius:8px;background:color-mix(in srgb,var(--gold) 18%,var(--card));font:700 12px/1.4 var(--sans);color:var(--brown)}
 .m-schedule .sch-seg{display:inline-flex;flex:none;background:var(--line);border-radius:999px;padding:3px}
-.m-schedule .sch-seg button{min-height:34px;padding:0 13px;border-radius:999px;font-weight:700;font-size:14px;color:var(--brown-2);transition:background .15s}
+.m-schedule .sch-seg button{min-height:38px;padding:0 13px;border-radius:999px;font-weight:700;font-size:14px;color:var(--brown-2);transition:background .15s}
 .m-schedule .sch-seg button.on{background:var(--card);color:var(--brown);box-shadow:0 1px 4px rgba(0,0,0,.12)}
 .m-schedule .sch-seg-full{display:flex;margin-bottom:12px}.m-schedule .sch-seg-full button{flex:1;min-height:40px}
 .m-schedule .sch-strip{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;margin-bottom:12px}
@@ -1415,16 +1566,20 @@ const CSS = `
 .m-schedule .sch-emoji{flex:none;font-size:24px;width:46px;height:46px;border-radius:14px;display:flex;align-items:center;justify-content:center;background:color-mix(in srgb,var(--c) 17%,var(--card))}
 .m-schedule .sch-shift-name{display:flex;align-items:center;flex-wrap:wrap;gap:8px;font:800 19px/1.15 var(--serif);color:var(--brown)}
 .m-schedule .sch-shift-sub{margin-top:3px;font-size:14px}
-.m-schedule .sch-hrs{font-weight:700;color:var(--brown-2)}
+.m-schedule .sch-hrs{font-weight:700;color:var(--brown-2);white-space:nowrap}
+.m-schedule .tabs{gap:2px}.m-schedule .tabs .tab{flex:1 0 auto;justify-content:center;padding:0 8px;gap:4px;font-size:14.5px;min-height:40px}
+.m-schedule .tabs .tab .badge{min-width:18px;height:18px;line-height:18px;font-size:11px;padding:0 5px}
 .m-schedule .sch-hrs sup{font-size:10px;font-weight:800;color:var(--gold-d);margin-inline-start:1px}
 .m-schedule .sch-need{flex:none;font:800 16px/1 var(--sans);padding:8px 12px;border-radius:999px;min-width:52px;text-align:center}
 .m-schedule .sch-need.under{background:var(--bad-bg);color:var(--bad)}
 .m-schedule .sch-need.full{background:var(--ok-bg);color:var(--ok)}
 .m-schedule .sch-need.over{background:var(--info-bg);color:var(--info)}
+.m-schedule .sch-need.done{background:var(--line);color:var(--muted)}
 .m-schedule .sch-off{font-size:13px;font-weight:700}
 .m-schedule .sch-mine-tag{font:800 11px/1 var(--sans);padding:4px 7px;border-radius:999px;background:var(--gold);color:#fff}
 .m-schedule .sch-people{display:flex;flex-wrap:wrap;gap:6px;margin-top:11px}
 .m-schedule .sch-chip{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding-inline:3px 11px;border-radius:999px;background:var(--paper);border:1px solid var(--line);font-weight:700;font-size:14px;color:var(--ink)}
+.m-schedule .sch-chip-n{max-width:10.5em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .m-schedule .sch-chip small{font-size:11px;color:var(--muted);font-weight:600}
 .m-schedule .sch-chip.me{border-color:var(--gold);background:color-mix(in srgb,var(--gold) 20%,var(--card))}
 .m-schedule .sch-chip.gone{opacity:.55;text-decoration:line-through}
@@ -1445,14 +1600,15 @@ const CSS = `
 .m-schedule .sch-oven-acts{justify-content:center;margin-top:12px}
 /* grid */
 .m-schedule .sch-grid-wrap{overflow-x:auto;margin:0 -14px 12px;padding:0 14px 6px;-webkit-overflow-scrolling:touch}
-.m-schedule .sch-grid{border-collapse:separate;border-spacing:4px;min-width:700px;width:100%}
+.m-schedule .sch-grid{border-collapse:separate;border-spacing:4px;min-width:700px;width:100%;table-layout:fixed}
+.m-schedule .sch-grid .sch-corner{width:104px}
 .m-schedule .sch-grid th{font-weight:800;color:var(--brown-2);font-size:13px}
 .m-schedule .sch-grid thead th{padding:4px 0}
 .m-schedule .sch-grid thead th span{display:block;color:var(--muted);font-size:12px}
 .m-schedule .sch-grid thead th b{font:800 17px/1 var(--sans)}
 .m-schedule .sch-grid thead th.today b{display:inline-flex;width:30px;height:30px;border-radius:50%;background:var(--gold);color:#fff;align-items:center;justify-content:center}
 .m-schedule .sch-corner,.m-schedule .sch-gst{position:sticky;inset-inline-start:0;z-index:2;background:var(--paper)}
-.m-schedule .sch-gst{min-width:86px;text-align:start;padding:8px;border-radius:12px;border-inline-start:4px solid var(--c);background:color-mix(in srgb,var(--c) 12%,var(--paper))}
+.m-schedule .sch-gst{min-width:96px;text-align:start;padding:8px;border-radius:12px;border-inline-start:4px solid var(--c);background:color-mix(in srgb,var(--c) 12%,var(--paper))}
 .m-schedule .sch-gst-n{font:800 15px/1.2 var(--serif);color:var(--brown);margin-bottom:3px}
 .m-schedule .sch-gst .sch-hrs{font-size:11.5px}
 .m-schedule .sch-grid td{vertical-align:top;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:6px 5px 5px;min-width:84px;cursor:pointer;transition:transform .1s}
@@ -1465,6 +1621,8 @@ const CSS = `
 .m-schedule .sch-gcell{display:flex;flex-direction:column;gap:3px;min-height:58px}
 .m-schedule .sch-gname{display:block;padding:3px 7px;border-radius:8px;font:700 12.5px/1.25 var(--sans);color:var(--ink);background:color-mix(in srgb,var(--c) 16%,var(--card));border-inline-start:3px solid var(--c);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .m-schedule .sch-gname.me{outline:1.5px solid var(--gold)}
+.m-schedule .sch-gname.gone{opacity:.5;text-decoration:line-through}
+.m-schedule .sch-gone-tag{font-weight:600;color:var(--bad)}
 .m-schedule .sch-gname.sw::after{content:" 🔁";font-size:10px}
 .m-schedule .sch-gname.hole{background:transparent;border:1.5px dashed var(--line-2);color:var(--muted);text-align:center}
 .m-schedule .sch-gneed{margin-top:auto;font:800 11px/1 var(--sans);color:var(--muted);text-align:end;padding-top:3px}
@@ -1494,6 +1652,7 @@ const CSS = `
 .m-schedule .sch-auto-big{font:800 20px/1.3 var(--serif);color:var(--brown);margin-bottom:10px}
 .m-schedule .sch-auto-miss{color:var(--bad)}.m-schedule .sch-auto-ok{color:var(--ok)}
 .m-schedule .sch-warnline{color:var(--bad);font-weight:700;font-size:14px;margin:-4px 0 10px}
+.m-schedule .sch-warnline.soft{color:var(--brown-2);font-weight:600}
 .m-schedule .sch-diff{display:flex;flex-direction:column;gap:10px;margin-bottom:16px}
 .m-schedule .sch-diff-day{background:var(--paper);border-radius:12px;padding:8px 10px}
 .m-schedule .sch-diff-dh{font:700 15px/1.2 var(--serif);color:var(--brown);margin-bottom:6px}
@@ -1513,6 +1672,7 @@ const CSS = `
 .m-schedule .sch-load .sch-bar{margin:0}
 .m-schedule .sch-bar>i{position:absolute;inset-block:0;inset-inline-start:0;border-radius:inherit;background:linear-gradient(90deg,var(--gold),var(--gold-d));transition:width .4s}
 .m-schedule .sch-bar>b{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--brown-2);opacity:.45;border-radius:1px}
+.m-schedule .sch-auto-more{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;font-size:13.5px}
 .m-schedule .sch-auto-foot{font-size:12.5px;margin-top:12px}
 /* publish */
 .m-schedule .sch-pub-warn{margin-bottom:12px;font-weight:600;font-size:14px;padding:10px 12px}
@@ -1539,6 +1699,8 @@ const CSS = `
 .m-schedule .sch-av-cell.prefer{background:var(--ok-bg);border-color:color-mix(in srgb,var(--ok) 45%,transparent)}
 .m-schedule .sch-av-cell.prefer small{color:var(--ok)}
 .m-schedule .sch-av-cell.tap .sch-av-e{animation:schPop .3s}
+.m-schedule .sch-av-cell.past,.m-schedule .sch-av-day.past{opacity:.4;cursor:default}
+.m-schedule .sch-av-cell.past:active{transform:none}
 .m-schedule .sch-av-note{margin:14px 0 12px}
 .m-schedule .sch-subs-head{margin-bottom:6px}
 .m-schedule .sch-sub-li{gap:8px}
@@ -1552,10 +1714,12 @@ const CSS = `
 .m-schedule .sch-h-val{text-align:center;min-width:54px}
 .m-schedule .sch-h-val b{display:block;font:900 22px/1 var(--serif);color:var(--brown)}
 .m-schedule .sch-h-val small{font-size:11px;color:var(--muted);font-weight:700}
+.m-schedule .sch-h-draft{margin:2px 0 8px;font-size:13px}
 /* swaps */
 .m-schedule .sch-swap{display:flex;align-items:center;gap:12px;background:var(--card);border:1px solid var(--line);border-inline-start:4px solid var(--c);border-radius:14px;padding:10px 12px;margin-bottom:8px;box-shadow:var(--shadow)}
 .m-schedule .sch-swap .sch-emoji{width:40px;height:40px;font-size:20px;border-radius:12px}
-.m-schedule .sch-swap .li-sub{display:flex;flex-wrap:wrap;gap:2px;align-items:center}
+.m-schedule .sch-swap .li-sub{display:flex;flex-wrap:wrap;gap:2px 10px;align-items:center}
+.m-schedule .sch-swap .li-main{min-width:0}
 .m-schedule .sch-swap-acts{display:flex;flex-direction:column;gap:6px;align-items:stretch;flex:none}
 .m-schedule .sch-swap.compact{box-shadow:none;background:var(--paper);padding:8px 10px}
 .m-schedule .sch-swap-help{text-align:center;font-size:13.5px;margin:10px 0}
@@ -1564,8 +1728,8 @@ const CSS = `
 /* types */
 .m-schedule .sch-types-help{font-size:13.5px;margin:0 2px 10px}
 .m-schedule .sch-type{border-inline-start:5px solid var(--c)}
-.m-schedule .sch-type-ord{display:flex;flex-direction:column}
-.m-schedule .sch-type-ord .icon-btn{width:40px;height:32px;font-size:13px}
+.m-schedule .sch-type-ord{display:flex;flex-direction:column;gap:2px}
+.m-schedule .sch-type-ord .icon-btn{width:42px;height:40px;font-size:13px}
 .m-schedule .sch-type-ord .icon-btn:disabled{opacity:.25}
 .m-schedule .sch-type-need{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin:12px 0 8px}
 .m-schedule .sch-type-nd{text-align:center;background:color-mix(in srgb,var(--c) 12%,var(--paper));border-radius:9px;padding:5px 0}
@@ -1586,13 +1750,13 @@ const CSS = `
 .m-schedule .sch-menu-li{width:100%;text-align:start}
 /* widgets */
 .m-schedule.sch-next{--c:#b07a2a;cursor:pointer;border-color:color-mix(in srgb,var(--c) 40%,var(--line));background:linear-gradient(135deg,color-mix(in srgb,var(--c) 22%,var(--card)),var(--card) 70%);overflow:hidden}
-.m-schedule.sch-next::after{content:"";position:absolute;inset-inline-end:-30px;top:-30px;width:120px;height:120px;border-radius:50%;background:color-mix(in srgb,var(--c) 14%,transparent);pointer-events:none}
+.m-schedule.sch-next::after{content:"";position:absolute;inset-inline-start:-40px;bottom:-60px;width:160px;height:160px;border-radius:50%;background:radial-gradient(circle,color-mix(in srgb,var(--c) 18%,transparent),transparent 70%);pointer-events:none}
 .m-schedule .sch-next-k{display:flex;align-items:center;gap:8px;font:800 12.5px/1 var(--sans);letter-spacing:.4px;color:var(--brown-2);margin-bottom:10px}
 .m-schedule .sch-next-row{display:flex;align-items:center;gap:12px}
 .m-schedule .sch-next-emoji{font-size:40px;line-height:1;filter:drop-shadow(0 4px 6px rgba(90,52,23,.25))}
 .m-schedule .sch-next-when{font:900 25px/1.1 var(--serif);color:var(--brown)}
 .m-schedule .sch-next-sub{margin-top:4px;font-size:14px;color:var(--brown-2);font-weight:600}
-.m-schedule .sch-count{flex:none;align-self:flex-start;font:800 14px/1.2 var(--sans);color:var(--gold-d);background:color-mix(in srgb,var(--gold) 16%,var(--card));padding:7px 11px;border-radius:999px;max-width:42%;text-align:center}
+.m-schedule .sch-count{flex:none;font:800 13.5px/1.2 var(--sans);letter-spacing:0;color:var(--gold-d);background:color-mix(in srgb,var(--gold) 18%,var(--card));padding:6px 11px;border-radius:999px}
 .m-schedule.sch-next.live .sch-count{color:var(--ok);background:var(--ok-bg)}
 .m-schedule .sch-next-co{display:flex;align-items:center;gap:10px;margin-top:12px;padding-top:10px;border-top:1px dashed var(--line-2);font-size:14px;position:relative;z-index:1}
 .m-schedule .sch-stack{display:inline-flex}
@@ -1602,14 +1766,16 @@ const CSS = `
 .m-schedule .sch-tw-row{position:relative;display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:12px;border-inline-start:4px solid var(--c);background:color-mix(in srgb,var(--c) 8%,var(--card));margin-top:6px}
 .m-schedule .sch-tw-row.live{background:color-mix(in srgb,var(--ok) 12%,var(--card));box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--ok) 40%,transparent)}
 .m-schedule .sch-tw-row.past{opacity:.55}
-.m-schedule .sch-tw-st{display:flex;align-items:center;gap:8px;width:110px;flex:none}
-.m-schedule .sch-tw-st b{font:800 15px/1.1 var(--serif);color:var(--brown)}
+.m-schedule .sch-tw-st{display:flex;align-items:center;gap:8px;width:110px;flex:none;min-width:0}
+.m-schedule .sch-tw-st>div{min-width:0}
+.m-schedule .sch-tw-st b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:800 15px/1.1 var(--serif);color:var(--brown)}
 .m-schedule .sch-tw-e{font-size:20px}
 .m-schedule .sch-tw-h{font-size:11.5px}
 .m-schedule .sch-tw-ppl{display:flex;flex-wrap:wrap;gap:4px 8px;flex:1;min-width:0}
 .m-schedule .sch-tw-p{display:inline-flex;align-items:center;gap:4px;font-weight:700;font-size:13.5px}
 .m-schedule .sch-tw-p.me{color:var(--gold-d)}
 .m-schedule .sch-tw-p .avatar{width:22px;height:22px;font-size:9.5px}
+.m-schedule .sch-tw-none{font-weight:700;font-size:13.5px;color:var(--bad)}
 .m-schedule .sch-tw-live{position:absolute;top:8px;inset-inline-end:8px}
 .m-schedule .sch-mgrw-rows{display:flex;flex-direction:column;gap:6px}
 .m-schedule .sch-mgrw-row{display:flex;align-items:center;gap:12px;padding:8px;border-radius:12px;background:var(--paper);text-align:start;width:100%;min-height:56px}
@@ -1622,6 +1788,7 @@ const CSS = `
 .m-schedule .sch-nudge-e{font-size:30px;animation:schWave 2s ease-in-out infinite;transform-origin:70% 80%}
 @keyframes schWave{0%,60%,100%{transform:rotate(0)}10%,30%{transform:rotate(14deg)}20%,40%{transform:rotate(-8deg)}}
 @media (min-width:700px){.m-schedule .sch-actions .btn{flex:none;padding:0 20px}.m-schedule .sch-grid-wrap{margin:0 0 12px;padding:0 0 6px}}
+@media (min-width:1000px){.m-schedule.view{max-width:1180px}.m-schedule .sch-tab-week>.sch-daywrap,.m-schedule .sch-tab-avail,.m-schedule .sch-tab-hours,.m-schedule .sch-tab-swaps,.m-schedule .sch-tab-types{max-width:760px;margin-inline:auto}}
 @media print{.m-schedule .sch-actions,.m-schedule .sch-arrow,.m-schedule .sch-seg,.m-schedule .sch-banner,.m-schedule .sch-hint,.m-schedule .sch-mine{display:none!important}.m-schedule .sch-grid-wrap{overflow:visible;margin:0}.m-schedule .sch-grid{min-width:0}.m-schedule .sch-grid td,.m-schedule .sch-gst{border:1px solid #999}}
 @media (prefers-reduced-motion:reduce){.m-schedule *{animation:none!important;transition:none!important}}
 `;

@@ -1,23 +1,26 @@
 {
+  "id": "./",
   "name": "מאפיית הגבול · צוות",
   "short_name": "הגבול צוות",
-  "description": "הזמנות סחורה, סידור עבודה, בטיחות מזון ולוח צוות",
+  "description": "הזמנות סחורה, סידור עבודה, בטיחות מזון, מסמכים ולוח צוות - במקום אחד",
   "lang": "he",
   "dir": "rtl",
   "start_url": "./#/home",
   "scope": "./",
   "display": "standalone",
   "background_color": "#fbf5e9",
-  "theme_color": "#5a3417",
+  "theme_color": "#fbf5e9",
+  "categories": ["business", "productivity", "food"],
   "icons": [
-    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
-    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
-    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml" }
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
   ],
   "shortcuts": [
-    { "name": "רשימת הזמנות", "url": "./#/orders" },
-    { "name": "הסידור שלי", "url": "./#/schedule" },
-    { "name": "בדיקות היום", "url": "./#/safety" }
+    { "name": "רשימת הזמנות", "short_name": "הזמנות", "url": "./#/orders", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "הסידור שלי", "short_name": "סידור", "url": "./#/schedule", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "בדיקות היום", "short_name": "בטיחות", "url": "./#/safety", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "לוח צוות", "short_name": "צוות", "url": "./#/board", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
   ]
 }

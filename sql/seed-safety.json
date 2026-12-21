@@ -328,7 +328,7 @@
   "id": "chk-thermometer",
   "data": {
    "area": "כללי",
-   "title": "מדחום כויל (בדיקה במי קרח = 0°)",
+   "title": "מדחום כויל: בכוס מי קרח מראה 0°",
    "freq": "monthly",
    "when": "any",
    "order": 4,
