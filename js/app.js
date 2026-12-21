@@ -54,6 +54,7 @@ function shell() {
   const paintMe = () => { const m = me(); mount(meBtn, m ? avatar(m.name, m.color) : h('span', '⚙️')); };
   paintMe();
   store.on('employees', paintMe);
+  window.addEventListener('hg:me', paintMe); // fired when someone picks their name
   store.on('status', paintStatus); paintStatus(store.status);
   store.on('*', paintBadges);
 }
@@ -239,7 +240,7 @@ function renderHome(el, ctx) {
 function whoAmI() {
   headerTitle && (headerTitle.textContent = '');
   const list = employees();
-  const pick = id => { localStorage.setItem(LS_ME, id); store.me = { id, name: store.get('employees', id).name }; toast(`שלום ${store.get('employees', id).name} 👋`, { kind: 'ok' }); route(); };
+  const pick = id => { localStorage.setItem(LS_ME, id); store.me = { id, name: store.get('employees', id).name }; toast(`שלום ${store.get('employees', id).name} 👋`, { kind: 'ok' }); window.dispatchEvent(new Event('hg:me')); route(); };
   const add = async (first) => {
     const v = await formDialog(first ? 'נעים להכיר! מי את/ה?' : 'עובד/ת חדש/ה', [
       { key: 'name', label: 'שם', required: true, autofocus: true },
@@ -307,7 +308,7 @@ function renderSettings(el, ctx) {
         card(h('div', { class: 'row' }, avatar(m.name, m.color), h('div', { class: 'grow' }, h('b', m.name), h('div', { class: 'muted' }, roleText(m))),
           h('button', { class: 'btn ghost sm', onClick: () => editEmployee(m, { self: true }) }, 'הפרטים שלי')),
           h('div', { class: 'row wrap set-me-acts' },
-            h('button', { class: 'btn ghost sm', onClick: () => { localStorage.removeItem(LS_ME); store.me = null; route(); } }, '🔄 החלפת משתמש בטלפון הזה')))),
+            h('button', { class: 'btn ghost sm', onClick: () => { localStorage.removeItem(LS_ME); store.me = null; window.dispatchEvent(new Event('hg:me')); route(); } }, '🔄 החלפת משתמש בטלפון הזה')))),
       section(`הצוות · ${team.length}`,
         card(
           managers.length ? [h('div', { class: 'set-sub' }, 'מנהלים'), managers.map(row)] : null,
