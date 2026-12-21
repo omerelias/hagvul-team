@@ -1,0 +1,5 @@
+[
+  {"col": "shiftTypes", "id": "sht-morning", "data": {"name": "בוקר", "start": "06:00", "end": "14:00", "color": "#b07a2a", "need": [3, 3, 3, 3, 3, 4, 3], "jobs": [], "order": 1}},
+  {"col": "shiftTypes", "id": "sht-evening", "data": {"name": "ערב", "start": "14:00", "end": "22:00", "color": "#3f6a75", "need": [2, 2, 2, 3, 3, 3, 4], "jobs": [], "order": 2}},
+  {"col": "shiftTypes", "id": "sht-night", "data": {"name": "לילה", "start": "22:00", "end": "03:00", "color": "#4e5a8a", "need": [2, 2, 2, 3, 4, 4, 4], "jobs": [], "order": 3}}
+]

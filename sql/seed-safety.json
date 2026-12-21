@@ -1,0 +1,467 @@
+[
+ {
+  "col": "checks",
+  "id": "chk-flour-floor",
+  "data": {
+   "area": "חדר קמח",
+   "title": "רצפת חדר הקמח נקייה, אין קמח שפוך",
+   "freq": "daily",
+   "when": "close",
+   "order": 1,
+   "ref": "1.1.2"
+  }
+ },
+ {
+  "col": "checks",
+  "id": "chk-flour-sacks",
+  "data": {
+   "area": "חדר קמח",
+   "title": "שקי קמח סגורים ומורמים מהרצפה",
+   "freq": "daily",
+   "when": "any",
+   "order": 2,
+   "ref": "1.1.2"
+  }
+ },
+ {
+  "col": "checks",
+  "id": "chk-flour-pests",
+  "data": {
+   "area": "חדר קמח",
+   "title": "אין סימני מזיקים בקמח ובחדר",
+   "freq": "daily",
+   "when": "open",
+   "order": 3,
+   "ref": "1.1.2"
+  }
+ },
+ {
+  "col": "checks",
+  "id": "chk-dry-labeled",
+  "data": {
+   "area": "מחסן יבשים",
+   "title": "חומרי גלם סגורים ומסומנים, שום דבר על הרצפה",
+   "freq": "daily",
+   "when": "close",
+   "order": 1,
+   "ref": "1.2.1"
+  }
+ },
+ {
+  "col": "checks",
+  "id": "chk-dry-cobwebs",
+  "data": {
+   "area": "מחסן יבשים",
+   "title": "אין קורי עכביש / לכלוך על חומרי גלם במחסן היבשים",
+   "freq": "weekly",
+   "when": "any",
+   "order": 2,
+   "ref": "1.2.4"
+  }
+ },
+ {
+  "col": "checks",
+  "id": "chk-dry-tiles",
+  "data": {
+   "area": "מחסן יבשים",
+   "title": "אין אריחים שבורים או סדוקים בקירות המחסן",
+   "freq": "weekly",
+   "when": "any",
+   "order": 3,
+   "ref": "1.1.1"
+  }
+ },
+ {
+  "col": "checks",
+  "id": "chk-fridge-labels",
+  "data": {
+   "area": "מקררים ומקפיאים",
+   "title": "כל הקופסאות במקרר ובמקפיא מסומנות (שם + תאריך)",
+   "freq": "daily",
+   "when": "open",
+   "order": 1,
+   "ref": "1.2.1"
+  }
+ },
+ {
+  "col": "checks",
+  "id": "chk-freezer-open-packs",
+  "data": {
+   "area": "מקררים ומקפיאים",
+   "title": "אין שקיות פתוחות לא מסומנות במקפיא",
+   "freq": "daily",
+   "when": "any",
+   "order": 2,
+   "ref": "1.2.1"
+  }
+ },
+ {
+  "col": "checks",
+  "id": "chk-cheese-today",
+  "data": {
+   "area": "מקררים ומקפיאים",
+   "title": "גבינה מגורדת - רק של היום",
+   "freq": "daily",
+   "when": "close",
+   "order": 3,
+   "ref": "1.2.1"
+  }
+ },
+ {
+  "col": "checks",
+  "id": "chk-olives-labeled",
+  "data": {
+   "area": "מקררים ומקפיאים",
+   "title": "זיתים ותוספות פתוחות בקופסה מסומנת",
+   "freq": "daily",
+   "when": "close",
+   "order": 4,
+   "ref": "1.2.1"
+  }
+ },
+ {
+  "col": "checks",
+  "id": "chk-cooling-under",
+  "data": {
+   "area": "מקררים ומקפיאים",
+   "title": "אין שקיות/נזילות מתחת ליחידות הקירור",
+   "freq": "daily",
+   "when": "any",
+   "order": 5,
+   "ref": "1.3.3"
+  }
+ },
+ {
+  "col": "checks",
+  "id": "chk-fridge-expired",
+  "data": {
+   "area": "מקררים ומקפיאים",
+   "title": "אין מוצרים שעבר תוקפם",
+   "freq": "daily",
+   "when": "open",
+   "order": 6,
+   "ref": "HACCP"
+  }
+ },
+ {
+  "col": "checks",
+  "id": "chk-fridge-clean",
+  "data": {
+   "area": "מקררים ומקפיאים",
+   "title": "מקררים נקיים, בלי חלודה ועובש",
+   "freq": "weekly",
+   "when": "any",
+   "order": 7,
+   "ref": "1.2.1"
+  }
+ },
+ {
+  "col": "checks",
+  "id": "chk-hand-wash",
+  "data": {
+   "area": "ייצור ובצקים",
+   "title": "עמדת שטיפת ידיים: סבון, מגבות נייר, מים חמים",
+   "freq": "daily",
+   "when": "open",
+   "order": 1,
+   "ref": "HACCP"
+  }
+ },
+ {
+  "col": "checks",
+  "id": "chk-staff-hygiene",
+  "data": {
+   "area": "ייצור ובצקים",
+   "title": "עובדים עם כיסוי ראש וסינר נקי",
+   "freq": "daily",
+   "when": "open",
+   "order": 2,
+   "ref": "HACCP"
+  }
+ },
+ {
+  "col": "checks",
+  "id": "chk-surfaces",
+  "data": {
+   "area": "ייצור ובצקים",
+   "title": "משטחי עבודה ומרדד הבצק נוקו וחוטאו",
+   "freq": "daily",
+   "when": "close",
+   "order": 3,
+   "ref": "HACCP"
+  }
+ },
+ {
+  "col": "checks",
+  "id": "chk-floors",
+  "data": {
+   "area": "ייצור ובצקים",
+   "title": "רצפות נקיות בכל המדורים",
+   "freq": "daily",
+   "when": "close",
+   "order": 4,
+   "ref": "2.1.4"
+  }
+ },
+ {
+  "col": "checks",
+  "id": "chk-wood-trays",
+  "data": {
+   "area": "ייצור ובצקים",
+   "title": "תבניות עץ תקינות, בלי עובש",
+   "freq": "weekly",
+   "when": "any",
+   "order": 5,
+   "ref": "2.2.1"
+  }
+ },
+ {
+  "col": "checks",
+  "id": "chk-chemicals",
+  "data": {
+   "area": "חדר שטיפה",
+   "title": "חומרי ניקוי רק בחדר חומרי הניקוי",
+   "freq": "daily",
+   "when": "any",
+   "order": 1,
+   "ref": "2.3.13"
+  }
+ },
+ {
+  "col": "checks",
+  "id": "chk-wash-drain",
+  "data": {
+   "area": "חדר שטיפה",
+   "title": "ניקוז חדר השטיפה נקי, אין זבובים",
+   "freq": "daily",
+   "when": "close",
+   "order": 2,
+   "ref": "2.6.1"
+  }
+ },
+ {
+  "col": "checks",
+  "id": "chk-wc-sink-open",
+  "data": {
+   "area": "שירותים",
+   "title": "סבון, נייר ופח ליד כיור השירותים",
+   "freq": "daily",
+   "when": "open",
+   "order": 1,
+   "ref": "5.6"
+  }
+ },
+ {
+  "col": "checks",
+  "id": "chk-wc-sink-close",
+  "data": {
+   "area": "שירותים",
+   "title": "סבון, נייר ופח ליד כיור השירותים",
+   "freq": "daily",
+   "when": "close",
+   "order": 2,
+   "ref": "5.6"
+  }
+ },
+ {
+  "col": "checks",
+  "id": "chk-wc-paper",
+  "data": {
+   "area": "שירותים",
+   "title": "נייר טואלט בשירותים",
+   "freq": "daily",
+   "when": "any",
+   "order": 3,
+   "ref": "5.6"
+  }
+ },
+ {
+  "col": "checks",
+  "id": "chk-dining-room",
+  "data": {
+   "area": "חדר אוכל",
+   "title": "חדר האוכל נקי ופנוי מציוד",
+   "freq": "daily",
+   "when": "close",
+   "order": 1,
+   "ref": "5.7"
+  }
+ },
+ {
+  "col": "checks",
+  "id": "chk-bins",
+  "data": {
+   "area": "כללי",
+   "title": "פחים עם מכסה, רוקנו בסוף המשמרת",
+   "freq": "daily",
+   "when": "close",
+   "order": 1,
+   "ref": "HACCP"
+  }
+ },
+ {
+  "col": "checks",
+  "id": "chk-pest-file",
+  "data": {
+   "area": "כללי",
+   "title": "תיק הדברה מעודכן",
+   "freq": "monthly",
+   "when": "any",
+   "order": 2,
+   "ref": "8.29"
+  }
+ },
+ {
+  "col": "checks",
+  "id": "chk-pest-portal",
+  "data": {
+   "area": "כללי",
+   "title": "דוח ההדברה החודשי הועלה לפורטל שירות המזון",
+   "freq": "monthly",
+   "when": "any",
+   "order": 3,
+   "ref": "8.29"
+  }
+ },
+ {
+  "col": "checks",
+  "id": "chk-thermometer",
+  "data": {
+   "area": "כללי",
+   "title": "מדחום כויל (בדיקה במי קרח = 0°)",
+   "freq": "monthly",
+   "when": "any",
+   "order": 4,
+   "ref": "HACCP"
+  }
+ },
+ {
+  "col": "fridges",
+  "id": "frg-prep",
+  "data": {
+   "name": "מקרר הכנות",
+   "kind": "fridge",
+   "min": 0,
+   "max": 5,
+   "order": 1
+  }
+ },
+ {
+  "col": "fridges",
+  "id": "frg-cheese",
+  "data": {
+   "name": "מקרר גבינות",
+   "kind": "fridge",
+   "min": 0,
+   "max": 5,
+   "order": 2
+  }
+ },
+ {
+  "col": "fridges",
+  "id": "frg-eggs",
+  "data": {
+   "name": "מקרר ביצים",
+   "kind": "fridge",
+   "min": 0,
+   "max": 5,
+   "order": 3
+  }
+ },
+ {
+  "col": "fridges",
+  "id": "frg-freezer",
+  "data": {
+   "name": "מקפיא",
+   "kind": "freezer",
+   "min": -25,
+   "max": -18,
+   "order": 4
+  }
+ },
+ {
+  "col": "fridges",
+  "id": "frg-drinks",
+  "data": {
+   "name": "מקרר שתייה",
+   "kind": "fridge",
+   "min": 0,
+   "max": 8,
+   "order": 5
+  }
+ },
+ {
+  "col": "actions",
+  "id": "act-1-1-1",
+  "data": {
+   "title": "תיקון אריחים שבורים במחסן היבשים",
+   "ref": "1.1.1",
+   "due": "2027-01-30",
+   "status": "open",
+   "owner": null,
+   "note": ""
+  }
+ },
+ {
+  "col": "actions",
+  "id": "act-2-2-1",
+  "data": {
+   "title": "הגעת תבניות עץ חדשות והחלפת הישנות",
+   "ref": "2.2.1",
+   "due": "2027-01-30",
+   "status": "open",
+   "owner": null,
+   "note": "התבניות החדשות הוזמנו"
+  }
+ },
+ {
+  "col": "actions",
+  "id": "act-haccp",
+  "data": {
+   "title": "סיום הקמת מערכת איכות עצמית (HACCP)",
+   "ref": "HACCP",
+   "due": "2027-01-15",
+   "status": "open",
+   "owner": null,
+   "note": "כמעט גמור — האפליקציה הזאת היא חלק מזה 🙂"
+  }
+ },
+ {
+  "col": "actions",
+  "id": "act-2-1-4",
+  "data": {
+   "title": "מינוי מחליף קבוע לעובד הניקיון",
+   "ref": "2.1.4",
+   "due": "2027-01-01",
+   "status": "open",
+   "owner": null,
+   "note": ""
+  }
+ },
+ {
+  "col": "actions",
+  "id": "act-8-29",
+  "data": {
+   "title": "העלאת דוחות הדברה חודשיים לפורטל שירות המזון",
+   "ref": "8.29",
+   "due": "2026-12-31",
+   "status": "open",
+   "owner": null,
+   "note": ""
+  }
+ },
+ {
+  "col": "actions",
+  "id": "act-2-6-1",
+  "data": {
+   "title": "ביקור מדביר + בדיקת ניקוז",
+   "ref": "2.6.1",
+   "due": null,
+   "status": "done",
+   "owner": null,
+   "note": "נוקה הניקוז בחדר השטיפה",
+   "doneAt": null,
+   "doneBy": ""
+  }
+ }
+]
