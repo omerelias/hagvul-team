@@ -78,14 +78,3 @@ Menu (TV board, prices from a Google Sheet): sambousak 24₪ (בולגרית, ב
 פטריות, עגבניה, בצל), טוסט בהרכבה 37 (קטשופ, רוטב פיצה, קלמטה, אריסה, סחוג...), פרעצל 6, בייגל ירושלמי 7,
 שתייה קלה 10, אייס קפה 18, מים 8, סודה 8, אספרסו 10, הפוך 12.
 
-Health-ministry inspection (18/11/2026, Tel Aviv district) findings the bakery committed to fix — the safety
-module exists to make sure the next inspection is spotless:
-1.1.1 broken wall tiles in dry storage (fix by 30/1/2027) · 1.1.2 flour-room floor dirty (pests found in spilled flour) ·
-1.2.1 unlabeled boxes of raw materials / in-process products, open unlabeled packs in the freezer, grated cheese & olives unlabeled
-(cheese is grated for the same day only) · 1.2.4 cobwebs on raw materials (salt) in dry storage · 1.3.3 bag tied under the
-cooling unit above the dough sheeter · 2.1.4 floors dirty in most departments (cleaner was absent 2 days — need a backup) ·
-2.2.1 moldy / crumbling wooden dough trays (new ones ordered, by 30/1/2027) · 2.3.13 cleaning chemicals above the egg fridge
-and on the dishwashing-room floor · 2.6.1 flies in the wash room — drains + pest control · 5.6 soap, paper and bin at the
-toilet exit sink; toilet paper · 5.7 staff dining room dirty and used as storage · 8.29 pest-control file must be shown;
-monthly pest reports uploaded to the food-service portal · since Aug 2026 every food manufacturer must run a self-quality
-system based on HACCP principles (in progress, almost done).

@@ -16,7 +16,7 @@ import * as ui from '../ui.js';
 const { h, mount, clear, toast, modal, formDialog, confirmDialog, empty, todayISO, addDays, fmtDate, daysBetween, haptic } = ui;
 
 const COL = 'files';
-const BAKERY = { name: 'מאפיית הגבול', address: 'יפת 262, תל אביב-יפו', licence: '103453' };
+const BAKERY = { name: 'מאפיית הגבול', address: 'יפת 262, תל אביב-יפו', licence: '' };
 const MAX_UPLOAD = 15 * 1024 * 1024; // the storage bucket's limit
 
 export const CATS = [
@@ -47,7 +47,7 @@ export function catOf(x) {
 const TITLE_SUGG = {
   health: ['דוח ביקורת משרד הבריאות', 'תגובה לדוח הביקורת', 'מכתב ממשרד הבריאות'],
   pest: ['דוח הדברה', 'חוזה הדברה', 'מפת מלכודות'],
-  license: ['רישיון יצרן 103453', 'רישיון עסק', 'אישור כיבוי אש'],
+  license: ['רישיון יצרן', 'רישיון עסק', 'אישור כיבוי אש'],
   kosher: ['תעודת כשרות', 'אישור משגיח'],
   haccp: ['נוהל HACCP', 'נוהל ניקיון ותברואה', 'נוהל סימון חומרי גלם', 'טבלת טמפרטורות'],
   lab: ['בדיקת מים', 'בדיקה מיקרוביאלית', 'בדיקת משטחים'],
@@ -63,7 +63,7 @@ function defaultTitle(catId, iso = todayISO()) {
   switch (catId) {
     case 'pest': return `דוח הדברה ${monthName(iso)}`;
     case 'health': return `דוח ביקורת משרד הבריאות ${monthName(iso)}`;
-    case 'license': return 'רישיון יצרן 103453';
+    case 'license': return 'רישיון יצרן';
     case 'kosher': return `תעודת כשרות ${year}`;
     case 'haccp': return 'נוהל HACCP';
     case 'lab': return `בדיקת מים ${monthName(iso)}`;
@@ -1690,11 +1690,11 @@ function renderHome(wrap, ctx) {
       renewStrip(ctx, list),
       !list.length ? h('div', { class: 'card framed dz-first' },
         h('h3', 'מתחילים מהחשובים 👇'),
-        h('p', { class: 'muted' }, 'אחרי הביקורת של 18/11 הפקח ביקש לראות קודם כל את תיק ההדברה. כדאי לסרוק עכשיו את שלושת אלה:'),
+        h('p', { class: 'muted' }, 'כדאי לסרוק קודם את שלושת אלה:'),
         h('div', { class: 'dz-firstbtns' },
           h('button', { class: 'btn primary', onClick: () => startScan(ctx, { category: 'pest' }) }, '🐜 דוח ההדברה האחרון'),
-          h('button', { class: 'btn ghost', onClick: () => startScan(ctx, { category: 'license', title: 'רישיון יצרן 103453' }) }, '📜 רישיון יצרן 103453'),
-          h('button', { class: 'btn ghost', onClick: () => startScan(ctx, { category: 'health', title: 'דוח ביקורת משרד הבריאות 18/11/2026', docDate: '2026-11-18' }) }, '🏛️ דוח הביקורת מ-18/11'))) : readyCard(ctx, list),
+          h('button', { class: 'btn ghost', onClick: () => startScan(ctx, { category: 'license', title: 'רישיון יצרן' }) }, '📜 רישיון יצרן'),
+          h('button', { class: 'btn ghost', onClick: () => startScan(ctx, { category: 'health', title: 'דוח ביקורת משרד הבריאות' }) }, '🏛️ דוח הביקורת האחרון'))) : readyCard(ctx, list),
       ui.section('תיקיות', folderTiles(list)),
       recent.length ? ui.section('אחרונים', h('div', { class: 'card' }, h('div', { class: 'dz-rows' }, recent.map(f => docRow(ctx, f))))) : null);
   };
@@ -1727,7 +1727,7 @@ function pestYear(ctx, list) {
   const got = months.filter(x => x.has.length).length;
   return h('div', { class: 'card dz-pestyear' },
     h('div', { class: 'card-head' }, h('h3', '🗓️ דוחות הדברה - 12 חודשים'), h('span', { class: 'pill ' + (got >= 11 ? 'ok' : 'warn') }, `${got}/12`)),
-    h('p', { class: 'muted' }, 'סעיף 8.29 בדוח הביקורת: דוח הדברה חודשי בתיק (ולהעלות לפורטל שירותי המזון).'),
+    h('p', { class: 'muted' }, 'דוח הדברה חודשי בתיק (ולהעלות לפורטל שירותי המזון).'),
     h('div', { class: 'dz-months' }, months.map(x => h('button', {
       type: 'button', class: 'dz-month' + (x.has.length ? ' ok' : x.cur ? ' cur' : ' miss'),
       title: x.has.length ? x.has[0].title : 'חסר - לחצו לסריקה',
@@ -2038,7 +2038,7 @@ function renderPack(wrap, ctx) {
       h('button', { class: 'dz-preset main', onClick: () => setSel(presetHealth(files()), 'תיק מסמכים לביקורת משרד הבריאות') },
         h('b', '⚡ כל מסמכי הבריאות וההדברה'), h('span', 'מהשנה האחרונה + רישיונות ונהלים בתוקף')),
       h('button', { class: 'dz-preset', onClick: () => setSel(presetPest(files()), 'תיק הדברה - 12 חודשים') },
-        h('b', '🐜 תיק הדברה'), h('span', '12 החודשים האחרונים (סעיף\u00a08.29)')),
+        h('b', '🐜 תיק הדברה'), h('span', '12 החודשים האחרונים')),
       h('button', { class: 'dz-preset', onClick: () => setSel(files().filter(f => !f.replacedBy), 'תיק מסמכים') },
         h('b', '📚 הכול'), h('span', 'כל המסמכים בתוקף'))),
     body, h('div', { class: 'dz-pbar-space' }));
@@ -2112,8 +2112,8 @@ function pestCard(ctx, { visit } = {}) {
     h('div', { class: 'card-head' }, h('h3', visit ? '🐜 לסרוק את דוח המדביר' : '🐜 עוד לא נסרק דוח הדברה החודש')),
     h('p', { class: 'muted' }, visit
       ? ['המדביר ביקר ', visit.date === todayISO() ? 'היום' : visit.date === addDays(todayISO(), -1) ? 'אתמול' : ['ב-', h('span', { class: 'num' }, fullDate(visit.date))],
-        visit.company ? ` (${visit.company})` : '', '. סורקים את הדוח שהשאיר, והוא נכנס לתיק ההדברה לפקח (סעיף\u00a08.29).']
-      : `סעיף 8.29: הפקח ביקש תיק הדברה עם דוח לכל חודש. סורקים את הדוח של ${monthName()} ושולחים לפורטל.`),
+        visit.company ? ` (${visit.company})` : '', '. סורקים את הדוח שהשאיר, והוא נכנס לתיק ההדברה לפקח.']
+      : `בתיק ההדברה צריך דוח לכל חודש. סורקים את הדוח של ${monthName()} ושולחים לפורטל.`),
     h('div', { class: 'row wrap' },
       h('button', { class: 'btn primary', onClick: () => mod.openScan(ctx, visit ? { category: 'pest', docDate: visit.date, title: t, linkCol: 'pest', linkId: visit.id } : { category: 'pest' }) }, '📷 סריקה'),
       h('button', { class: 'btn ghost', onClick: () => ctx.nav(visit ? 'safety/pest' : 'docs/c/pest') }, visit ? 'לביקור' : 'לתיק ההדברה')));

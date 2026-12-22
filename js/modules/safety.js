@@ -1,5 +1,5 @@
 // בטיחות מזון — the bakery's HACCP self-quality system.
-// Born from the 18/11/2026 Health Ministry inspection: daily/weekly/monthly checks, fridge
+// Food safety: daily/weekly/monthly checks, fridge
 // temperatures, the inspection's corrective actions, pest control, and a printable log for the inspector.
 import * as ui from '../ui.js';
 const { h, mount, toast } = ui;
@@ -20,8 +20,8 @@ const AREA = Object.fromEntries(AREAS.map((a, i) => [a.id, { ...a, i }]));
 const areaOf = name => AREA[name] || { id: name || 'כללי', emoji: '📋', short: name || 'כללי', i: 99 };
 const FREQ = { daily: 'כל יום', weekly: 'פעם בשבוע', monthly: 'פעם בחודש' };
 const WHEN = { open: 'פתיחה', close: 'סגירה', any: 'במהלך היום' };
-const INSPECTION = '18.11.2026';
-const BIZ = { address: 'יפת 262, תל אביב-יפו', licence: '103453' };
+const INSPECTION = '';
+const BIZ = { address: 'יפת 262, תל אביב-יפו', licence: '' };
 const TEMP_FIXES = ['הועבר למקרר אחר', 'הדלת נשארה פתוחה — נסגרה', 'כוונן התרמוסטט', 'מדידה חוזרת בעוד 30 דק׳', 'הוזמן טכנאי', 'מוצרים נזרקו'];
 const CHECK_FIXES = ['נוקה עכשיו', 'הושלם מלאי', 'דווח למנהל', 'הוזמן תיקון', 'יטופל במשמרת הבאה'];
 
@@ -741,7 +741,7 @@ function renderPest(el, ctx) {
     h('div', { class: 'row', style: { alignItems: 'flex-start' } },
       h('span', { class: 'ps-ico' }, '📤'),
       h('div', { class: 'grow' }, h('b', 'דוחות הדברה לפורטל שירות המזון'),
-        h('div', { class: 'muted' }, 'כל דוח חודשי של המדביר חייב לעלות לפורטל, ותיק ההדברה צריך להיות זמין לפקח (סעיף\u00a08.29).'),
+        h('div', { class: 'muted' }, 'כל דוח חודשי של המדביר חייב לעלות לפורטל, ותיק ההדברה צריך להיות זמין לפקח.'),
         ps.visits.length ? h('div', { style: { marginTop: '6px' } }, ps.notUploaded.length ? pill(ps.notUploaded.length === 1 ? 'דוח אחד עוד לא הועלה' : `${ps.notUploaded.length} דוחות עוד לא הועלו`, 'warn') : pill('✓ הכול הועלה', 'ok')) : null)));
   const list = ps.visits.map(v => h('div', { class: 'card visit' },
     h('div', { class: 'row' },
