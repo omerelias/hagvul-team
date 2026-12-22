@@ -1,0 +1,22 @@
+{
+  "name": "hagvul-team",
+  "private": true,
+  "type": "module",
+  "description": "מאפיית הגבול · אפליקציית הצוות",
+  "scripts": {
+    "dev": "node tools/build.mjs --dev",
+    "build": "node tools/build.mjs",
+    "test": "node --test --test-reporter=spec \"tests/unit/*.test.mjs\" && node --test --test-reporter=spec --test-concurrency=4 \"tests/screens/*.test.mjs\"",
+    "test:unit": "node --test --test-reporter=spec \"tests/unit/*.test.mjs\"",
+    "test:screens": "node --test --test-reporter=spec --test-concurrency=4 \"tests/screens/*.test.mjs\"",
+    "release": "node tools/release.mjs"
+  },
+  "dependencies": {
+    "@supabase/realtime-js": "^2.121.0",
+    "pdf-lib": "^1.17.1"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
+    "esbuild": "^0.28.2"
+  }
+}

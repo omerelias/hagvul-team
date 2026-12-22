@@ -1,7 +1,7 @@
 // בטיחות מזון — the bakery's HACCP self-quality system.
 // Food safety: daily/weekly/monthly checks, fridge
 // temperatures, the inspection's corrective actions, pest control, and a printable log for the inspector.
-import * as ui from '../ui.js';
+import * as ui from '../ui/index.js';
 const { h, mount, toast } = ui;
 
 const MID = 'safety';

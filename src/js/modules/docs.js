@@ -10,8 +10,8 @@
 // A scan waiting to upload is kept in IndexedDB (hg-docs-outbox) and retried when online.
 // PDFs (single doc, or the "inspector pack" with a Hebrew cover page drawn on a canvas) are
 // written by a tiny built-in PDF writer that embeds the JPEG pages as-is — no library, works offline.
-import store from '../store.js';
-import * as ui from '../ui.js';
+import store from '../core/store.js';
+import * as ui from '../ui/index.js';
 
 const { h, mount, clear, toast, modal, formDialog, confirmDialog, empty, todayISO, addDays, fmtDate, daysBetween, haptic } = ui;
 

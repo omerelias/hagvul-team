@@ -1,6 +1,6 @@
 // סידור עבודה — weekly shift schedule for the bakery (06:00–03:00, shifts may cross midnight).
 // Collections: shiftTypes, assign, avail, weeks, swaps (see CONTRACT.md).
-import * as ui from '../ui.js';
+import * as ui from '../ui/index.js';
 
 const { h, mount, toast, modal, confirmDialog, avatar, section, card, empty, pill } = ui;
 

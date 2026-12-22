@@ -1,0 +1,1050 @@
+[
+{
+"col": "suppliers",
+"id": "sup-flour",
+"data": {
+"name": "ספק קמח",
+"emoji": "🌾",
+"contact": "",
+"phone": "",
+"days": [
+0,
+3
+],
+"cutoff": "12:00",
+"minOrder": "10 שקים",
+"note": "פורקים במחסן היבש: על משטחים, לא על הרצפה"
+}
+},
+{
+"col": "suppliers",
+"id": "sup-dairy",
+"data": {
+"name": "מחלבה (גבינות)",
+"emoji": "🧀",
+"contact": "",
+"phone": "",
+"days": [
+0,
+2,
+4
+],
+"cutoff": "11:00",
+"minOrder": "",
+"note": "מכניסים למקרר מיד! לבדוק טמפ׳ ותוקף בקבלה"
+}
+},
+{
+"col": "suppliers",
+"id": "sup-veg",
+"data": {
+"name": "ירקות ופירות",
+"emoji": "🥬",
+"contact": "",
+"phone": "",
+"days": [
+0,
+1,
+2,
+3,
+4,
+5
+],
+"cutoff": "16:00",
+"minOrder": "",
+"note": "בודקים איכות לפני שחותמים"
+}
+},
+{
+"col": "suppliers",
+"id": "sup-pack",
+"data": {
+"name": "ספק חד״פ ואריזות",
+"emoji": "📦",
+"contact": "",
+"phone": "",
+"days": [
+1,
+4
+],
+"cutoff": "13:00",
+"minOrder": "500 ₪",
+"note": "כולל ניקיון, כפפות ונייר"
+}
+},
+{
+"col": "suppliers",
+"id": "sup-drinks",
+"data": {
+"name": "שתייה וקפה",
+"emoji": "🥤",
+"contact": "",
+"phone": "",
+"days": [
+1,
+4
+],
+"cutoff": "12:00",
+"minOrder": "",
+"note": ""
+}
+},
+{
+"col": "suppliers",
+"id": "sup-grocery",
+"data": {
+"name": "מכולת / יבשים",
+"emoji": "🛒",
+"contact": "",
+"phone": "",
+"days": [
+0,
+3
+],
+"cutoff": "14:00",
+"minOrder": "",
+"note": "שימורים ורטבים: לסמן תאריך פתיחה"
+}
+},
+{
+"col": "products",
+"id": "prod-flour-white",
+"data": {
+"name": "קמח לבן",
+"unit": "שק",
+"supplierId": "sup-flour",
+"par": 15,
+"step": 5,
+"category": "קמחים ובצק",
+"emoji": "🌾"
+}
+},
+{
+"col": "products",
+"id": "prod-flour-strong",
+"data": {
+"name": "קמח מחוזק",
+"unit": "שק",
+"supplierId": "sup-flour",
+"par": 6,
+"step": 1,
+"category": "קמחים ובצק",
+"emoji": "🌾"
+}
+},
+{
+"col": "products",
+"id": "prod-flour-whole",
+"data": {
+"name": "קמח מלא",
+"unit": "שק",
+"supplierId": "sup-flour",
+"par": 3,
+"step": 1,
+"category": "קמחים ובצק",
+"emoji": "🌾"
+}
+},
+{
+"col": "products",
+"id": "prod-yeast",
+"data": {
+"name": "שמרים טריים",
+"unit": "ק״ג",
+"supplierId": "sup-flour",
+"par": 10,
+"step": 2,
+"category": "קמחים ובצק",
+"emoji": "🧫"
+}
+},
+{
+"col": "products",
+"id": "prod-margarine",
+"data": {
+"name": "מרגרינה לבצק",
+"unit": "קרטון",
+"supplierId": "sup-flour",
+"par": 6,
+"step": 1,
+"category": "קמחים ובצק",
+"emoji": "🧈"
+}
+},
+{
+"col": "products",
+"id": "prod-sesame",
+"data": {
+"name": "שומשום",
+"unit": "ק״ג",
+"supplierId": "sup-flour",
+"par": 10,
+"step": 5,
+"category": "קמחים ובצק",
+"emoji": "⚪"
+}
+},
+{
+"col": "products",
+"id": "prod-salt",
+"data": {
+"name": "מלח",
+"unit": "שק",
+"supplierId": "sup-grocery",
+"par": 2,
+"step": 1,
+"category": "יבשים",
+"emoji": "🧂"
+}
+},
+{
+"col": "products",
+"id": "prod-sugar",
+"data": {
+"name": "סוכר",
+"unit": "שק",
+"supplierId": "sup-grocery",
+"par": 2,
+"step": 1,
+"category": "יבשים",
+"emoji": "🍚"
+}
+},
+{
+"col": "products",
+"id": "prod-oil",
+"data": {
+"name": "שמן קנולה (פח)",
+"unit": "יח׳",
+"supplierId": "sup-grocery",
+"par": 4,
+"step": 1,
+"category": "יבשים",
+"emoji": "🫗"
+}
+},
+{
+"col": "products",
+"id": "prod-zaatar",
+"data": {
+"name": "זעתר",
+"unit": "ק״ג",
+"supplierId": "sup-grocery",
+"par": 3,
+"step": 1,
+"category": "יבשים",
+"emoji": "🌿"
+}
+},
+{
+"col": "products",
+"id": "prod-nutella",
+"data": {
+"name": "נוטלה (דלי)",
+"unit": "יח׳",
+"supplierId": "sup-grocery",
+"par": 4,
+"step": 1,
+"category": "יבשים",
+"emoji": "🍫"
+}
+},
+{
+"col": "products",
+"id": "prod-tuna",
+"data": {
+"name": "טונה",
+"unit": "קרטון",
+"supplierId": "sup-grocery",
+"par": 2,
+"step": 1,
+"category": "שימורים ורטבים",
+"emoji": "🐟"
+}
+},
+{
+"col": "products",
+"id": "prod-olives",
+"data": {
+"name": "זיתים ירוקים (פח)",
+"unit": "יח׳",
+"supplierId": "sup-grocery",
+"par": 3,
+"step": 1,
+"category": "שימורים ורטבים",
+"emoji": "🫒"
+}
+},
+{
+"col": "products",
+"id": "prod-kalamata",
+"data": {
+"name": "זיתי קלמטה",
+"unit": "יח׳",
+"supplierId": "sup-grocery",
+"par": 2,
+"step": 1,
+"category": "שימורים ורטבים",
+"emoji": "🫒"
+}
+},
+{
+"col": "products",
+"id": "prod-corn",
+"data": {
+"name": "תירס",
+"unit": "קרטון",
+"supplierId": "sup-grocery",
+"par": 2,
+"step": 1,
+"category": "שימורים ורטבים",
+"emoji": "🌽"
+}
+},
+{
+"col": "products",
+"id": "prod-pizza-sauce",
+"data": {
+"name": "רוטב פיצה",
+"unit": "קרטון",
+"supplierId": "sup-grocery",
+"par": 3,
+"step": 1,
+"category": "שימורים ורטבים",
+"emoji": "🍅"
+}
+},
+{
+"col": "products",
+"id": "prod-ketchup",
+"data": {
+"name": "קטשופ",
+"unit": "קרטון",
+"supplierId": "sup-grocery",
+"par": null,
+"step": 1,
+"category": "שימורים ורטבים",
+"emoji": "🍅"
+}
+},
+{
+"col": "products",
+"id": "prod-harissa",
+"data": {
+"name": "אריסה",
+"unit": "יח׳",
+"supplierId": "sup-grocery",
+"par": 3,
+"step": 1,
+"category": "שימורים ורטבים",
+"emoji": "🌶️"
+}
+},
+{
+"col": "products",
+"id": "prod-schug",
+"data": {
+"name": "סחוג",
+"unit": "יח׳",
+"supplierId": "sup-grocery",
+"par": 3,
+"step": 1,
+"category": "שימורים ורטבים",
+"emoji": "🌶️"
+}
+},
+{
+"col": "products",
+"id": "prod-bulgarian",
+"data": {
+"name": "גבינה בולגרית",
+"unit": "ק״ג",
+"supplierId": "sup-dairy",
+"par": 20,
+"step": 5,
+"category": "גבינות ומקרר",
+"emoji": "🧀"
+}
+},
+{
+"col": "products",
+"id": "prod-yellow",
+"data": {
+"name": "גבינה צהובה מגוררת",
+"unit": "ק״ג",
+"supplierId": "sup-dairy",
+"par": 15,
+"step": 5,
+"category": "גבינות ומקרר",
+"emoji": "🧀"
+}
+},
+{
+"col": "products",
+"id": "prod-melted",
+"data": {
+"name": "גבינה מותכת",
+"unit": "ק״ג",
+"supplierId": "sup-dairy",
+"par": 5,
+"step": 1,
+"category": "גבינות ומקרר",
+"emoji": "🧀"
+}
+},
+{
+"col": "products",
+"id": "prod-sour-cream",
+"data": {
+"name": "שמנת חמוצה",
+"unit": "קרטון",
+"supplierId": "sup-dairy",
+"par": 2,
+"step": 1,
+"category": "גבינות ומקרר",
+"emoji": "🥛"
+}
+},
+{
+"col": "products",
+"id": "prod-cream-cheese",
+"data": {
+"name": "גבינת שמנת",
+"unit": "יח׳",
+"supplierId": "sup-dairy",
+"par": 6,
+"step": 2,
+"category": "גבינות ומקרר",
+"emoji": "🧀"
+}
+},
+{
+"col": "products",
+"id": "prod-eggs",
+"data": {
+"name": "ביצים",
+"unit": "תבנית",
+"supplierId": "sup-dairy",
+"par": 10,
+"step": 5,
+"category": "גבינות ומקרר",
+"emoji": "🥚"
+}
+},
+{
+"col": "products",
+"id": "prod-milk",
+"data": {
+"name": "חלב 3%",
+"unit": "ליטר",
+"supplierId": "sup-dairy",
+"par": 24,
+"step": 6,
+"category": "גבינות ומקרר",
+"emoji": "🥛"
+}
+},
+{
+"col": "products",
+"id": "prod-butter",
+"data": {
+"name": "חמאה",
+"unit": "ק״ג",
+"supplierId": "sup-dairy",
+"par": null,
+"step": 1,
+"category": "גבינות ומקרר",
+"emoji": "🧈"
+}
+},
+{
+"col": "products",
+"id": "prod-potatoes",
+"data": {
+"name": "תפוחי אדמה",
+"unit": "שק",
+"supplierId": "sup-veg",
+"par": 4,
+"step": 1,
+"category": "ירקות",
+"emoji": "🥔"
+}
+},
+{
+"col": "products",
+"id": "prod-onions",
+"data": {
+"name": "בצל",
+"unit": "שק",
+"supplierId": "sup-veg",
+"par": 2,
+"step": 1,
+"category": "ירקות",
+"emoji": "🧅"
+}
+},
+{
+"col": "products",
+"id": "prod-mushrooms",
+"data": {
+"name": "פטריות",
+"unit": "ארגז",
+"supplierId": "sup-veg",
+"par": 3,
+"step": 1,
+"category": "ירקות",
+"emoji": "🍄"
+}
+},
+{
+"col": "products",
+"id": "prod-eggplant",
+"data": {
+"name": "חצילים",
+"unit": "ארגז",
+"supplierId": "sup-veg",
+"par": 2,
+"step": 1,
+"category": "ירקות",
+"emoji": "🍆"
+}
+},
+{
+"col": "products",
+"id": "prod-spinach",
+"data": {
+"name": "תרד",
+"unit": "ארגז",
+"supplierId": "sup-veg",
+"par": 2,
+"step": 1,
+"category": "ירקות",
+"emoji": "🥬"
+}
+},
+{
+"col": "products",
+"id": "prod-tomatoes",
+"data": {
+"name": "עגבניות",
+"unit": "ארגז",
+"supplierId": "sup-veg",
+"par": 2,
+"step": 1,
+"category": "ירקות",
+"emoji": "🍅"
+}
+},
+{
+"col": "products",
+"id": "prod-cola",
+"data": {
+"name": "קולה 0.5 ל׳",
+"unit": "ארגז",
+"supplierId": "sup-drinks",
+"par": 4,
+"step": 1,
+"category": "שתייה",
+"emoji": "🥤"
+}
+},
+{
+"col": "products",
+"id": "prod-cola-zero",
+"data": {
+"name": "קולה זירו 0.5 ל׳",
+"unit": "ארגז",
+"supplierId": "sup-drinks",
+"par": 2,
+"step": 1,
+"category": "שתייה",
+"emoji": "🥤"
+}
+},
+{
+"col": "products",
+"id": "prod-soft-mix",
+"data": {
+"name": "ספרייט / פאנטה",
+"unit": "ארגז",
+"supplierId": "sup-drinks",
+"par": 2,
+"step": 1,
+"category": "שתייה",
+"emoji": "🥤"
+}
+},
+{
+"col": "products",
+"id": "prod-water",
+"data": {
+"name": "מים מינרליים",
+"unit": "ארגז",
+"supplierId": "sup-drinks",
+"par": 4,
+"step": 1,
+"category": "שתייה",
+"emoji": "💧"
+}
+},
+{
+"col": "products",
+"id": "prod-soda",
+"data": {
+"name": "סודה",
+"unit": "ארגז",
+"supplierId": "sup-drinks",
+"par": 3,
+"step": 1,
+"category": "שתייה",
+"emoji": "🫧"
+}
+},
+{
+"col": "products",
+"id": "prod-coffee",
+"data": {
+"name": "פולי קפה",
+"unit": "ק״ג",
+"supplierId": "sup-drinks",
+"par": 5,
+"step": 1,
+"category": "קפה",
+"emoji": "☕"
+}
+},
+{
+"col": "products",
+"id": "prod-ice-coffee",
+"data": {
+"name": "אבקת אייס קפה",
+"unit": "חבילה",
+"supplierId": "sup-drinks",
+"par": 4,
+"step": 1,
+"category": "קפה",
+"emoji": "🧋"
+}
+},
+{
+"col": "products",
+"id": "prod-cups-hot",
+"data": {
+"name": "כוסות קפה",
+"unit": "קרטון",
+"supplierId": "sup-pack",
+"par": 2,
+"step": 1,
+"category": "אריזות",
+"emoji": "☕"
+}
+},
+{
+"col": "products",
+"id": "prod-lids",
+"data": {
+"name": "מכסים לכוסות",
+"unit": "קרטון",
+"supplierId": "sup-pack",
+"par": 2,
+"step": 1,
+"category": "אריזות",
+"emoji": "🥤"
+}
+},
+{
+"col": "products",
+"id": "prod-cups-cold",
+"data": {
+"name": "כוסות שתייה קרה (אייס קפה)",
+"unit": "קרטון",
+"supplierId": "sup-pack",
+"par": 2,
+"step": 1,
+"category": "אריזות",
+"emoji": "🧋"
+}
+},
+{
+"col": "products",
+"id": "prod-straws",
+"data": {
+"name": "קשיות",
+"unit": "חבילה",
+"supplierId": "sup-pack",
+"par": 4,
+"step": 2,
+"category": "אריזות",
+"emoji": "🥤"
+}
+},
+{
+"col": "products",
+"id": "prod-paper-bags",
+"data": {
+"name": "שקיות נייר",
+"unit": "חבילה",
+"supplierId": "sup-pack",
+"par": 10,
+"step": 5,
+"category": "אריזות",
+"emoji": "🛍️"
+}
+},
+{
+"col": "products",
+"id": "prod-boxes",
+"data": {
+"name": "קופסאות למאפים",
+"unit": "חבילה",
+"supplierId": "sup-pack",
+"par": 6,
+"step": 2,
+"category": "אריזות",
+"emoji": "📦"
+}
+},
+{
+"col": "products",
+"id": "prod-napkins",
+"data": {
+"name": "מפיות",
+"unit": "קרטון",
+"supplierId": "sup-pack",
+"par": 2,
+"step": 1,
+"category": "אריזות",
+"emoji": "🧻"
+}
+},
+{
+"col": "products",
+"id": "prod-baking-paper",
+"data": {
+"name": "נייר אפייה",
+"unit": "קרטון",
+"supplierId": "sup-pack",
+"par": 2,
+"step": 1,
+"category": "אריזות",
+"emoji": "📜"
+}
+},
+{
+"col": "products",
+"id": "prod-labels",
+"data": {
+"name": "מדבקות סימון",
+"unit": "חבילה",
+"supplierId": "sup-pack",
+"par": 3,
+"step": 1,
+"category": "אריזות",
+"emoji": "🏷️"
+}
+},
+{
+"col": "products",
+"id": "prod-gloves",
+"data": {
+"name": "כפפות חד״פ",
+"unit": "חבילה",
+"supplierId": "sup-pack",
+"par": 10,
+"step": 5,
+"category": "ניקיון והיגיינה",
+"emoji": "🧤"
+}
+},
+{
+"col": "products",
+"id": "prod-hand-soap",
+"data": {
+"name": "סבון ידיים",
+"unit": "יח׳",
+"supplierId": "sup-pack",
+"par": 4,
+"step": 2,
+"category": "ניקיון והיגיינה",
+"emoji": "🧴"
+}
+},
+{
+"col": "products",
+"id": "prod-paper-towels",
+"data": {
+"name": "מגבות נייר",
+"unit": "קרטון",
+"supplierId": "sup-pack",
+"par": 2,
+"step": 1,
+"category": "ניקיון והיגיינה",
+"emoji": "🧻"
+}
+},
+{
+"col": "products",
+"id": "prod-toilet-paper",
+"data": {
+"name": "נייר טואלט",
+"unit": "חבילה",
+"supplierId": "sup-pack",
+"par": 3,
+"step": 1,
+"category": "ניקיון והיגיינה",
+"emoji": "🧻"
+}
+},
+{
+"col": "products",
+"id": "prod-floor-cleaner",
+"data": {
+"name": "חומר ניקוי רצפות",
+"unit": "יח׳",
+"supplierId": "sup-pack",
+"par": 4,
+"step": 2,
+"category": "ניקיון והיגיינה",
+"emoji": "🧽"
+}
+},
+{
+"col": "products",
+"id": "prod-trash-bags",
+"data": {
+"name": "שקיות זבל",
+"unit": "חבילה",
+"supplierId": "sup-pack",
+"par": 6,
+"step": 2,
+"category": "ניקיון והיגיינה",
+"emoji": "🗑️"
+}
+},
+{
+"col": "shiftTypes",
+"id": "sht-morning",
+"data": {
+"name": "בוקר",
+"start": "06:00",
+"end": "14:00",
+"color": "#b07a2a",
+"need": [
+3,
+3,
+3,
+3,
+3,
+4,
+3
+],
+"jobs": [],
+"order": 1
+}
+},
+{
+"col": "shiftTypes",
+"id": "sht-evening",
+"data": {
+"name": "ערב",
+"start": "14:00",
+"end": "22:00",
+"color": "#3f6a75",
+"need": [
+2,
+2,
+2,
+3,
+3,
+3,
+4
+],
+"jobs": [],
+"order": 2
+}
+},
+{
+"col": "shiftTypes",
+"id": "sht-night",
+"data": {
+"name": "לילה",
+"start": "22:00",
+"end": "03:00",
+"color": "#4e5a8a",
+"need": [
+2,
+2,
+2,
+3,
+4,
+4,
+4
+],
+"jobs": [],
+"order": 3
+}
+},
+{
+"col": "employees",
+"id": "emp-dana",
+"data": {
+"name": "דנה",
+"role": "manager",
+"active": true,
+"jobs": [
+"אחראי משמרת"
+],
+"color": "#8f6a24",
+"phone": ""
+}
+},
+{
+"col": "employees",
+"id": "emp-yossi",
+"data": {
+"name": "יוסי",
+"role": "staff",
+"active": true,
+"jobs": [
+"אופה"
+],
+"color": "#3f6a75",
+"phone": ""
+}
+},
+{
+"col": "employees",
+"id": "emp-maya",
+"data": {
+"name": "מאיה",
+"role": "staff",
+"active": true,
+"jobs": [
+"קופה"
+],
+"color": "#8a3b52",
+"phone": ""
+}
+},
+{
+"col": "checks",
+"id": "chk-1",
+"data": {
+"area": "חדר קמח",
+"title": "הרצפה נקייה, אין קמח שפוך",
+"freq": "daily",
+"when": "close",
+"order": 1
+}
+},
+{
+"col": "checks",
+"id": "chk-2",
+"data": {
+"area": "מטבח",
+"title": "משטחי העבודה נקיים ומחוטאים",
+"freq": "daily",
+"when": "close",
+"order": 2
+}
+},
+{
+"col": "checks",
+"id": "chk-3",
+"data": {
+"area": "מטבח",
+"title": "כפפות וכיסויי ראש בעמדות",
+"freq": "daily",
+"when": "open",
+"order": 3
+}
+},
+{
+"col": "checks",
+"id": "chk-4",
+"data": {
+"area": "מקררים",
+"title": "כל המוצרים מסומנים בתאריך",
+"freq": "daily",
+"when": "any",
+"order": 4
+}
+},
+{
+"col": "checks",
+"id": "chk-5",
+"data": {
+"area": "שירותים",
+"title": "סבון, נייר ופח",
+"freq": "daily",
+"when": "open",
+"order": 5
+}
+},
+{
+"col": "checks",
+"id": "chk-6",
+"data": {
+"area": "מחסן",
+"title": "ניקוי מדפים",
+"freq": "weekly",
+"when": "any",
+"order": 6
+}
+},
+{
+"col": "checks",
+"id": "chk-7",
+"data": {
+"area": "מקררים",
+"title": "הפשרה וניקוי יסודי",
+"freq": "monthly",
+"when": "any",
+"order": 7
+}
+},
+{
+"col": "fridges",
+"id": "frg-1",
+"data": {
+"name": "מקרר הכנות",
+"kind": "fridge",
+"min": 0,
+"max": 5,
+"order": 1
+}
+},
+{
+"col": "fridges",
+"id": "frg-2",
+"data": {
+"name": "מקפיא",
+"kind": "freezer",
+"min": -25,
+"max": -18,
+"order": 2
+}
+},
+{
+"col": "actions",
+"id": "act-1",
+"data": {
+"title": "דוגמה: להחליף ידית במקרר",
+"ref": "",
+"due": "2027-01-15",
+"status": "open",
+"owner": null,
+"note": ""
+}
+},
+{
+"col": "settings",
+"id": "business",
+"data": {
+"address": "רחוב הדוגמה 1",
+"licence": "000000",
+"inspectionDate": "2026-01-01",
+"inspectionOffice": "לשכה לדוגמה"
+}
+}
+]
