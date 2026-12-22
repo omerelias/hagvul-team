@@ -62,6 +62,12 @@ Repaint with `ui.live(...)`, which never takes away a half-typed input.
   - **hours**: a kind of shift can have other hours on a weekday (`h0`..`h6`), on one date (`on_<date>`), and had others before (`was`).
     Never read `start`/`end` of a kind for a date: `at(kind, date)` (`time.js`) does, `kinds.js` writes. Past weeks and the payroll file stay as they were.
   - **who knows what** (`weeks.pub`, `weeks.told_<empId>`, `avail.seen`): only through `knows.js`, which explains the form. `weekStatus(ctx, ws)` answers "who is still waiting to hear, and what changed for them"
+  - **telling the team**: `publish.js` decides how, `personal.js` is the guided run (a message each; only "yes, sent" counts), `group.js` + `picture.js` the picture
+    or text for the group, `print.js` the page for the wall. From anywhere: `openPersonal(ctx, ws, {only: [empIds]})`
+  - **building it**: `plan.js` (the scheduler) under `auto.js`, `week-copy.js`, one shift in `picker.js` / `replace.js`, kinds in `types.js` + `kind-form.js` (`order` follows the start time, `emoji` is optional)
+  - **looking at it**: `week.js` = the status line and four views (`mine.js`, `week-day.js`, `week-grid.js`, `week-people.js`); `home-manager.js` = the one next step on the home screen
+  - **swaps**: `swaps.js` changes the data, `swap-sheet.js` says whom to tell at every step
+  - `ctx.addTeam()` (`app/team-add.js`): several people at once; `ctx.invites` (`app/team.js`): personal sign-in links prepared ahead, for staff only
   - links: `#/schedule/week/<any date>` and `#/schedule/avail/<any date>` open that week; `#j=<code>&e=<who>&to=<screen>` signs in and goes there
 - safety: `checks`, `checkLogs` (`<period>_<checkId>`), `fridges`, `temps`, `pest`, `actions`. `savedAt` on a mark or a reading = it reached the server more than an hour after its time
 - docs: `files` (metadata; the pages are in file storage), board: `posts`

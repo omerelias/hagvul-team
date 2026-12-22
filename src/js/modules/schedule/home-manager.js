@@ -68,7 +68,8 @@ export function managerCard(ctx) {
   const now = look(ctx, cur), next = look(ctx, nextWs), todo = [];
   todo.push(untold(ctx, cur, 'השבוע'));
   if (isPub(ctx, cur)) todo.push(holesNow(ctx, now));
-  else if (now.need && (now.put || dow < 3)) todo.push(making(ctx, now, 'השבוע', { copy: false }));
+  // a week that began without anybody in it is only worth a word as long as next week isn't being made
+  else if (now.need && (now.put || dow < 3 && !next.put && !isPub(ctx, nextWs))) todo.push(making(ctx, now, 'השבוע', { copy: false }));
   todo.push(untold(ctx, nextWs, 'שבוע הבא'));
   const urgent = todo.some(Boolean);
   const people = ctx.employees().some(e => maxOf(e) > 0);
