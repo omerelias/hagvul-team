@@ -120,7 +120,7 @@ export function renderHome(el, ctx) {
     mount(urgent, top.map(w => w.el));
     list.splice(0, top.length);
     const loading = MODULE_IDS.some(id => !modules[id]);
-    if (!list.length) { mount(widgets, loading || top.length ? null : empty('coffee', 'הכול שקט. יום טוב במאפייה!')); return; }
+    if (!list.length) { mount(widgets, loading || top.length ? null : empty('coffee', 'אין כרגע שום דבר שמחכה לך.')); return; }
     // when the page gets long, the calm cards wait behind one button
     let fold = list.length > CALM_FOLD_AT ? list.filter(w => w.order >= CALM_ORDER) : [];
     if (fold.length < 2) fold = [];

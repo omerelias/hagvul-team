@@ -77,7 +77,7 @@ function route() {
     else ctx.nav('home');
   } catch (e) {
     console.error(e);
-    mount(view, card(h('h3', 'אופס, משהו נשבר במסך הזה'), h('p', { class: 'muted' }, String((e && e.message) || e)), h('button', { class: 'btn', onClick: () => ctx.nav('home') }, 'לדף הבית')));
+    mount(view, card(h('h3', 'המסך לא נטען'), h('p', { class: 'muted' }, String((e && e.message) || e)), h('button', { class: 'btn', onClick: () => ctx.nav('home') }, 'לדף הבית')));
   }
 }
 

@@ -67,6 +67,7 @@ Repaint with `ui.live(...)`, which never takes away a half-typed input.
   - **building it**: `plan.js` (the scheduler) under `auto.js`, `week-copy.js`, one shift in `picker.js` / `replace.js`, kinds in `types.js` + `kind-form.js` (`order` follows the start time, `emoji` is optional)
   - **looking at it**: `week.js` = the status line and four views (`mine.js`, `week-day.js`, `week-grid.js`, `week-people.js`); `home-manager.js` = the one next step on the home screen
   - **swaps**: `swaps.js` changes the data, `swap-sheet.js` says whom to tell at every step
+  - nobody counts as told because WhatsApp was opened: only after "yes, sent". A question still open (`hg2:draft:asked`, `hg2:draft:group`) survives the phone closing the app, and goes when the person changes
   - `ctx.addTeam()` (`app/team-add.js`): several people at once; `ctx.invites` (`app/team.js`): personal sign-in links prepared ahead, for staff only
   - links: `#/schedule/week/<any date>` and `#/schedule/avail/<any date>` open that week; `#j=<code>&e=<who>&to=<screen>` signs in and goes there
 - safety: `checks`, `checkLogs` (`<period>_<checkId>`), `fridges`, `temps`, `pest`, `actions`. `savedAt` on a mark or a reading = it reached the server more than an hour after its time
