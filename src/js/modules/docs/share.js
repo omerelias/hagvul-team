@@ -19,28 +19,28 @@ export async function shareFiles(fs, title) {
     }
   }
   fs.forEach(downloadBlob);
-  toast(fs.length > 1 ? `${fs.length} קבצים ירדו למכשיר ⬇️` : 'הקובץ ירד למכשיר ⬇️', { kind: 'ok' });
+  toast(fs.length > 1 ? `${fs.length} קבצים ירדו למכשיר` : 'הקובץ ירד למכשיר', { kind: 'ok' });
   return 'download';
 }
 // a fresh tap for the share sheet (needed when building the file took too long for the browser)
 export function readySheet(fs, title, { pages, printUrls, printable = true } = {}) {
   const size = fs.reduce((s, f) => s + f.size, 0);
   modal({
-    title: 'הקובץ מוכן ✓',
+    title: 'הקובץ מוכן',
     body: h('div', { class: 'm-docs' },
       h('div', { class: 'dz-ready' },
-        h('div', { class: 'dz-ready-ic' }, '📄'),
+        ui.icon('file', 'dz-ready-ic'),
         h('div', null, h('b', { dir: 'auto' }, fs[0].name.replace(/\.pdf$/i, '')), h('div', { class: 'muted' }, [pages ? `${pages} עמודים` : '', fmtSize(size), fs.length > 1 ? (fs.length === 2 ? '+ קובץ PDF מצורף' : `+ ${fs.length - 1} קבצי PDF מצורפים`) : ''].filter(Boolean).join(' · '))))),
     actions: [
-      { label: '⬇️ הורדה', kind: 'ghost', onClick: () => { fs.forEach(downloadBlob); } },
-      printUrls && { label: '🖨️ הדפסה', kind: 'ghost', onClick: () => {
+      { label: 'הורדה', kind: 'ghost', onClick: () => { fs.forEach(downloadBlob); } },
+      printUrls && { label: 'הדפסה', kind: 'ghost', onClick: () => {
         if (printable) { printImages(printUrls); return; }
         // merged PDF pages are not images: print the PDF itself from the browser's viewer
         const u = URL.createObjectURL(fs[0]);
         if (!window.open(u, '_blank')) downloadBlob(fs[0]);
         setTimeout(() => URL.revokeObjectURL(u), 120000);
       } },
-      { label: canShareFiles(fs) ? '📤 שיתוף' : '⬇️ שמירה', kind: 'primary', onClick: () => { shareFiles(fs, title); } },
+      { label: canShareFiles(fs) ? 'שיתוף' : 'שמירה', kind: 'primary', onClick: () => { shareFiles(fs, title); } },
     ].filter(Boolean),
   });
 }

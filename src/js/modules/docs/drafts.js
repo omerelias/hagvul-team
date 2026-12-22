@@ -110,7 +110,7 @@ export async function flushDrafts({ loud = false } = {}) {
       catch (e) { console.warn('a scan is still waiting', e); if (e && e.kind === 'server') refused = true; else { offline = true; break; } }
     }
   } finally { flushing = false; }
-  if (ok) toast(`${plural(ok, 'מסמך אחד הועלה', 'מסמכים הועלו')} לתיקייה ✓`, { kind: 'ok' });
+  if (ok) toast(`${plural(ok, 'מסמך אחד הועלה', 'מסמכים הועלו')} לתיקייה`, { kind: 'ok' });
   if (loud && offline) toast('עדיין אין חיבור. ננסה שוב לבד כשיחזור האינטרנט', { kind: 'warn' });
   else if (loud && refused) toast('השרת לא קיבל את המסמך. הוא נשאר שמור כאן', { kind: 'warn' });
 }

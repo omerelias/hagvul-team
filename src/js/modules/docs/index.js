@@ -20,14 +20,14 @@ startDrafts();
 function later(wrap, load, show) {
   let gone = false, cleanup = null;
   const go = () => {
-    const slow = setTimeout(() => { if (!gone) mount(wrap, empty('⏳', 'טוען…')); }, 300);
+    const slow = setTimeout(() => { if (!gone) mount(wrap, empty('hourglass', 'טוען…')); }, 300);
     load().finally(() => clearTimeout(slow)).then(m => {
       if (gone) return;
       mount(wrap);
       try { cleanup = show(m); } catch (e) { console.error(e); }
     }, e => {
       console.warn('screen not loaded', e);
-      if (!gone) mount(wrap, empty('📶', 'המסך הזה עוד לא ירד לטלפון. צריך לרגע אינטרנט.', h('button', { class: 'btn primary', onClick: go }, 'לנסות שוב')));
+      if (!gone) mount(wrap, empty('wifi-off', 'המסך הזה עוד לא ירד לטלפון. צריך לרגע אינטרנט.', h('button', { class: 'btn primary', onClick: go }, 'לנסות שוב')));
     });
   };
   go();
