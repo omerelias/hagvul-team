@@ -8,7 +8,7 @@ import { smAvatar } from './parts.js';
 import { ahead, countText, howText, personalText, preview, squares, words } from './personal-text.js';
 import { firstName, plural } from './time.js';
 
-const { h, mount, modal, empty, pill, avatar } = ui;
+const { h, icon, mount, modal, empty, avatar } = ui;
 const ORDER = { changed: 0, note: 1, new: 2, group: 3, told: 4, seen: 5 };
 
 // The open question survives the phone closing the app while WhatsApp was in front.
@@ -83,8 +83,8 @@ export function openPersonal(ctx, ws, { only } = {}) {
     const others = s.waiting.filter(x => x.e.id !== id).length, reach = ui.phoneOk(e.phone), editing = !asking && (!reach || phoneOf === id);
     const el = h('section', { class: 'send-card' + (lastCard === id || !drawn ? '' : ' in'), dataset: { emp: id }, 'aria-label': e.name },
       h('div', { class: 'send-top' }, avatar(e.name, e.color),
-        h('div', { class: 'grow' }, h('div', { class: 'send-name' }, h('b', e.name), away(e) && pill('עוד לא באפליקציה', 'info')),
-          h('div', { class: 'send-count' }, left.length ? countText(left) : r.list.length ? 'כל המשמרות כבר היו' : 'בלי משמרות בשבוע הזה'))),
+        h('div', { class: 'grow' }, h('div', { class: 'send-name' }, h('b', e.name)),
+          h('div', { class: 'send-count' }, left.length ? countText(left) : r.list.length ? 'כל המשמרות כבר היו' : 'בלי משמרות בשבוע הזה', away(e) && [' · ', h('span', 'עוד לא באפליקציה')]))),
       squares(ws, r),
       // the words and the question share one place, so the button under them never moves
       h('div', { class: 'send-say' + (asking && ask.ready ? ' asking' : '') }, h('p', { class: r.state === 'changed' ? 'chg' : '' }, !reach && !asking ? 'חסר מספר טלפון. כותבים אותו כאן פעם אחת, והוא נשמר.' : words(r)),
@@ -105,24 +105,24 @@ export function openPersonal(ctx, ws, { only } = {}) {
   const doneCard = s => {
     lastCard = '';
     const names = scope && ctx.employees().filter(e => scope.has(e.id)).map(e => firstName(e.name));
-    return h('section', { class: 'send-card send-done' }, h('div', { class: 'send-done-e', 'aria-hidden': 'true' }, '🥐'),
+    return h('section', { class: 'send-card send-done' }, h('div', { class: 'send-done-e' }, icon('ok')),
       s.more ? [h('h4', names.length < 5 ? `זהו, העדכון אצל ${names.join(', ').replace(/, ([^,]*)$/, ' ו$1')} ` : 'זהו, העדכון הגיע'),
         h('button', { class: 'btn wa big', onClick: act(() => { scope = null; }) }, `להמשיך לעוד ${plural(s.more, 'מישהו שמחכה', 'שמחכים')}`)]
-        : [h('h4', 'כולם יודעים'), h('p', { class: 'muted' }, 'אפשר לסגור ולחזור לבצק. אם משהו ישתנה, רק מי שזה נוגע לו יחכה כאן.')]);
+        : [h('h4', 'כולם יודעים'), h('p', { class: 'muted' }, 'אם משהו ישתנה, רק מי שזה נוגע לו יופיע כאן.')]);
   };
   const groups = (s, cur) => {
     const wait = s.queue.filter(r => r !== cur), miss = s.noPhone.filter(r => r !== cur), known = s.rows.filter(r => !r.waiting && r !== cur);
     const busy = !!ask; // the open question comes first
     return [
       wait.length > 0 && h('section', { class: 'send-g' + (busy ? ' busy' : '') }, h('h4', `מחכים (${wait.length})`), wait.map(r => h('button', { class: 'send-p', disabled: busy, dataset: { emp: r.e.id }, onClick: act(() => pick(r.e.id)) },
-        who(r, r.state !== 'changed' && ahead(r.list).length ? countText(ahead(r.list)) : words(r)), r.state !== 'new' && pill(r.state === 'note' ? 'הערה חדשה' : 'השתנה', 'warn'), h('span', { class: 'send-chev', 'aria-hidden': 'true' }, '‹')))),
+        who(r, r.state !== 'changed' && ahead(r.list).length ? countText(ahead(r.list)) : words(r)), r.state !== 'new' && h('span', { class: 'send-new' }, r.state === 'note' ? 'הערה חדשה' : 'השתנה'), icon('left', 'send-chev')))),
       miss.length > 0 && h('section', { class: 'send-g send-miss' + (busy ? ' busy' : '') }, h('h4', `חסר טלפון (${miss.length})`), miss.map(r => {
         const on = phoneOf === r.e.id;
         return h('div', { dataset: { emp: r.e.id } }, h('button', { class: 'send-p', disabled: busy, 'aria-expanded': String(on), onClick: () => {
           act(() => { phoneOf = on ? null : r.e.id; }, false)(); const i = body.querySelector('.send-miss input'); if (i) i.focus();
         } }, who(r, r.e.phone ? 'המספר לא שלם' : words(r)), h('span', { class: 'send-add' }, on ? 'סגירה' : r.e.phone ? 'לתקן' : '+ טלפון')), on && [phoneBox(r), contact(r)]);
       })),
-      known.length > 0 && h('section', { class: 'send-g send-known' }, h('button', { class: 'send-fold', 'aria-expanded': String(showKnown), onClick: act(() => { showKnown = !showKnown; }, false) }, h('h4', `כבר יודעים (${known.length})`), h('span', { class: 'send-chev' + (showKnown ? ' on' : ''), 'aria-hidden': 'true' }, '‹')),
+      known.length > 0 && h('section', { class: 'send-g send-known' }, h('button', { class: 'send-fold', 'aria-expanded': String(showKnown), onClick: act(() => { showKnown = !showKnown; }, false) }, h('h4', `כבר יודעים (${known.length})`), icon('down', 'send-chev' + (showKnown ? ' on' : ''))),
         showKnown && known.map(r => h('div', { class: 'send-p', dataset: { emp: r.e.id } }, who(r, [howText(r), r.known && r.known.at ? ` · ${ui.relTime(r.known.at)}` : '']),
           !busy && h('span', { class: 'send-acts' }, link('לשלוח שוב', act(() => pick(r.e.id))), r.state === 'told' && r.known.by === 'told' && link('לא נשלח', act(() => notSent(r.e.id))))))),
     ];
@@ -131,7 +131,7 @@ export function openPersonal(ctx, ws, { only } = {}) {
   // ---------- drawing ----------
   const paint = () => {
     const s = status(), y = body.parentElement ? body.parentElement.scrollTop : 0;
-    if (!s.all.length && !sent || s.over) mount(body, s.over ? empty('🌾', 'השבוע הזה כבר מאחורינו, אין למי להזכיר.') : nobody());
+    if (!s.all.length && !sent || s.over) mount(body, s.over ? empty('calendar-check', 'השבוע הזה כבר מאחורינו, אין למי להזכיר.') : nobody());
     else {
       const find = id => id && s.rows.find(r => r.e.id === id);
       let cur = ask && find(ask.id);
@@ -140,7 +140,7 @@ export function openPersonal(ctx, ws, { only } = {}) {
       const knows = s.rows.length - s.waiting.length, idle = ctx.employees().filter(e => e.id !== (ctx.me() || {}).id && !s.all.some(r => r.e.id === e.id));
       mount(body,
         s.rows.length > 0 && h('div', { class: 'send-bar' }, h('span', `${knows} מתוך ${s.rows.length} כבר יודעים`), h('div', { class: 'sch-bar', 'aria-hidden': 'true' }, h('i', { style: { width: knows / s.rows.length * 100 + '%' } }))),
-        draft && h('p', { class: 'send-draft' }, isPub(ctx, ws) ? '🎉 הסידור פורסם, רואים אותו גם באפליקציה' : '👀 עוד טיוטה. ההודעה הראשונה גם מפרסמת'),
+        draft && h('p', { class: 'send-draft' + (isPub(ctx, ws) ? ' ok' : '') }, isPub(ctx, ws) ? 'הסידור פורסם, רואים אותו גם באפליקציה' : 'עוד טיוטה. ההודעה הראשונה גם מפרסמת'),
         cur ? personCard(cur, s) : doneCard(s), groups(s, cur),
         scope && s.more && cur ? h('button', { class: 'send-link send-all', onClick: act(() => { scope = null; }) }, `עוד ${plural(s.more, 'מישהו מחכה', 'מחכים')} · להציג את כולם`) : null,
         idle.length > 0 && !scope ? h('p', { class: 'muted send-idle' }, `בלי משמרות בשבוע הזה: ${idle.map(e => firstName(e.name)).join(', ')}`) : null);
@@ -152,9 +152,9 @@ export function openPersonal(ctx, ws, { only } = {}) {
   };
   const nobody = () => {
     const go = fn => () => { m.close(); fn(); }, team = ctx.employees().length > 1;
-    return empty('👥', team ? 'אף אחד מהצוות עוד לא משובץ בשבוע הזה, אז אין עדיין מה לשלוח.' : 'עוד אין אנשים בצוות. מוסיפים אותם פעם אחת, וכל שבוע שולחים מכאן לכל אחד את הסידור.', h('div', { class: 'send-empty' },
+    return empty('users', team ? 'אף אחד מהצוות עוד לא משובץ בשבוע הזה, אז אין עדיין מה לשלוח.' : 'עוד אין אנשים בצוות. מוסיפים אותם פעם אחת, וכל שבוע שולחים מכאן לכל אחד את הסידור.', h('div', { class: 'send-empty' },
       ctx.addTeam && h('button', { class: 'btn big ' + (team ? 'ghost' : 'primary'), onClick: go(() => ctx.addTeam()) }, 'להוסיף אנשים לצוות'),
-      team && getTypes(ctx).length > 0 && h('button', { class: 'btn gold big', onClick: go(() => openAuto(ctx, ws)) }, '✨ שיבוץ אוטומטי')));
+      team && getTypes(ctx).length > 0 && h('button', { class: 'btn gold big', onClick: go(() => openAuto(ctx, ws)) }, 'שיבוץ אוטומטי')));
   };
   // Everything on the screen that comes from the data. The server's echo of our own change is no reason to redraw under a finger.
   const look = s => JSON.stringify([isPub(ctx, ws), (weekDoc(ctx, ws) || {}).note, s.over, s.more, s.all.map(r => [r.e.id, r.e.name, r.e.phone, r.e.color, r.e.role, r.state, r.mark, r.diff, r.known && r.known.at]), ctx.employees().length]);

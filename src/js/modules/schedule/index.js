@@ -67,7 +67,7 @@ export default {
       mount(root, tabBar(ctx, tab), body);
       try { VIEWS[tab](body, ctx, repaint); } catch (e) {
         console.error(e);
-        mount(body, card(h('h3', 'אופס, משהו לא נאפה כמו שצריך'), h('p', { class: 'muted' }, String((e && e.message) || e))));
+        mount(body, card(h('h3', 'המסך לא נטען'), h('p', { class: 'muted' }, String((e && e.message) || e))));
       }
     };
     const repaint = () => { const y = window.scrollY; paint(); window.scrollTo(0, y); };

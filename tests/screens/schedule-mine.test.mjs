@@ -48,7 +48,7 @@ test('my shifts: when, with whom, the days off, the note; a week in the making s
 test('"got it": from the home screen, thanks, and gone; a manager sees no such card for their own work', async () => {
   await yossi.go('home'); const c = yossi.page.locator('.mn-week'); assert.match(await c.innerText(), /הסידור שלך מוכן/); assert.equal(await c.locator('.mn-brief > div').count(), 3);
   assert.equal(await yossi.page.evaluate(() => !!document.querySelector('.hero').compareDocumentPosition(document.querySelector('.mn-week')) && document.querySelector('.mn-week').getBoundingClientRect().top < document.querySelector('.hero').getBoundingClientRect().bottom + 40), true, 'first thing under the greeting');
-  await c.getByText('קיבלתי ✓').click(); await yossi.page.getByText('תודה! רשמנו שקיבלת').waitFor();
+  await c.getByText('קיבלתי').click(); await yossi.page.getByText('תודה, רשמנו שקיבלת').waitFor();
   await until(async () => (await b.row('avail', `${W[1]}_emp-yossi`)).seen, 'the confirmation'); assert.equal((await b.row('avail', `${W[1]}_emp-yossi`)).marks[`${D(5)}|sht-morning`], 'no', 'the constraints stay');
   await until(async () => (await yossi.page.locator('.mn-week').count()) === 0, 'the card to go');
   await mine(yossi); await yossi.page.getByText('אישרת שקיבלת').waitFor();
@@ -59,8 +59,8 @@ test('a change after that comes back in orange with exactly what is different', 
   await yossi.go('home');
   await dana.app((hg, [gone, d]) => { hg.store.remove('assign', gone); hg.store.put('assign', { id: d + '_sht-evening_emp-yossi', date: d, shiftId: 'sht-evening', empId: 'emp-yossi' }); }, [key(D(4), 'evening', 'yossi'), D(5)]);
   const c = yossi.page.locator('.mn-week.changed'); await c.waitFor({ timeout: 15000 }); await until(async () => (await c.locator('.mn-diff').count()) === 2, 'both changes');
-  assert.match(await c.locator('.mn-diff.add').innerText(), /נוספה\s*🌆? ?.*שישי/s); assert.match(await c.locator('.mn-diff.rem').innerText(), /ירדה.*חמישי/s);
-  await c.getByText('משהו לא מסתדר').click(); await yossi.page.waitForSelector('.mn-row'); await yossi.page.locator('.mn-week.changed').getByText('קיבלתי ✓').click();
+  assert.match(await c.locator('.mn-diff.add').innerText(), /נוספה\s*שישי/s); assert.match(await c.locator('.mn-diff.rem').innerText(), /ירדה.*חמישי/s);
+  await c.getByText('משהו לא מסתדר').click(); await yossi.page.waitForSelector('.mn-row'); await yossi.page.locator('.mn-week.changed').getByText('קיבלתי').click();
   await until(async () => (await yossi.page.locator('.mn-week').count()) === 0, 'the card to go');
 });
 
@@ -68,7 +68,7 @@ test('a manager with shifts hears only about what a colleague changed', async ()
   const put = (p, d) => p.app((hg, x) => hg.store.put('assign', { id: x + '_sht-evening_emp-dana', date: x, shiftId: 'sht-evening', empId: 'emp-dana' }), d), c = dana.page.locator('.mn-week');
   await put(dana, D(1)); await until(() => b.row('assign', key(D(1), 'evening', 'dana')), 'her own change'); await dana.go('home'); await nap(300); assert.equal(await c.count(), 0, 'she did it herself');
   const gal = await b.phone('gal', still); await put(gal, D(5)); await c.waitFor({ timeout: 15000 }); assert.match(await c.innerText(), /המשמרות שלך השתנו/); await gal.close();
-  await c.getByText('קיבלתי ✓').click(); await until(async () => (await c.count()) === 0, 'the card to go');
+  await c.getByText('קיבלתי').click(); await until(async () => (await c.count()) === 0, 'the card to go');
 });
 
 test('the calendar: a file with the right times, and the same shift always under the same name', async () => {
@@ -101,11 +101,11 @@ test('a swap: at every step the right person to tell, and it says only what is t
   await sheet(yossi).getByText('לשלוח לקבוצה').click(); let t = await sent(yossi); assert.match(t, /06:00-14:00/); assert.match(t, /יש לי מבחן/); assert.match(t, /schedule\/swaps/); assert.ok(!/wa\.me\/\d/.test(t));
   await sheet(yossi).locator('.mn-ask-row', { hasText: 'נועה' }).getByText('לבקש').click(); assert.match(await sent(yossi), /972500000002.*היי נועה/s); await close(yossi);
   assert.match(await row(yossi, D(0)).innerText(), /מחפשים מי יחליף/);
-  const noa = await b.phone('noa', still); await noa.go('schedule/swaps'); await noa.page.getByText('אני אקח').click(); await sheet(noa).getByText('איזה מלאך').waitFor();
+  const noa = await b.phone('noa', still); await noa.go('schedule/swaps'); await noa.page.getByText('אני אקח').click(); await sheet(noa).getByText('לקחת את המשמרת').waitFor();
   const btns = await sheet(noa).locator('.btn').allInnerTexts(); assert.match(btns[0], /לבקש אישור/); assert.match(btns[1], /לספר ליוסי/);
   await sheet(noa).getByText('לבקש אישור').first().click(); assert.match(await sent(noa), /מחכה לאישור/); assert.ok(await b.row('assign', key(D(0), 'morning', 'yossi')), 'nothing moved yet'); await close(noa);
   await yossi.go('home'); await yossi.page.locator('.mn-swaps').getByText('נועה במקומך · מחכה לאישור').waitFor();
-  await dana.go('home'); await dana.page.getByText('אישור ✓').click(); await sheet(dana).getByText('ההחלפה אושרה').waitFor(); await until(() => b.row('assign', key(D(0), 'morning', 'noa')), 'the shift to move');
+  await dana.go('home'); await dana.page.getByText('אישור', { exact: true }).click(); await sheet(dana).getByText('ההחלפה אושרה').waitFor(); await until(() => b.row('assign', key(D(0), 'morning', 'noa')), 'the shift to move');
   await sheet(dana).getByText('לספר לנועה').click(); assert.match(await sent(dana), /המשמרת עכשיו שלך/); await sheet(dana).getByText('לספר ליוסי').click(); assert.match(await sent(dana), /נועה במקומך/); await close(dana);
   assert.equal((await swapRow()).status, 'approved'); await noa.close();
 });
@@ -123,8 +123,8 @@ test('constraints of a week that is already out: said so, my shifts are marked a
 
 test('constraints in a tap: like last week, or no limits at all, and what happens next', async () => {
   const next = async p => { await p.go('schedule/avail'); await p.page.click('.sch-arrow[aria-label="שבוע הבא"]'); }, id = `${W[2]}_emp-`;
-  await next(yossi); await yossi.page.getByText('כמו בשבוע שעבר').click(); assert.equal(await yossi.page.locator('.sch-av-cell.no').count(), 1); await yossi.page.getByText('הגשה ✓').click();
-  await yossi.page.getByText('קיבלנו, תודה!').waitFor(); const r = await until(() => b.row('avail', id + 'yossi'), 'the constraints'); assert.deepEqual(r.marks, { [`${add(W[2], 5)}|sht-morning`]: 'no', [`${add(W[2], 1)}|sht-evening`]: 'prefer' });
+  await next(yossi); await yossi.page.getByText('כמו בשבוע שעבר').click(); assert.equal(await yossi.page.locator('.sch-av-cell.no').count(), 1); await yossi.page.getByText('הגשה', { exact: true }).click();
+  await yossi.page.locator('.mn-av-after', { hasText: 'קיבלנו, תודה.' }).waitFor(); const r = await until(() => b.row('avail', id + 'yossi'), 'the constraints'); assert.deepEqual(r.marks, { [`${add(W[2], 5)}|sht-morning`]: 'no', [`${add(W[2], 1)}|sht-evening`]: 'prefer' });
   await next(maya); await maya.page.getByText('אין לי מגבלות').click(); await until(async () => ((await b.row('avail', id + 'maya')) || {}).submittedAt, 'the answer');
   await maya.page.locator('.toast-act', { hasText: 'ביטול' }).click(); await until(async () => !(await b.row('avail', id + 'maya')).submittedAt, 'taken back'); await maya.page.getByText('אין לי מגבלות').click(); await until(async () => (await b.row('avail', id + 'maya')).submittedAt, 'the answer again');
 });
@@ -133,7 +133,7 @@ test('a manager: who answered comes first, one name after the other, and a remin
   await dana.go('schedule/avail'); await dana.page.click('.sch-arrow[aria-label="שבוע הבא"]'); await dana.page.getByText('מי ענה · 2/6').waitFor(); assert.equal(await dana.page.locator('.mn-fold[open]').count(), 0);
   await until(async () => (await dana.page.locator('.sch-sub-li', { hasText: 'טל' }).innerText()).includes('עוד בלי האפליקציה'), 'who has no phone in yet'); await nap(600);
   await dana.page.locator('.sch-sub-li', { hasText: 'טל' }).getByText('תזכורת').click(); const t = await sent(dana); assert.match(t, /#j=/); assert.match(t, new RegExp('schedule/avail/' + W[2])); assert.match(t, /לענות לי כאן בהודעה/);
-  await dana.page.locator('.sch-sub-who', { hasText: 'אבי' }).click(); await dana.page.locator('.sch-av-cell:not([disabled])').first().click(); await dana.page.getByText('הגשה ✓').click();
+  await dana.page.locator('.sch-sub-who', { hasText: 'אבי' }).click(); await dana.page.locator('.sch-av-cell:not([disabled])').first().click(); await dana.page.getByText('הגשה', { exact: true }).click();
   await until(async () => /נועה|טל/.test(await dana.text('.mn-av-top')), 'the next name'); const r = await until(() => b.row('avail', `${W[2]}_emp-avi`), 'in their name'); assert.equal(Object.values(r.marks)[0], 'no'); assert.equal(r.submittedBy, 'דנה');
   await dana.page.getByText('אין מגבלות').click(); await dana.page.getByText('אין מגבלות').click(); await dana.page.getByText('מי ענה · 5/6').waitFor();
 });

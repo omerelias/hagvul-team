@@ -3,11 +3,11 @@ import * as ui from '../../ui/index.js';
 import { answers, nextMissing } from './avail-team.js';
 import { S, getTypes, isPub } from './data.js';
 import { weekShifts } from './knows.js';
-import { hrsEl, weekNav, withC } from './parts.js';
+import { hrsEl, shiftIcon, weekNav, withC } from './parts.js';
 import { openShiftSheet } from './shift-sheets.js';
-import { at, bakeryToday, dm, firstName, hoursIn, shiftEmoji, weekDays } from './time.js';
+import { at, bakeryToday, dm, firstName, hoursIn, weekDays } from './time.js';
 
-const { h, mount, toast, avatar, empty, pill } = ui;
+const { h, icon, mount, toast, avatar, empty } = ui;
 
 // Edits that weren't handed in yet are kept per week and person, also on the phone itself: moving between weeks,
 // closing the app or getting a new version never loses them. They belong to whoever wrote them, so the key ends
@@ -36,7 +36,8 @@ function getDraft(ctx, ws, empId) {
   if (!d || !d.dirty) { d = { key, ws, empId, marks: { ...(doc.marks || {}) }, note: doc.note || '', base: doc.submittedAt || '', dirty: false }; S.drafts.set(at, d); }
   return d;
 }
-const MARK = { '': ['⚪', 'אפשר'], no: ['🔴', 'לא יכול'], prefer: ['🟢', 'מעדיף'] };
+const MARK = { '': ['', 'אפשר'], no: ['x', 'לא יכול'], prefer: ['star', 'מעדיף'] };
+const state = (kind, text, sign) => h('span', { class: 'mn-st ' + kind }, sign && icon(sign), text);
 const NEXT = { '': 'no', no: 'prefer', prefer: '' };
 let mineOpen = false; // a manager's own grid is folded until asked for
 
@@ -52,7 +53,7 @@ export function noLimits(ctx, ws, empId) {
   const dr = getDraft(ctx, ws, empId), kept = { marks: dr.marks, note: dr.note, base: dr.base, dirty: dr.dirty };
   const back = handIn(ctx, ws, empId, { marks: {}, note: dr.note.trim() });
   dr.dirty = false; keepDraft(ctx, dr);
-  toast('קיבלנו: אין מגבלות. תודה 🙏', { kind: 'ok', ms: 6000, action: 'ביטול', onAction: () => { back(); Object.assign(dr, kept); keepDraft(ctx, dr); } });
+  toast('קיבלנו: אין מגבלות. תודה', { kind: 'ok', ms: 6000, action: 'ביטול', onAction: () => { back(); Object.assign(dr, kept); keepDraft(ctx, dr); } });
 }
 // what this person handed in for the week before, moved to this week (kinds and days that still exist)
 function lastWeek(ctx, ws, empId, keys) {
@@ -71,10 +72,10 @@ export function viewAvail(el, ctx, paint) {
   const move = n => { S.availWs = ui.addDays(ws, 7 * n); paint(); };
   el.append(weekNav(ws, null, () => move(-1), () => move(1), () => { S.availWs = ui.weekStart(); paint(); }));
   if (!types.length) {
-    el.append(empty('🕰️', 'קודם צריך להגדיר משמרות.', mgr ? h('button', { class: 'btn primary', onClick: () => ctx.nav('schedule/types') }, 'להגדרת משמרות') : null));
+    el.append(empty('clock', 'קודם צריך להגדיר משמרות.', mgr ? h('button', { class: 'btn primary', onClick: () => ctx.nav('schedule/types') }, 'להגדרת משמרות') : null));
     return;
   }
-  if (isPub(ctx, ws)) el.append(h('div', { class: 'card mn-pub' }, h('div', null, h('b', '✓ הסידור של השבוע הזה כבר פורסם'), h('div', { class: 'muted' }, mgr ? 'אפשר לעדכן אילוצים, אבל הסידור לא משתנה מזה לבד.' : 'משהו לא מסתדר? לוחצים על המשמרת שלך כאן למטה ומבקשים החלפה.')),
+  if (isPub(ctx, ws)) el.append(h('div', { class: 'card mn-pub' }, h('div', null, h('b', 'הסידור של השבוע הזה כבר פורסם'), h('div', { class: 'muted' }, mgr ? 'אפשר לעדכן אילוצים, אבל הסידור לא משתנה מזה לבד.' : 'משהו לא מסתדר? לוחצים על המשמרת שלך כאן למטה ומבקשים החלפה.')),
     own && !mgr ? h('button', { class: 'btn ghost mn-tap', onClick: () => { S.ws = ws; S.view = 'mine'; ctx.nav('schedule/week/' + ws); } }, 'המשמרות שלי') : null));
   const pick = id => {
     S.availFor = id === me.id ? null : id; mineOpen = id === me.id;
@@ -91,7 +92,7 @@ export function viewAvail(el, ctx, paint) {
   }
   const sent = (ctx.store.get('avail', `${ws}_${me.id}`) || {}).submittedAt;
   const mine = h('details', { class: 'card mn-fold mn-av-top', open: mineOpen, onToggle: () => { mineOpen = mine.open; } },
-    h('summary', h('b', { class: 'grow' }, '🙋 האילוצים שלי'), pill(sent ? '✓ הוגש' : 'עוד לא הוגש', sent ? 'ok' : '')), form);
+    h('summary', h('b', { class: 'grow' }, 'האילוצים שלי'), sent ? state('ok', 'הוגש', 'check') : state('', 'עוד לא הוגש')), form);
   el.append(answers(ctx, ws, pick, paint), mine);
 }
 
@@ -103,11 +104,11 @@ function grid(ctx, ws, who, types, paint, pick) {
   const older = dr.dirty && sent && doc.submittedAt !== dr.base ? h('div', { class: 'sch-banner warn' }, h('span', { class: 'grow' }, `בינתיים הוגשה גרסה אחרת (${ui.fmtDateTime(doc.submittedAt)}). כאן מופיע מה שלא נשלח מהטלפון הזה.`),
     h('button', { class: 'btn ghost sm mn-tap', onClick: () => { dr.dirty = false; keepDraft(ctx, dr); paint(); } }, 'להציג את מה שהוגש')) : null;
   const stat = h('div', { class: 'sch-av-stat' });
-  const after = h('p', { class: 'mn-av-after' }, h('b', '✓ קיבלנו, תודה!'), pub ? ' הסידור כבר פורסם, אז לשינוי במשמרת מבקשים החלפה.' : ' זה יילקח בחשבון כשבונים את הסידור. כשהוא יפורסם, המשמרות שלך יופיעו במסך הבית. עד אז אפשר לשנות כאן.');
+  const after = h('p', { class: 'mn-av-after' }, h('b', 'קיבלנו, תודה.'), pub ? ' הסידור כבר פורסם, אז לשינוי במשמרת מבקשים החלפה.' : ' זה יילקח בחשבון כשבונים את הסידור. כשהוא יפורסם, המשמרות שלך יופיעו במסך הבית. עד אז אפשר לשנות כאן.');
   const paintStat = () => {
     const vals = Object.values(dr.marks), no = vals.filter(v => v === 'no').length, pr = vals.filter(v => v === 'prefer').length;
-    mount(stat, dr.dirty ? pill(sent ? '✏️ יש שינויים שלא נשלחו' : '✏️ עוד לא נשלח', 'warn') : sent ? pill(`✓ הוגש ${ui.fmtDateTime(doc.submittedAt)}`, 'ok') : pub ? null : pill('עוד לא הוגש', 'warn'),
-      no || pr ? h('span', { class: 'muted' }, `🔴 ${no} · 🟢 ${pr}`) : null);
+    mount(stat, dr.dirty ? state('warn', sent ? 'יש שינויים שלא נשלחו' : 'עוד לא נשלח') : sent ? state('ok', `הוגש ${ui.fmtDateTime(doc.submittedAt)}`, 'check') : pub || own && ctx.isManager() ? null : state('', 'עוד לא הוגש'),
+      no || pr ? h('span', { class: 'muted' }, [no && `לא יכול ${no}`, pr && `מעדיף ${pr}`].filter(Boolean).join(' · ')) : null);
     after.hidden = !own || !sent || dr.dirty;
   };
   const dirty = () => { dr.dirty = true; keepDraft(ctx, dr); paintStat(); };
@@ -116,9 +117,9 @@ function grid(ctx, ws, who, types, paint, pick) {
   const paintCell = k => {
     const v = dr.marks[k] || '', b = cells[k];
     b.className = 'sch-av-cell' + (v ? ' ' + v : '') + (b.disabled ? ' past' : '');
-    mount(b, h('span', { class: 'sch-av-e' }, MARK[v][0]), h('small', MARK[v][1]));
+    mount(b, v ? icon(MARK[v][0], 'sch-av-e') : null, h('small', MARK[v][1]));
   };
-  box.append(h('div', { class: 'sch-av-corner' }), ...types.map(st => withC(h('div', { class: 'sch-av-h' }, h('span', shiftEmoji(st)), h('b', st.name), hrsEl(hoursIn(st, days)[0].st)), st.color)));
+  box.append(h('div', { class: 'sch-av-corner' }), ...types.map(st => withC(h('div', { class: 'sch-av-h' }, h('span', { class: 'sch-av-k' }, shiftIcon(st), h('b', st.name)), hrsEl(hoursIn(st, days)[0].st)), st.color)));
   for (const d of days) {
     const gone = d < today, row = types.map(st => d + '|' + st.id).filter(k => !works.has(k));
     box.append(h('button', { class: 'sch-av-day' + (gone ? ' past' : ''), 'aria-label': `יום ${ui.DAYS[ui.dayOfWeek(d)]}, כל היום`, disabled: gone, onClick: () => {
@@ -128,7 +129,7 @@ function grid(ctx, ws, who, types, paint, pick) {
     } }, h('b', ui.DAYS_SHORT[ui.dayOfWeek(d)]), h('small', { class: 'num' }, dm(d))));
     for (const st of types) {
       const k = d + '|' + st.id, x = works.get(k), label = `${ui.DAYS[ui.dayOfWeek(d)]}, ${st.name}`;
-      if (x) { box.append(withC(h('button', { class: 'sch-av-cell mn-av-mine' + (gone ? ' past' : ''), 'aria-label': `${label}: ${own ? 'המשמרת שלך' : 'במשמרת'}`, onClick: () => openShiftSheet(ctx, d, at(st, d)) }, h('span', { class: 'sch-av-e' }, shiftEmoji(x.st)), h('small', own ? 'שלך ✓' : 'במשמרת')), st.color)); continue; }
+      if (x) { box.append(withC(h('button', { class: 'sch-av-cell mn-av-mine' + (gone ? ' past' : ''), 'aria-label': `${label}: ${own ? 'המשמרת שלך' : 'במשמרת'}`, onClick: () => openShiftSheet(ctx, d, at(st, d)) }, h('span', { class: 'sch-av-e' }, shiftIcon(x.st)), h('small', own ? 'שלך' : 'במשמרת')), st.color)); continue; }
       const b = cells[k] = h('button', { class: 'sch-av-cell', disabled: gone, 'aria-label': label, onClick: () => {
         const v = NEXT[dr.marks[k] || ''];
         if (v) dr.marks[k] = v; else delete dr.marks[k];
@@ -144,20 +145,20 @@ function grid(ctx, ws, who, types, paint, pick) {
   const submit = () => {
     handIn(ctx, ws, who.id, { marks: { ...dr.marks }, note: dr.note.trim() });
     dr.dirty = false; keepDraft(ctx, dr);
-    if (own) { toast('קיבלנו! תודה 🙏', { kind: 'ok' }); return; }
+    if (own) { toast('קיבלנו, תודה', { kind: 'ok' }); return; }
     // in someone's name: straight on to the next one who did not answer
     const next = nextMissing(ctx, ws, who.id);
-    toast(`נשמר בשם ${firstName(who.name)} ✓${next ? ` ועכשיו ${firstName(next.name)}` : ' זהו, אין עוד למי למלא'}`, { kind: 'ok' });
+    toast(`נשמר בשם ${firstName(who.name)}. ${next ? `עכשיו ${firstName(next.name)}` : 'אין עוד למי למלא'}`, { kind: 'ok' });
     if (next) pick(next.id); else { S.availFor = null; paint(); window.scrollTo(0, 0); }
   };
   const before = sent ? null : lastWeek(ctx, ws, who.id, keys);
   return h('div', { class: ctx.isManager() && own ? 'mn-av-form' : 'card mn-av-form' }, older,
     h('div', { class: 'card-head' }, h('h3', own ? 'מתי נוח לך?' : `האילוצים של ${firstName(who.name)}`), stat),
     sent || pub ? null : h('div', { class: 'mn-av-quick' },
-      h('button', { class: 'btn ghost', onClick: () => { if (own) noLimits(ctx, ws, who.id); else { dr.marks = {}; submit(); } } }, own ? '👍 אין לי מגבלות' : '👍 אין מגבלות'),
-      before ? h('button', { class: 'btn ghost', onClick: () => { dr.marks = { ...before }; dirty(); for (const k in cells) paintCell(k); toast('מילאנו כמו בשבוע שעבר. נשאר רק להגיש'); } }, '↺ כמו בשבוע שעבר') : null),
-    h('p', { class: 'muted sch-av-help' }, 'לוחצים על משבצת: ⚪ אפשר, 🔴 לא יכול, 🟢 מעדיף. לחיצה על היום מסמנת את כולו.'),
+      h('button', { class: 'btn ghost', onClick: () => { if (own) noLimits(ctx, ws, who.id); else { dr.marks = {}; submit(); } } }, own ? 'אין לי מגבלות' : 'אין מגבלות'),
+      before ? h('button', { class: 'btn ghost', onClick: () => { dr.marks = { ...before }; dirty(); for (const k in cells) paintCell(k); toast('מילאנו כמו בשבוע שעבר. נשאר רק להגיש'); } }, 'כמו בשבוע שעבר') : null),
+    h('p', { class: 'muted sch-av-help' }, 'כל לחיצה על משבצת מחליפה: אפשר, לא יכול, מעדיף. לחיצה על היום מסמנת את כולו.'),
     box,
     h('label', { class: 'field sch-av-note' }, h('span', { class: 'field-label' }, 'הערה'), note),
-    h('button', { class: 'btn primary big', onClick: submit }, sent ? 'עדכון ההגשה' : 'הגשה ✓'), after);
+    h('button', { class: 'btn primary big', onClick: submit }, sent ? 'עדכון ההגשה' : 'הגשה'), after);
 }

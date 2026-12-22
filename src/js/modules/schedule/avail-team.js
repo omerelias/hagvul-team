@@ -4,7 +4,7 @@ import { isPub, maxOf } from './data.js';
 import { appLink } from './parts.js';
 import { dm, firstName, weekLabel } from './time.js';
 
-const { h, avatar, section, card, pill } = ui;
+const { h, icon, avatar, section, card } = ui;
 
 // people with "max 0 shifts" are not scheduled, so they are not chased for constraints
 const asked = ctx => ctx.employees().filter(e => maxOf(e) > 0);
@@ -43,19 +43,18 @@ export function answers(ctx, ws, pick, paint) {
   };
   const group = () => `🗓️ אילוצים ל${when}\nעוד מחכים ל: ${others.map(s => firstName(s.e.name)).join(', ')} 🙏\nממלאים כאן: ${appLink(to)}\nאו פשוט עונים לי בהודעה`;
   return section(`מי ענה · ${done.length}/${emps.length}`, card(h('div', { class: 'mn-answers' },
-    h('div', { class: 'row sch-subs-head' }, ui.ring(emps.length ? done.length / emps.length : 0, `${done.length}/${emps.length}`, 58),
-      h('div', { class: 'grow' }, h('b', !miss.length ? 'כולם ענו! 🎉' : miss.length === 1 ? 'חסרה עוד תשובה אחת' : `חסרות עוד ${miss.length} תשובות`), h('div', { class: 'muted' }, miss.length ? 'ענו לך בעל פה או בווצאפ? לוחצים על השם וממלאים.' : 'לחיצה על שם פותחת את האילוצים.'))),
+    h('div', { class: 'row sch-subs-head' }, h('div', { class: 'grow' }, h('b', !miss.length ? 'כולם ענו' : miss.length === 1 ? 'חסרה עוד תשובה אחת' : `חסרות עוד ${miss.length} תשובות`), h('div', { class: 'muted' }, miss.length ? 'ענו לך בעל פה או בווצאפ? לוחצים על השם וממלאים.' : 'לחיצה על שם פותחת את האילוצים.'))),
     others.length > 1 && !late ? h('button', { class: 'btn wa block mn-remind-all', onClick: () => ui.openWhatsApp('', group()) }, 'תזכורת לקבוצה') : null,
     h('div', { class: 'list' },
       miss.map(({ e }) => h('div', { class: 'li sch-sub-li' },
         h('button', { class: 'sch-sub-who', onClick: () => pick(e.id) }, avatar(e.name, e.color), h('div', { class: 'li-main' }, h('div', { class: 'li-title' }, e.name, e.id === me.id ? h('small', { class: 'muted' }, ' (אני)') : null), h('div', { class: 'li-sub' }, outside(e) && e.id !== me.id ? 'עוד בלי האפליקציה' : 'עוד אין תשובה'))),
         late ? null : e.id === me.id ? h('button', { class: 'btn ghost sm mn-tap', onClick: () => pick(e.id) }, 'למלא')
-          : h('button', { class: 'btn wa sm mn-tap', onClick: () => ui.openWhatsApp(ui.phoneOk(e.phone) ? e.phone : '', remind(e)) }, 'תזכורת'))),
+          : h('button', { class: 'btn wa-o sm mn-tap', onClick: () => ui.openWhatsApp(ui.phoneOk(e.phone) ? e.phone : '', remind(e)) }, 'תזכורת'))),
       done.map(({ e, d }) => {
         const v = Object.values(d.marks || {}), no = v.filter(x => x === 'no').length, pr = v.filter(x => x === 'prefer').length;
         return h('div', { class: 'li sch-sub-li' }, h('button', { class: 'sch-sub-who', onClick: () => pick(e.id) }, avatar(e.name, e.color),
           h('div', { class: 'li-main' }, h('div', { class: 'li-title' }, e.name),
-            h('div', { class: 'li-sub' }, [no || pr ? `🔴 ${no} · 🟢 ${pr}` : 'בלי מגבלות', ui.relTime(d.submittedAt)].join(' · ')),
-            d.note ? h('div', { class: 'mn-sub-note' }, '📝 ', d.note) : null)), pill('✓', 'ok'));
+            h('div', { class: 'li-sub' }, [no || pr ? [no && `לא יכול ${no}`, pr && `מעדיף ${pr}`].filter(Boolean).join(' · ') : 'בלי מגבלות', ui.relTime(d.submittedAt)].join(' · ')),
+            d.note ? h('div', { class: 'mn-sub-note' }, d.note) : null)), h('span', { class: 'mn-st ok', role: 'img', 'aria-label': 'הוגש' }, icon('check')));
       })))));
 }

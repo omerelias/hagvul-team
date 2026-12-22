@@ -2,11 +2,11 @@
 // Here what happens to the data, and the tab. Whom to tell at every step: swap-sheet.js.
 import * as ui from '../../ui/index.js';
 import { S, assignKey, buildData, evalCand, liveSwap, swapAhead } from './data.js';
-import { hrsEl, withC } from './parts.js';
+import { hrsEl, shiftIcon, withC } from './parts.js';
 import { openSwap } from './swap-sheet.js';
-import { at, dm, firstName, shiftEmoji } from './time.js';
+import { at, dm, firstName } from './time.js';
 
-const { h, toast, confirmDialog, section, card, empty, pill } = ui;
+const { h, icon, toast, confirmDialog, section, card, empty } = ui;
 
 export function requestSwap(ctx, a, note) {
   const exists = ctx.store.list('swaps').find(s => s.assignId === a.id && liveSwap(s));
@@ -34,7 +34,7 @@ export async function takeSwap(ctx, sw) {
   const D = buildData(ctx, ui.weekStart(sw.date));
   const st = D.tById[sw.shiftId];
   const fresh = ctx.store.get('swaps', sw.id);
-  if (!fresh || fresh.status !== 'open') { toast(fresh && fresh.status === 'taken' ? 'מישהו כבר לקח את המשמרת הזו 🙌' : 'הבקשה הזו כבר נסגרה'); return; }
+  if (!fresh || fresh.status !== 'open') { toast(fresh && fresh.status === 'taken' ? 'מישהו כבר לקח את המשמרת הזו' : 'הבקשה הזו כבר נסגרה'); return; }
   const there = !!ctx.store.get('assign', sw.assignId);
   if (!st || !there) {
     // closing someone else's request is a manager's job, except when its shift is gone
@@ -42,13 +42,13 @@ export async function takeSwap(ctx, sw) {
     toast('המשמרת הזו כבר לא קיימת', { kind: 'warn' });
     return;
   }
-  if (inThatShift(ctx, sw, me.id)) { toast('כבר יש לך את המשמרת הזו 🙂', { kind: 'warn' }); return; }
+  if (inThatShift(ctx, sw, me.id)) { toast('כבר יש לך את המשמרת הזו', { kind: 'warn' }); return; }
   const c = evalCand(D, me, sw.date, st);
   // the taker reads it about themselves ("you marked", not "he/she asked")
   const hard = c.issues.filter(i => i.k !== 'max').map(i => (i.k === 'no' ? 'סימנת "לא יכול" במשמרת הזו' : i.k === 'day' ? i.t.replace(/^כבר ב/, 'יש לך כבר ') : i.t));
   if (hard.length && !(await confirmDialog(`שימו לב: ${hard.join(' · ')}. לקחת בכל זאת?`, { ok: 'לקחת בכל זאת' }))) return;
   const now = ctx.store.get('swaps', sw.id);
-  if (!now || now.status !== 'open') { toast('מישהו הקדים אותך 🙌'); return; }
+  if (!now || now.status !== 'open') { toast('מישהו הקדים אותך'); return; }
   if (ctx.isManager()) { approveSwap(ctx, now, { taker: me.id }); return; } // taken and approved in one go
   ctx.store.update('swaps', sw.id, { status: 'taken', toEmp: me.id, takenAt: new Date().toISOString() });
   ui.haptic(15);
@@ -96,11 +96,11 @@ export function swapCard(ctx, sw, actions, { compact = false } = {}) {
   const from = ctx.store.get('employees', sw.fromEmp) || { name: '?' };
   const to = sw.toEmp ? ctx.store.get('employees', sw.toEmp) || { name: '?' } : null;
   return withC(h('div', { class: 'sch-swap' + (compact ? ' compact' : '') },
-    h('div', { class: 'sch-emoji' }, shiftEmoji(st)),
+    h('div', { class: 'sch-emoji' }, shiftIcon(st)),
     h('div', { class: 'li-main' },
       h('div', { class: 'li-title' }, `${st.name} · יום ${ui.DAYS[ui.dayOfWeek(sw.date)]} `, h('span', { class: 'num' }, dm(sw.date))),
       h('div', { class: 'li-sub' }, hrsEl(st), h('span', { class: 'sch-swap-who' }, to ? [firstName(from.name), ' ← ', h('b', firstName(to.name))] : `המשמרת של ${firstName(from.name)}`)),
-      sw.note ? h('div', { class: 'sch-swap-note' }, '📝 ', sw.note) : null),
+      sw.note ? h('div', { class: 'sch-swap-note' }, sw.note) : null),
     h('div', { class: 'sch-swap-acts' }, actions)), st.color);
 }
 
@@ -113,16 +113,16 @@ export function viewSwaps(el, ctx) {
   const open = all.filter(s => s.status === 'open' && s.fromEmp !== me.id);
   const mine = all.filter(s => liveSwap(s) && (s.fromEmp === me.id || s.toEmp === me.id) && !(mgr && s.status === 'taken'));
   if (pending.length) el.append(section('ממתינות לאישור', pending.map(sw => swapCard(ctx, sw, [
-    h('button', { class: 'btn primary sm', onClick: () => approveSwap(ctx, sw) }, 'אישור ✓'),
+    h('button', { class: 'btn primary sm', onClick: () => approveSwap(ctx, sw) }, 'אישור'),
     h('button', { class: 'btn ghost sm', onClick: () => rejectSwap(ctx, sw) }, 'דחייה')]))));
   el.append(section('מחפשים מי יחליף', open.length ? open.map(sw => swapCard(ctx, sw, [
-    inThatShift(ctx, sw, me.id) ? pill('יש לך אותה כבר', 'info') : h('button', { class: 'btn gold sm', onClick: () => takeSwap(ctx, sw) }, '🙋 אני אקח'),
+    inThatShift(ctx, sw, me.id) ? h('span', { class: 'mn-st' }, 'יש לך אותה כבר') : h('button', { class: 'btn gold sm', onClick: () => takeSwap(ctx, sw) }, 'אני אקח'),
     mgr ? h('button', { class: 'btn ghost sm', onClick: () => { ctx.store.update('swaps', sw.id, { status: 'cancelled' }); toast('הבקשה נסגרה'); } }, 'סגירה') : null]))
-    : card(empty('🤝', 'אין כרגע בקשות החלפה. איזה צוות!'))));
+    : card(empty('swap', 'אין כרגע בקשות החלפה.'))));
   if (mine.length) el.append(section('שלי', mine.map(sw => swapCard(ctx, sw, [
-    sw.status === 'open' ? pill('פתוחה', 'warn') : pill(sw.fromEmp === me.id ? 'ממתין לאישור' : 'לקחת · ממתין לאישור', 'info'),
+    sw.status === 'open' ? h('span', { class: 'mn-st warn' }, 'פתוחה') : h('span', { class: 'mn-st info' }, sw.fromEmp === me.id ? 'ממתין לאישור' : 'לקחת · ממתין לאישור'),
     h('button', { class: 'btn ghost sm mn-tap', onClick: () => openSwap(ctx, sw.id) }, 'מה עכשיו?')]))));
-  el.append(h('p', { class: 'muted sch-swap-help' }, '💡 כדי לבקש החלפה לוחצים על משמרת שלך בסידור.'));
+  el.append(h('p', { class: 'muted sch-swap-help' }, 'כדי לבקש החלפה לוחצים על משמרת שלך בסידור.'));
   const hist = ctx.store.list('swaps').filter(s => s.status === 'approved').sort((a, b) => (b.approvedAt || b._at).localeCompare(a.approvedAt || a._at)).slice(0, 8);
-  if (hist.length) el.append(h('details', { class: 'sch-hist' }, h('summary', `החלפות שאושרו לאחרונה (${hist.length})`), hist.map(sw => swapCard(ctx, sw, [pill('✓ אושרה', 'ok')], { compact: true }))));
+  if (hist.length) el.append(h('details', { class: 'sch-hist' }, h('summary', `החלפות שאושרו לאחרונה (${hist.length})`), hist.map(sw => swapCard(ctx, sw, [h('span', { class: 'mn-st ok' }, icon('check'), 'אושרה')], { compact: true }))));
 }

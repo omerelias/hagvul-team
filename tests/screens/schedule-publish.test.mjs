@@ -62,7 +62,7 @@ test('a picture to the group: changing one\'s mind publishes nothing, sending it
 test('after a change: who it touches, by name, and only they are the default', async () => {
   await dana.app((hg, [id, d]) => hg.store.put('assign', { id, date: d, shiftId: 'sht-evening', empId: 'emp-avi2' }), [key(add(W[1], 4), 'evening', 'avi2'), add(W[1], 4)]);
   await dana.app((hg, id) => hg.store.remove('assign', id), key(add(W[1], 2), 'evening', 'noa'));
-  await open(1); assert.equal(await page.locator('.pub-news').innerText(), '✏️ השתנה לאבי ל׳ ולנועה'); assert.match(await page.locator('.pub-opt.on').innerText(), /עדכון אישי לאבי ל׳ ולנועה/);
+  await open(1); assert.equal(await page.locator('.pub-news').innerText(), 'השתנה לאבי ל׳ ולנועה'); assert.match(await page.locator('.pub-opt.on').innerText(), /עדכון אישי לאבי ל׳ ולנועה/);
   await main().click(); await page.waitForSelector('.send-run'); await page.locator('.modal-back').last().waitFor(); await page.keyboard.press('Escape'); await gone();
 });
 test('the schedule changed while it was being sent: published, but nobody counts as told', async () => {
@@ -77,7 +77,7 @@ test('a phone that can\'t share files: the picture is saved, or the text goes; i
   await page.click('.modal-actions >> text=עוד לא'); assert.ok(!(await wk(3) || {}).published); await page.waitForSelector('.pub-opts');
   await page.click('text=לשלוח כטקסט'); const t = decodeURIComponent((await dana.opened()).pop());
   assert.match(t, /בוקר: אבי כ׳, אבי ל׳/); assert.match(t, /שבוע טוב/); assert.match(t, /schedule\/week\//); assert.doesNotMatch(t, /: —|undefined/);
-  assert.ok(!(await wk(3) || {}).published); await page.click('text=נשלח ✓'); await gone();
+  assert.ok(!(await wk(3) || {}).published); assert.equal(await main().innerText(), 'נשלח'); await main().click(); await gone();
   await until(async () => ((await wk(3) || {}).pub || { who: {} }).who['emp-tal']?.[0] === '+', 'told'); await shareAs('ok');
 });
 test('only in the app: visible, and still nobody was told; taking it back can be undone', async () => {

@@ -1,7 +1,7 @@
 // My shifts in the phone's own calendar: an .ics file made here, handed over inside the tap. No server knows about it.
 import * as ui from '../../ui/index.js';
 import { withWhom } from './mates.js';
-import { hrsEl, appLink, withC } from './parts.js';
+import { hrsEl, appLink, shiftIcon, withC } from './parts.js';
 import { dm, interval, shiftEmoji } from './time.js';
 
 const { h, modal, toast } = ui;
@@ -50,11 +50,11 @@ const isApple = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigato
 // All of them, or just one. Google's own calendar takes one at a time through a link: offered where it is the usual one.
 export function openCalendar(ctx, items) {
   const google = !isApple(), many = items.length > 1;
-  modal({ title: '📅 הוספה ליומן', body: h('div', { class: 'm-schedule mn-cal' },
+  modal({ title: 'הוספה ליומן', body: h('div', { class: 'm-schedule mn-cal' },
     many ? h('button', { class: 'btn primary big', onClick: () => addToCalendar(ctx, items) }, `כל ${items.length} המשמרות`) : null,
     many ? h('div', { class: 'mn-k' }, 'או רק אחת:') : null,
-    h('div', { class: 'list' }, items.map(x => withC(h('div', { class: 'mn-cal-row' },
-      h('div', { class: 'grow' }, h('b', `${shiftEmoji(x.st)} יום ${ui.DAYS[ui.dayOfWeek(x.a.date)]} ${dm(x.a.date)}`), h('div', { class: 'muted' }, x.st.name, ' · ', hrsEl(x.st))),
+    h('div', { class: 'list' }, items.map(x => withC(h('div', { class: 'mn-cal-row' }, h('span', { class: 'mn-e' }, shiftIcon(x.st)),
+      h('div', { class: 'grow' }, h('b', `יום ${ui.DAYS[ui.dayOfWeek(x.a.date)]} ${dm(x.a.date)}`), h('div', { class: 'muted' }, x.st.name, ' · ', hrsEl(x.st))),
       google ? h('button', { class: 'btn ghost sm', onClick: () => window.open(googleLink(ctx, x), '_blank', 'noopener') }, 'יומן גוגל') : null,
       h('button', { class: 'btn sm' + (many ? ' ghost' : ' primary'), onClick: () => addToCalendar(ctx, [x]) }, 'הוספה')), x.st.color))),
     h('p', { class: 'muted mn-fine' }, 'עם "הוספה" מקבלים גם תזכורת שעה לפני. אם הסידור משתנה היומן לא מתעדכן לבד, אז מוסיפים שוב.')),
