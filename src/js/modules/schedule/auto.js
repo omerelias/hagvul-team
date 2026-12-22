@@ -1,9 +1,10 @@
 // "שיבוץ אוטומטי": the sheet that shows what the scheduler suggests, and applying it (with undo).
 import * as ui from '../../ui/index.js';
+import { peopleBox } from './auto-people.js';
 import { S, reassign, unassign } from './data.js';
 import { plan } from './plan.js';
 import { withC } from './parts.js';
-import { dm, firstName, fmtH, plural, shiftEmoji } from './time.js';
+import { dm, firstName, plural, shiftEmoji, upcoming } from './time.js';
 
 const { h, mount, toast, modal, empty } = ui;
 
@@ -24,72 +25,87 @@ function applyPlan(ctx, P) {
   });
 }
 
-export function openAuto(ctx, ws) {
+// the whole result in one honest line
+function headline(P, rebuild) {
+  const n = P.adds.length + (rebuild ? P.kept : 0), miss = P.missingSlots;
+  const left = !miss ? 'הכול מאויש 🎉' : n ? (miss === 1 ? 'יישאר מקום אחד חסר' : `יישארו ${miss} חסרים`) : (miss === 1 ? 'חסר מקום אחד' : `חסרים ${miss}`);
+  if (!n) return miss ? ['אין למי לתת עוד משמרות', left] : P.removes.length ? ['מתפנים מקומות', left] : ['הכול כבר משובץ', '👌'];
+  return [rebuild ? `סידור חדש: ${plural(n, 'שיבוץ אחד', 'שיבוצים')}` : `אפשר להוסיף ${plural(n, 'שיבוץ אחד', 'שיבוצים')}`, left];
+}
+
+// like: start from the people of the week before (offered on the home screen and here)
+export function openAuto(ctx, ws, { like = false } = {}) {
   if (!ctx.isManager()) return;
-  let rebuild = false, P = null;
-  const body = h('div', { class: 'm-schedule sch-auto' });
-  let applyBtn = null;
-  const paint = () => {
-    P = plan(ctx, ws, rebuild);
-    const D = P.D;
-    const nothing = !P.adds.length && !P.removes.length;
-    const seg = h('div', { class: 'sch-seg sch-seg-full' },
-      h('button', { class: rebuild ? '' : 'on', onClick: () => { rebuild = false; paint(); } }, 'השלמת החסרים'),
-      h('button', { class: rebuild ? 'on' : '', onClick: () => { rebuild = true; paint(); } }, 'לבנות מחדש'));
-    const parts = [seg];
-    const left = P.removes.filter(r => !D.activeIds.has(r.empId)).length;
-    if (left && !rebuild) parts.push(h('p', { class: 'sch-warnline soft' }, `👋 ${left === 1 ? 'שיבוץ אחד של מי שכבר לא בצוות מתפנה' : `${left} שיבוצים של מי שכבר לא בצוות מתפנים`} למישהו אחר.`));
-    if (rebuild) parts.push(h('p', { class: 'sch-warnline' }, `⚠️ כל השיבוצים ${P.fillFrom === D.ws ? 'של השבוע' : 'מהמשמרת הבאה והלאה'} יימחקו, והכול ייבנה מאפס.`));
-    if (D.days[6] < ui.todayISO()) {
-      parts.push(empty('🕰️', 'השבוע הזה כבר מאחורינו. אפשר לשבץ רק מהיום והלאה.'));
-    } else if (!P.cands.length) {
-      parts.push(empty('👥', 'אין עדיין עובדים לשבץ. מוסיפים את הצוות, והשיבוץ עושה את השאר.', h('button', { class: 'btn primary', onClick: () => ctx.editEmployee(null) }, '+ עובד/ת חדש/ה')));
-    } else if (!P.totalOpen && !P.removes.length) {
-      parts.push(empty('👌', 'הכול כבר משובץ! אין משמרות חסרות השבוע.'));
-    } else {
-      parts.push(h('div', { class: 'sch-auto-hero' },
-        h('div', { class: 'sch-auto-big' }, P.adds.length ? (P.adds.length === 1 ? 'נוסף שיבוץ אחד' : `נוספו ${P.adds.length} שיבוצים`) : 'אין שיבוצים חדשים',
-          P.missingSlots ? h('span', { class: 'sch-auto-miss' }, `, ${plural(P.missing.length, 'משמרת אחת חסרה', 'משמרות חסרות')} אנשים`) : h('span', { class: 'sch-auto-ok' }, ' · הכול מאויש 🎉')),
-        h('div', { class: 'kpis' },
-          h('div', { class: 'kpi' }, h('b', { class: 'num' }, '+' + P.adds.length), h('span', 'שיבוצים')),
-          h('div', { class: 'kpi' }, h('b', null, String(P.missingSlots)), h('span', 'מקומות חסרים')),
-          h('div', { class: 'kpi' }, h('b', { class: 'num' }, P.prefT ? `${P.prefH}/${P.prefT}` : '—'), h('span', 'בקשות "מעדיף"')),
-          P.removes.length ? h('div', { class: 'kpi' }, h('b', { class: 'num' }, '−' + P.removes.length), h('span', 'יוסרו')) : null)));
-      // per day diff
-      const byDay = {};
-      for (const a of P.adds) ((byDay[a.date] ||= {})[a.shiftId] ||= { add: [], rem: [], miss: null }).add.push(a);
-      for (const r of P.removes) ((byDay[r.date] ||= {})[r.shiftId] ||= { add: [], rem: [], miss: null }).rem.push(r);
-      for (const m of P.missing) ((byDay[m.date] ||= {})[m.st.id] ||= { add: [], rem: [], miss: null }).miss = m;
-      const dayEls = D.days.filter(d => byDay[d]).map(d => h('div', { class: 'sch-diff-day' },
-        h('div', { class: 'sch-diff-dh' }, `${ui.DAYS[ui.dayOfWeek(d)]} `, h('span', { class: 'num muted' }, dm(d))),
-        D.types.filter(st => byDay[d][st.id]).map(st => {
-          const x = byDay[d][st.id];
-          return withC(h('div', { class: 'sch-diff-row' },
-            h('span', { class: 'sch-diff-st' }, shiftEmoji(st), ' ', st.name),
-            h('div', { class: 'sch-diff-ppl' },
-              x.add.map(a => h('span', { class: 'sch-tag add' }, '+ ', firstName(D.eById[a.empId]?.name), a.pref ? ' 🟢' : '')),
-              x.rem.map(r => h('span', { class: 'sch-tag rem' }, firstName(D.eById[r.empId]?.name))),
-              x.miss ? h('span', { class: 'sch-tag miss', title: x.miss.reason }, `חסר ${x.miss.n} · ${x.miss.reason}`) : null)), st.color);
-        })));
-      if (dayEls.length) parts.push(h('div', { class: 'sch-diff' }, dayEls));
-      // load bars
-      const maxH = Math.max(8, ...P.load.map(l => Math.max(l.h, l.max * 8)));
-      parts.push(h('div', { class: 'sch-load' },
-        h('div', { class: 'sch-load-t' }, '⚖️ חלוקת השעות אחרי השיבוץ'),
-        P.load.map(l => h('div', { class: 'sch-load-row' },
-          h('span', { class: 'sch-load-n' }, firstName(l.e.name)),
-          h('div', { class: 'sch-bar' }, h('i', { style: { width: (l.h / maxH * 100) + '%' } }), h('b', { style: { insetInlineStart: (l.max * 8 / maxH * 100) + '%' } })),
-          h('span', { class: 'sch-load-v num' }, `${fmtH(l.h)}h · ${l.n}/${l.max}`)))));
-      if (P.missingSlots) parts.push(h('div', { class: 'sch-auto-more' }, h('span', { class: 'muted' }, 'חסרות ידיים? עובד/ת חדש/ה נכנס/ת מיד לחישוב.'),
-        h('button', { class: 'btn ghost sm', onClick: async () => { await ctx.editEmployee(null); paint(); } }, '+ עובד/ת')));
-      parts.push(h('p', { class: 'muted sch-auto-foot' }, 'מכבדים "לא יכול", מקסימום משמרות, משמרת אחת ביום ו-8 שעות מנוחה (בלי בוקר אחרי לילה). הסידור נשאר טיוטה עד שמפרסמים.'));
-    }
-    mount(body, parts);
-    if (applyBtn) { applyBtn.disabled = nothing; applyBtn.textContent = nothing ? 'אין מה להחיל' : rebuild ? 'לבנות מחדש ✓' : 'החלה ✓'; }
-  };
+  let mode = like ? 'like' : 'fill', timer = null, applyBtn = null;
+  const why = new Set(); // which empty places show their reason
+  const people = peopleBox(ctx, () => { clearTimeout(timer); timer = setTimeout(paint, 60); });
+  const compute = () => plan(ctx, ws, { rebuild: mode === 'rebuild', like: mode === 'like', caps: people.caps() });
+  const segEl = h('div'), top = h('div'), result = h('div'), sum = h('button', { class: 'tm-sum', onClick: () => result.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }) });
+  const body = h('div', { class: 'm-schedule m-team tm-auto' }, segEl, top, people.el, result, sum);
+
+  // what people wrote is read before the machine decides
+  function words(P) {
+    const said = P.cands.map(e => [e, ((P.D.avail[e.id] || {}).note || '').trim()]).filter(x => x[1]);
+    const quiet = P.cands.filter(e => !(P.D.avail[e.id] || {}).submittedAt);
+    return [
+      said.length ? h('div', { class: 'tm-notes' }, h('div', { class: 'tm-k' }, 'כדאי לקרוא לפני', h('small', 'השיבוץ לא קורא הערות')), said.map(([e, t]) => h('p', '📝 ', h('b', firstName(e.name) + ': '), t))) : null,
+      quiet.length ? h('p', { class: 'muted tm-quiet' }, quiet.length === P.cands.length ? 'עוד לא הוגשו אילוצים לשבוע הזה.' : `בלי אילוצים עדיין: ${quiet.map(e => firstName(e.name)).join(', ')}`) : null];
+  }
+  const shortage = s => h('div', { class: 'card warn tm-short' },
+    h('p', h('b', `צריך ${s.need}, לצוות הזה יש מקום ל-${s.have}.`), ` ${s.people === 1 ? 'חסר בערך איש צוות אחד' : `חסרים בערך ${s.people} אנשים`}, או להוריד כמה צריך.`),
+    h('div', { class: 'row wrap' }, h('button', { class: 'btn ghost', onClick: () => ctx.addTeam({ back: true }) }, '+ אנשים לצוות'), h('button', { class: 'btn ghost', onClick: () => ctx.nav('schedule/types') }, 'כמה צריך בכל יום')));
+  function days(P) {
+    const D = P.D, by = {}, cell = (d, s) => (by[d] ||= {})[s] ||= { add: [], rem: [], miss: null };
+    for (const a of P.adds) cell(a.date, a.shiftId).add.push(a);
+    for (const r of P.removes) cell(r.date, r.shiftId).rem.push(r);
+    for (const m of P.missing) cell(m.date, m.st.id).miss = m;
+    const miss = (d, x) => {
+      const k = d + x.miss.st.id, t = `חסר ${x.miss.n}`;
+      if (P.short) return h('span', { class: 'sch-tag miss' }, t);
+      return h('button', { class: 'sch-tag miss tm-why', 'aria-expanded': why.has(k) ? 'true' : 'false', onClick: () => { why.has(k) ? why.delete(k) : why.add(k); paint(); } }, why.has(k) ? `${t}: ${x.miss.reason}` : `${t} · למה?`);
+    };
+    return h('div', { class: 'sch-diff' }, D.days.filter(d => by[d]).map(d => h('div', { class: 'sch-diff-day' },
+      h('div', { class: 'sch-diff-dh' }, `${ui.DAYS[ui.dayOfWeek(d)]} `, h('span', { class: 'num muted' }, dm(d))),
+      D.types.filter(st => by[d][st.id]).map(st => {
+        const x = by[d][st.id];
+        return withC(h('div', { class: 'sch-diff-row' }, h('span', { class: 'sch-diff-st' }, shiftEmoji(st), ' ', st.name),
+          h('div', { class: 'sch-diff-ppl' },
+            x.add.map(a => h('span', { class: 'sch-tag add' }, firstName(D.eById[a.empId]?.name), a.pref ? ' 🟢' : '')),
+            x.rem.map(r => h('span', { class: 'sch-tag rem' }, firstName(D.eById[r.empId]?.name))),
+            x.miss && miss(d, x))), st.color);
+      }))));
+  }
+
+  function paint() {
+    const past = ui.addDays(ws, 6) < ui.todayISO(), nobody = !ctx.employees().length;
+    let P = compute();
+    const D = P.D, prev = ctx.store.list('assign').some(a => a.date >= ui.addDays(ws, -7) && a.date < ws);
+    const modes = [['fill', 'להשלים'], prev && ['like', 'כמו בשבוע הקודם'], D.week.some(a => upcoming(a.date, D.tById[a.shiftId])) && ['rebuild', 'מההתחלה']].filter(Boolean);
+    if (!modes.some(m => m[0] === mode)) { mode = 'fill'; P = compute(); }
+    const rebuild = mode === 'rebuild', full = !rebuild && !P.totalOpen && !P.removes.length, none = past || nobody || full;
+    const nothing = none || (!P.adds.length && !P.removes.length), left = P.removes.filter(r => !D.activeIds.has(r.empId)).length;
+    mount(segEl, !past && !nobody && modes.length > 1 && (!full || modes.length > 2 || modes[1][0] === 'rebuild') ? h('div', { class: 'sch-seg sch-seg-full' }, modes.map(([id, t]) => h('button', { class: mode === id ? 'on' : '', 'aria-pressed': mode === id ? 'true' : 'false', onClick: () => { mode = id; paint(); } }, t))) : null);
+    mount(top,
+      left && !rebuild ? h('p', { class: 'sch-warnline soft' }, `👋 ${left === 1 ? 'שיבוץ אחד של מי שכבר לא בצוות מתפנה' : `${left} שיבוצים של מי שכבר לא בצוות מתפנים`} למישהו אחר.`) : null,
+      rebuild ? h('p', { class: 'sch-warnline' }, `כל השיבוצים ${P.fillFrom === D.ws ? 'של השבוע' : 'מהמשמרת הבאה והלאה'} יימחקו, והכול ייבנה מההתחלה.`) : null);
+    people.el.hidden = sum.hidden = none;
+    people.show(P.load);
+    if (past) mount(result, empty('🕰️', 'השבוע הזה כבר מאחורינו. אפשר לשבץ רק מהיום והלאה.'));
+    else if (nobody) mount(result, empty('👥', 'אין עדיין את מי לשבץ. מוסיפים את הצוות, והשיבוץ עושה את השאר.', h('button', { class: 'btn primary', onClick: () => ctx.addTeam({ back: true }) }, '+ אנשים לצוות')));
+    else if (full) mount(result, empty('👌', 'הכול כבר משובץ, אין מקומות חסרים בשבוע הזה.'));
+    else mount(result, words(P), P.short && shortage(P.short),
+      nothing && !P.missing.length ? null : [h('div', { class: 'tm-k' }, 'מה ייכנס לסידור'), days(P)],
+      P.prefT ? h('p', { class: 'muted' }, `🟢 ${P.prefH} מתוך ${P.prefT} בקשות "מעדיף" מתקיימות.`) : null,
+      h('p', { class: 'muted sch-auto-foot' }, 'שומרים על "לא יכול", משמרת אחת ביום ו-8 שעות מנוחה, ומשתדלים להשאיר יום חופשי. אחרי השיבוץ אפשר לשנות הכול ביד.'));
+    const [a, b] = headline(P, rebuild);
+    mount(sum, h('b', a), h('span', { class: P.missingSlots ? 'miss' : 'ok' }, ` · ${b}`),
+      h('small', P.short ? `${P.short.people === 1 ? 'חסר בערך איש צוות אחד' : `חסרים בערך ${P.short.people} אנשים`}, מה אפשר לעשות?` : P.missingSlots ? 'איפה חסר, ולמה?' : 'לראות מי באיזה יום'));
+    if (applyBtn) { applyBtn.disabled = nothing; applyBtn.textContent = nothing ? 'אין מה לשבץ' : 'לשבץ'; }
+  }
+  const off = ctx.store.on(['assign', 'employees', 'shiftTypes', 'avail'], () => paint());
   const m = modal({
-    title: '✨ שיבוץ אוטומטי', wide: true, body,
-    actions: [{ label: 'ביטול', kind: 'ghost' }, { label: 'החלה ✓', kind: 'gold', onClick: () => { if (P && (P.adds.length || P.removes.length)) applyPlan(ctx, P); } }],
+    title: '✨ שיבוץ אוטומטי', wide: true, body, onClose: () => { off(); clearTimeout(timer); },
+    actions: [{ label: 'ביטול', kind: 'ghost' }, { label: 'לשבץ', kind: 'gold', onClick: () => { const P = compute(); if (P.adds.length || P.removes.length) applyPlan(ctx, P); } }],
   });
   applyBtn = m.el.querySelector('.modal-actions .btn.gold');
   paint();

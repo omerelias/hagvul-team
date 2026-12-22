@@ -7,32 +7,49 @@ const { h, toast, modal, formDialog, confirmDialog } = ui;
 
 const JOBS = ['אופה', 'בצקים', 'קופה', 'דלפק', 'ניקיון', 'משלוחים', 'אחראי משמרת'];
 
+// How many shifts a week, in words. Empty = 6, as the schedule counts it (maxOf in schedule/data.js).
+export const maxText = e => { const v = e.maxShifts; return v === '' || v == null ? '' : Number(v) < 1 ? 'לא בסידור' : `עד ${ui.plural(Math.floor(Number(v)), 'משמרת אחת', 'משמרות')}`; };
+const phoneNote = (p, id) => {
+  if (!String(p || '').trim()) return '';
+  if (!ui.phoneOk(p)) return 'המספר לא נראה שלם';
+  const o = employees().find(x => x.id !== id && ui.normPhone(x.phone) === ui.normPhone(p));
+  return o ? `זה גם המספר של ${o.name}` : '';
+};
+
 export async function editEmployee(e, { self = false } = {}) {
   // a staff member edits only their own name and phone; managers edit everything
   const full = isManager();
   const mine = !!(e && me() && e.id === me().id);
+  const PHONE_HINT = full ? 'לכאן נשלחות המשמרות בווצאפ' : 'כדי שאפשר יהיה לשלוח לך את המשמרות', hint = h('span', PHONE_HINT);
   const fields = [
     { key: 'name', label: 'שם', value: e && e.name, required: true, autofocus: !e },
-    { key: 'phone', label: 'טלפון (לווצאפ)', type: 'tel', dir: 'ltr', value: e && e.phone, placeholder: '050-0000000' },
+    { key: 'phone', label: 'טלפון (לווצאפ)', type: 'tel', dir: 'ltr', value: e && e.phone, placeholder: '050-0000000', hint },
   ];
   if (full) fields.push(
-    { key: 'role', label: 'הרשאה', type: 'select', value: e ? e.role : 'staff', options: [{ value: 'staff', label: 'צוות' }, { value: 'manager', label: 'מנהל/ת (סידור, ספקים, הגדרות)' }] },
+    { key: 'role', label: 'הרשאה', type: 'select', value: e ? e.role : 'staff', options: [{ value: 'staff', label: 'צוות' }, { value: 'manager', label: 'ניהול (סידור, ספקים, הגדרות)' }] },
     { key: 'jobs', label: 'תפקידים', type: 'chips', value: e ? e.jobs : [], options: JOBS.map(j => ({ value: j, label: j })) },
-    { key: 'maxShifts', label: 'מקסימום משמרות בשבוע', type: 'number', value: e ? e.maxShifts ?? '' : '', half: true, hint: 'ריק = בלי הגבלה' });
-  const v = await formDialog(self ? 'הפרטים שלי' : e ? 'עריכת עובד/ת' : 'עובד/ת חדש/ה', fields, {
-    extra: e && full && !mine ? h('button', { class: 'btn danger ghost', onClick: async ev => {
+    { key: 'maxShifts', label: 'מקסימום משמרות בשבוע', type: 'number', value: e ? e.maxShifts ?? '' : '', half: true, hint: 'ריק = עד 6 · 0 = לא בסידור' });
+  const asked = formDialog(self ? 'הפרטים שלי' : e ? `הפרטים של ${e.name}` : 'הוספה לצוות', fields, {
+    extra: e && full && !mine ? h('button', { class: 'btn danger ghost set-remove', onClick: async ev => {
       const sheetX = ev.currentTarget.closest('.modal').querySelector('.modal-head .icon-btn');
-      if (await confirmDialog(`להסיר את ${e.name} מהצוות? הטלפון שלו/ה יתנתק מיד. ההיסטוריה נשמרת.`, { danger: true, ok: 'הסרה' })) {
-        store.update('employees', e.id, { active: false }); forget(e.id); sheetX.click(); toast(`${e.name} הוסר/ה מהצוות`);
+      if (await confirmDialog(`להסיר את ${e.name} מהצוות? הטלפון יתנתק מיד. ההיסטוריה נשמרת.`, { danger: true, ok: 'הסרה' })) {
+        store.update('employees', e.id, { active: false }); forget(e.id); sheetX.click(); toast(`${e.name} כבר לא בצוות`);
       }
     } }, 'הסרה מהצוות') : null,
   });
+  // a number that looks wrong is pointed out, and can still be saved
+  const inp = hint.closest('label').querySelector('input');
+  const check = () => { const t = phoneNote(inp.value, e && e.id); hint.textContent = t || PHONE_HINT; hint.className = t ? 'set-bad' : ''; };
+  inp.addEventListener('change', check); inp.addEventListener('input', () => { if (hint.className) check(); });
+  if (e && e.phone) check();
+  const v = await asked;
   if (!v) return null;
   // the last manager can't take away their own keys
-  if (full && mine && v.role !== 'manager' && !employees().some(x => x.id !== e.id && x.role === 'manager')) { v.role = 'manager'; toast('נשאר/ת מנהל/ת: חייב להיות לפחות מנהל אחד', { kind: 'warn' }); }
+  if (full && mine && v.role !== 'manager' && !employees().some(x => x.id !== e.id && x.role === 'manager')) { v.role = 'manager'; toast('הניהול נשאר אצלך: חייב להיות לפחות מנהל אחד', { kind: 'warn' }); }
   const saved = e ? store.update('employees', e.id, ui.changedFields(e, v)) : store.put('employees', { active: true, color: ui.colorFor(v.name), role: 'staff', jobs: [], ...v });
-  if (!saved) { toast('העובד/ת כבר לא ברשימה', { kind: 'warn' }); return null; }
-  toast(e ? 'נשמר' : `${saved.name} נוסף/ה לצוות 🎉`, { kind: 'ok' });
+  if (!saved) { toast('השם הזה כבר לא ברשימת הצוות', { kind: 'warn' }); return null; }
+  if (v.phone && !ui.phoneOk(v.phone)) toast('נשמר. כדאי לבדוק את הטלפון, הוא לא נראה שלם', { kind: 'warn', ms: 5000 });
+  else toast(e ? 'נשמר' : `${saved.name} בצוות 🎉`, { kind: 'ok' });
   if (!e && store.mode !== 'local') setTimeout(() => inviteSheet(saved), 250); // the natural next step
   return saved;
 }
