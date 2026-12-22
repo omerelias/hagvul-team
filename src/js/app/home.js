@@ -50,7 +50,7 @@ function startCard(ctx) {
     { t: 'מספרי טלפון', s: noPhone ? (noPhone === 1 ? 'חסר אחד' : `חסרים ${noPhone}`) : 'יש לכולם', done: !noPhone, b: 'להשלים', go: () => addTeam() },
     { t: 'לשבץ ולשלוח את השבוע הראשון', s: planned.length ? `${ui.plural(planned.length, 'שיבוץ אחד מוכן', 'שיבוצים מוכנים')}, נשאר לשלוח` : 'השיבוץ האוטומטי עושה את רוב העבודה', done: false, b: planned.length ? 'לשלוח' : 'לשבץ', go: toWeek },
   ];
-  const next = steps.find(x => !x.done);
+  const next = planned.length ? steps[3] : steps.find(x => !x.done); // the run asks for a missing number itself
   return { order: 9, el: h('div', { class: 'card m-team tm-start' },
     h('div', { class: 'card-head' }, h('h3', 'מתחילים לעבוד עם הסידור'), h('span', { class: 'tm-count num' }, `${steps.filter(x => x.done).length}/4`)),
     h('div', { class: 'tm-steps' }, steps.map((x, i) => h(x === next ? 'div' : 'button', { class: 'tm-step' + (x.done ? ' done' : '') + (x === next ? ' next' : ''), onClick: x === next ? null : x.go },

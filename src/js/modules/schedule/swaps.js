@@ -45,7 +45,7 @@ export async function takeSwap(ctx, sw) {
   if (inThatShift(ctx, sw, me.id)) { toast('כבר יש לך את המשמרת הזו', { kind: 'warn' }); return; }
   const c = evalCand(D, me, sw.date, st);
   // the taker reads it about themselves ("you marked", not "he/she asked")
-  const hard = c.issues.filter(i => i.k !== 'max').map(i => (i.k === 'no' ? 'סימנת "לא יכול" במשמרת הזו' : i.k === 'day' ? i.t.replace(/^כבר ב/, 'יש לך כבר ') : i.t));
+  const hard = c.issues.filter(i => i.k !== 'max').map(i => (i.k === 'no' ? 'סימנת "אי אפשר" במשמרת הזו' : i.k === 'day' ? i.t.replace(/^כבר ב/, 'יש לך כבר ') : i.t));
   if (hard.length && !(await confirmDialog(`שימו לב: ${hard.join(' · ')}. לקחת בכל זאת?`, { ok: 'לקחת בכל זאת' }))) return;
   const now = ctx.store.get('swaps', sw.id);
   if (!now || now.status !== 'open') { toast('מישהו הקדים אותך'); return; }
@@ -117,7 +117,7 @@ export function viewSwaps(el, ctx) {
     h('button', { class: 'btn ghost sm', onClick: () => rejectSwap(ctx, sw) }, 'דחייה')]))));
   el.append(section('מחפשים מי יחליף', open.length ? open.map(sw => swapCard(ctx, sw, [
     inThatShift(ctx, sw, me.id) ? h('span', { class: 'mn-st' }, 'יש לך אותה כבר') : h('button', { class: 'btn gold sm', onClick: () => takeSwap(ctx, sw) }, 'אני אקח'),
-    mgr ? h('button', { class: 'btn ghost sm', onClick: () => { ctx.store.update('swaps', sw.id, { status: 'cancelled' }); toast('הבקשה נסגרה'); } }, 'סגירה') : null]))
+    mgr ? h('button', { class: 'btn ghost sm', onClick: () => { ctx.store.update('swaps', sw.id, { status: 'cancelled' }); toast('הבקשה נסגרה'); openSwap(ctx, sw.id); } }, 'סגירה') : null]))
     : card(empty('swap', 'אין כרגע בקשות החלפה.'))));
   if (mine.length) el.append(section('שלי', mine.map(sw => swapCard(ctx, sw, [
     sw.status === 'open' ? h('span', { class: 'mn-st warn' }, 'פתוחה') : h('span', { class: 'mn-st info' }, sw.fromEmp === me.id ? 'ממתין לאישור' : 'לקחת · ממתין לאישור'),

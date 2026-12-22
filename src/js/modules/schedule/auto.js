@@ -33,8 +33,9 @@ function headline(P, rebuild) {
 }
 
 // like: start from the people of the week before (offered on the home screen and here)
-export function openAuto(ctx, ws, { like = false } = {}) {
+export function openAuto(ctx, ws, { like = false, onCancel = null } = {}) {
   if (!ctx.isManager()) return;
+  let applied = false;
   let mode = like ? 'like' : 'fill', timer = null, applyBtn = null;
   const why = new Set(); // which empty places show their reason
   const people = peopleBox(ctx, () => { clearTimeout(timer); timer = setTimeout(paint, 60); });
@@ -94,8 +95,8 @@ export function openAuto(ctx, ws, { like = false } = {}) {
     else if (full) mount(result, empty('checks', 'הכול כבר משובץ, אין מקומות חסרים בשבוע הזה.'));
     else mount(result, words(P), P.short && shortage(P.short),
       nothing && !P.missing.length ? null : [h('div', { class: 'tm-k' }, 'מה ייכנס לסידור'), days(P)],
-      P.prefT ? h('p', { class: 'muted tm-pref' }, h('i', { class: 'sch-pref' }), `${P.prefH} מתוך ${P.prefT} בקשות "מעדיף" מתקיימות.`) : null,
-      h('p', { class: 'muted sch-auto-foot' }, 'שומרים על "לא יכול", משמרת אחת ביום ו-8 שעות מנוחה, ומשתדלים להשאיר יום חופשי. אחרי השיבוץ אפשר לשנות הכול ביד.'));
+      P.prefT ? h('p', { class: 'muted tm-pref' }, h('i', { class: 'sch-pref' }), `${P.prefH} מתוך ${P.prefT} בקשות "עדיף" מתקיימות.`) : null,
+      h('p', { class: 'muted sch-auto-foot' }, 'שומרים על "אי אפשר", משמרת אחת ביום ו-8 שעות מנוחה, ומשתדלים להשאיר יום חופשי. אחרי השיבוץ אפשר לשנות הכול ביד.'));
     const [a, b] = headline(P, rebuild);
     mount(sum, h('b', a), h('span', { class: P.missingSlots ? 'miss' : 'ok' }, b ? ` · ${b}` : ''),
       h('small', P.short ? `${P.short.people === 1 ? 'חסר בערך איש צוות אחד' : `חסרים בערך ${P.short.people} אנשים`}, מה אפשר לעשות?` : P.missingSlots ? 'איפה חסר, ולמה?' : 'לראות מי באיזה יום'));
@@ -103,8 +104,8 @@ export function openAuto(ctx, ws, { like = false } = {}) {
   }
   const off = ctx.store.on(['assign', 'employees', 'shiftTypes', 'avail'], () => paint());
   const m = modal({
-    title: 'שיבוץ אוטומטי', wide: true, body, onClose: () => { off(); clearTimeout(timer); },
-    actions: [{ label: 'ביטול', kind: 'ghost' }, { label: 'לשבץ', kind: 'gold', onClick: () => { const P = compute(); if (P.adds.length || P.removes.length) applyPlan(ctx, P); } }],
+    title: 'שיבוץ אוטומטי', wide: true, body, onClose: () => { off(); clearTimeout(timer); if (onCancel && !applied) onCancel(); },
+    actions: [{ label: 'ביטול', kind: 'ghost' }, { label: 'לשבץ', kind: 'gold', onClick: () => { const P = compute(); if (P.adds.length || P.removes.length) { applied = true; applyPlan(ctx, P); } } }],
   });
   applyBtn = m.el.querySelector('.modal-actions .btn.gold');
   paint();

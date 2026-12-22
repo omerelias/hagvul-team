@@ -11,7 +11,7 @@ import { shortNames } from './parts.js';
 const { h, plural } = ui;
 const open = new Set(); // whose shifts are unfolded; survives a repaint
 
-const KNOWS = { seen: 'אישרו שראו את זה', told: 'ההודעה נשלחה', group: 'נשלח בקבוצה', changed: 'השתנה מאז ההודעה האחרונה', note: 'ההערה לשבוע חדשה', new: 'עוד לא נשלחה הודעה' };
+const KNOWS = { seen: 'אישרו שראו את זה', told: 'ההודעה נשלחה', group: 'נשלח בקבוצה', changed: 'השתנה מאז ההודעה האחרונה', note: 'ההודעה לצוות חדשה', new: 'עוד לא נשלחה הודעה' };
 
 export function peopleView(ctx, D) {
   const all = weekShifts(ctx, D.ws), names = shortNames(D), today = ui.todayISO();

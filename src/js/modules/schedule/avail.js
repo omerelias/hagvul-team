@@ -16,7 +16,7 @@ const LS = 'hg2:draft:avail:';
 const place = (ctx, d) => LS + d.key + ':' + ((ctx.me() || {}).id || '');
 function keepDraft(ctx, d) {
   try {
-    if (d.dirty) localStorage.setItem(place(ctx, d), JSON.stringify({ marks: d.marks, note: d.note, base: d.base }));
+    if (d.dirty) localStorage.setItem(place(ctx, d), JSON.stringify({ marks: d.marks, from: d.from, note: d.note, base: d.base }));
     else localStorage.removeItem(place(ctx, d));
   } catch { /* storage is full or blocked: it stays in memory */ }
 }
@@ -26,32 +26,33 @@ function savedDraft(at) {
     return JSON.parse(localStorage.getItem(at) || 'null');
   } catch { return null; }
 }
-// base: when the version it started from was handed in ('' = nothing was handed in yet)
+// base: when the version it started from was handed in ('' = nothing was handed in yet); from: the marks it started from
 function getDraft(ctx, ws, empId) {
   const key = `${ws}_${empId}`, at = place(ctx, { key });
   const doc = ctx.store.get('avail', key) || {};
   let d = S.drafts.get(at);
   const kept = d ? null : savedDraft(at);
-  if (kept) { d = { key, ws, empId, marks: { ...(kept.marks || {}) }, note: String(kept.note || ''), base: kept.base || '', dirty: true }; S.drafts.set(at, d); }
-  if (!d || !d.dirty) { d = { key, ws, empId, marks: { ...(doc.marks || {}) }, note: doc.note || '', base: doc.submittedAt || '', dirty: false }; S.drafts.set(at, d); }
+  if (kept) { d = { key, ws, empId, marks: { ...(kept.marks || {}) }, from: kept.from || null, note: String(kept.note || ''), base: kept.base || '', dirty: true }; S.drafts.set(at, d); }
+  if (!d || !d.dirty) { d = { key, ws, empId, marks: { ...(doc.marks || {}) }, from: { ...(doc.marks || {}) }, note: doc.note || '', base: doc.submittedAt || '', dirty: false }; S.drafts.set(at, d); }
   return d;
 }
-const MARK = { '': ['', 'אפשר'], no: ['x', 'לא יכול'], prefer: ['star', 'מעדיף'] };
+const MARK = { '': ['', 'אפשר'], no: ['x', 'אי אפשר'], prefer: ['star', 'עדיף'] };
 const state = (kind, text, sign) => h('span', { class: 'mn-st ' + kind }, sign && icon(sign), text);
 const NEXT = { '': 'no', no: 'prefer', prefer: '' };
 let mineOpen = false; // a manager's own grid is folded until asked for
 
-// Handing in. Returns how to take it back.
-function handIn(ctx, ws, empId, { marks, note }) {
-  const id = `${ws}_${empId}`, was = ctx.store.get('avail', id);
+// Handing in. Returns how to take it back. from: a mark somebody else changed since then, and this person didn't, stays.
+function handIn(ctx, ws, empId, { marks, from, note }) {
+  const id = `${ws}_${empId}`, was = ctx.store.get('avail', id), now = (was || {}).marks || {};
+  if (from) for (const k of new Set([...Object.keys(now), ...Object.keys(from)])) if ((now[k] || '') !== (from[k] || '') && (marks[k] || '') === (from[k] || '')) { if (now[k]) marks[k] = now[k]; else delete marks[k]; }
   ctx.store.put('avail', { ...was, id, weekStart: ws, empId, marks, note, submittedAt: new Date().toISOString(), submittedBy: (ctx.me() || {}).name || '' });
   ui.haptic(20);
   return () => ctx.store.update('avail', id, { marks: (was || {}).marks || {}, note: (was || {}).note || '', submittedAt: (was || {}).submittedAt || '' });
 }
 // "no limits" in one tap, here and from the home screen. A note that was already written goes along.
 export function noLimits(ctx, ws, empId) {
-  const dr = getDraft(ctx, ws, empId), kept = { marks: dr.marks, note: dr.note, base: dr.base, dirty: dr.dirty };
-  const back = handIn(ctx, ws, empId, { marks: {}, note: dr.note.trim() });
+  const dr = getDraft(ctx, ws, empId), kept = { marks: dr.marks, from: dr.from, note: dr.note, base: dr.base, dirty: dr.dirty };
+  const back = handIn(ctx, ws, empId, { marks: {}, from: dr.from, note: dr.note.trim() });
   dr.dirty = false; keepDraft(ctx, dr);
   toast('קיבלנו: אין מגבלות. תודה', { kind: 'ok', ms: 6000, action: 'ביטול', onAction: () => { back(); Object.assign(dr, kept); keepDraft(ctx, dr); } });
 }
@@ -108,7 +109,7 @@ function grid(ctx, ws, who, types, paint, pick) {
   const paintStat = () => {
     const vals = Object.values(dr.marks), no = vals.filter(v => v === 'no').length, pr = vals.filter(v => v === 'prefer').length;
     mount(stat, dr.dirty ? state('warn', sent ? 'יש שינויים שלא נשלחו' : 'עוד לא נשלח') : sent ? state('ok', `הוגש ${ui.fmtDateTime(doc.submittedAt)}`, 'check') : pub || own && ctx.isManager() ? null : state('', 'עוד לא הוגש'),
-      no || pr ? h('span', { class: 'muted' }, [no && `לא יכול ${no}`, pr && `מעדיף ${pr}`].filter(Boolean).join(' · ')) : null);
+      no || pr ? h('span', { class: 'muted' }, [no && `אי אפשר: ${no}`, pr && `עדיף: ${pr}`].filter(Boolean).join(' · ')) : null);
     after.hidden = !own || !sent || dr.dirty;
   };
   const dirty = () => { dr.dirty = true; keepDraft(ctx, dr); paintStat(); };
@@ -118,6 +119,7 @@ function grid(ctx, ws, who, types, paint, pick) {
     const v = dr.marks[k] || '', b = cells[k];
     b.className = 'sch-av-cell' + (v ? ' ' + v : '') + (b.disabled ? ' past' : '');
     mount(b, v ? icon(MARK[v][0], 'sch-av-e') : null, h('small', MARK[v][1]));
+    b.setAttribute('aria-label', `${b.dataset.at}: ${MARK[v][1]}`);
   };
   box.append(h('div', { class: 'sch-av-corner' }), ...types.map(st => withC(h('div', { class: 'sch-av-h' }, h('span', { class: 'sch-av-k' }, shiftIcon(st), h('b', st.name)), hrsEl(hoursIn(st, days)[0].st)), st.color)));
   for (const d of days) {
@@ -130,7 +132,7 @@ function grid(ctx, ws, who, types, paint, pick) {
     for (const st of types) {
       const k = d + '|' + st.id, x = works.get(k), label = `${ui.DAYS[ui.dayOfWeek(d)]}, ${st.name}`;
       if (x) { box.append(withC(h('button', { class: 'sch-av-cell mn-av-mine' + (gone ? ' past' : ''), 'aria-label': `${label}: ${own ? 'המשמרת שלך' : 'במשמרת'}`, onClick: () => openShiftSheet(ctx, d, at(st, d)) }, h('span', { class: 'sch-av-e' }, shiftIcon(x.st)), h('small', own ? 'שלך' : 'במשמרת')), st.color)); continue; }
-      const b = cells[k] = h('button', { class: 'sch-av-cell', disabled: gone, 'aria-label': label, onClick: () => {
+      const b = cells[k] = h('button', { class: 'sch-av-cell', disabled: gone, dataset: { at: label }, onClick: () => {
         const v = NEXT[dr.marks[k] || ''];
         if (v) dr.marks[k] = v; else delete dr.marks[k];
         paintCell(k); b.classList.add('tap'); ui.haptic(8); dirty();
@@ -143,7 +145,7 @@ function grid(ctx, ws, who, types, paint, pick) {
   const note = h('textarea', { rows: 2, placeholder: 'משהו שחשוב לדעת? למשל: ביום שני יש לי מבחן, בחמישי רק עד 20:00', onInput: ev => { dr.note = ev.target.value; dirty(); } });
   note.value = dr.note;
   const submit = () => {
-    handIn(ctx, ws, who.id, { marks: { ...dr.marks }, note: dr.note.trim() });
+    handIn(ctx, ws, who.id, { marks: { ...dr.marks }, from: dr.from, note: dr.note.trim() });
     dr.dirty = false; keepDraft(ctx, dr);
     if (own) { toast('קיבלנו, תודה', { kind: 'ok' }); return; }
     // in someone's name: straight on to the next one who did not answer
@@ -157,7 +159,7 @@ function grid(ctx, ws, who, types, paint, pick) {
     sent || pub ? null : h('div', { class: 'mn-av-quick' },
       h('button', { class: 'btn ghost', onClick: () => { if (own) noLimits(ctx, ws, who.id); else { dr.marks = {}; submit(); } } }, own ? 'אין לי מגבלות' : 'אין מגבלות'),
       before ? h('button', { class: 'btn ghost', onClick: () => { dr.marks = { ...before }; dirty(); for (const k in cells) paintCell(k); toast('מילאנו כמו בשבוע שעבר. נשאר רק להגיש'); } }, 'כמו בשבוע שעבר') : null),
-    h('p', { class: 'muted sch-av-help' }, 'כל לחיצה על משבצת מחליפה: אפשר, לא יכול, מעדיף. לחיצה על היום מסמנת את כולו.'),
+    h('p', { class: 'muted sch-av-help' }, 'כל לחיצה על משבצת מחליפה: אפשר, אי אפשר, עדיף. לחיצה על היום מסמנת את כולו.'),
     box,
     h('label', { class: 'field sch-av-note' }, h('span', { class: 'field-label' }, 'הערה'), note),
     h('button', { class: 'btn primary big', onClick: submit }, sent ? 'עדכון ההגשה' : 'הגשה'), after);

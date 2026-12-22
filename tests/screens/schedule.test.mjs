@@ -137,7 +137,7 @@ test('two people take the same shift: the first gets it, the second is told and 
 test('a manager turns a swap down, closes one, or takes one', async () => {
   await dana.go('schedule/swaps'); await swap(dana, 'תור לרופא').getByText('דחייה').click();
   await until(async () => (await swapRow('תור לרופא')).status === 'open', 'open again'); await dana.page.locator('.mn-swap .btn', { hasText: 'לספר לאבי' }).waitFor(); await closeSheet(dana);
-  await swap(dana, 'תור לרופא').getByText('סגירה').click(); await until(async () => (await swapRow('תור לרופא')).status === 'cancelled', 'closed');
+  await swap(dana, 'תור לרופא').getByText('סגירה').click(); await until(async () => (await swapRow('תור לרופא')).status === 'cancelled', 'closed'); await dana.page.locator('.mn-swap .btn', { hasText: 'לספר ליוסי' }).waitFor(); await closeSheet(dana);
   assert.ok(await b.row('assign', key(add(W[2], 1), 'morning', 'yossi')));
   await ask(yossi, 2, 'טיול'); await swap(dana, 'טיול').getByText('אני אקח').click();
   await until(() => b.row('assign', key(add(W[2], 2), 'morning', 'dana')), 'the shift at dana\'s, no approval needed'); assert.equal(await b.row('assign', key(add(W[2], 2), 'morning', 'yossi')), null);

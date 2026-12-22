@@ -2,7 +2,7 @@
 import * as ui from '../../ui/index.js';
 import { openCalendar } from './calendar.js';
 import { S, getTypes, isPub, liveSwap, swapAhead, weekDoc } from './data.js';
-import { confirmSeen, hoursOf, standing } from './knows.js';
+import { confirmSeen, hoursOf, known, standing } from './knows.js';
 import { myShifts, weeksAhead, withWhom } from './mates.js';
 import { mySwapsCard, onlySwaps, swapWords } from './my-swaps.js';
 import { andList, hrsEl, shiftIcon, withC } from './parts.js';
@@ -51,7 +51,7 @@ export function myWeekCard(ctx, { here = null } = {}) {
   };
   const line = (tag, kind, x, was) => h('div', { class: 'mn-diff ' + kind }, h('span', { class: 'mn-diff-k' }, tag), h('span', { class: 'mn-diff-t' }, brief(x.date, x.st)), was ? h('small', { class: 'muted' }, 'היה ', hrsEl(was)) : null);
   return h('div', { class: 'card m-schedule mn-week' + (changed ? ' changed' : here ? ' slim' : '') },
-    h('div', { class: 'mn-week-t' }, h('h3', changed ? 'המשמרות שלך השתנו' : r.state === 'note' ? 'יש הערה חדשה לסידור' : 'הסידור שלך מוכן'), here ? null : h('span', { class: 'muted' }, when(ws))),
+    h('div', { class: 'mn-week-t' }, h('h3', changed ? 'המשמרות שלך השתנו' : r.state === 'note' ? 'יש הודעה חדשה לצוות' : 'הסידור שלך מוכן'), here ? null : h('span', { class: 'muted' }, when(ws))),
     changed ? [added.map(x => line('נוספה', 'add', x)), moved.map(x => line('שונתה', 'mov', x, x.was)), gone.map(x => line('ירדה', 'rem', x)),
       list.length ? null : h('p', { class: 'muted' }, `אין לך משמרות ${when(ws)}.`)]
       : here ? null : h('div', { class: 'mn-brief' }, list.map(({ a, st }) => h('div', null, brief(a.date, st)))),
@@ -98,6 +98,8 @@ function weekBody(ctx, ws, { withNote = true } = {}) {
 function notYet(ctx, ws) {
   const me = ctx.me() || {}, sent = (ctx.store.get('avail', `${ws}_${me.id}`) || {}).submittedAt, over = ui.addDays(ws, 6) < ui.todayISO();
   if (over) return h('div', { class: 'card mn-empty' }, h('h3', 'הסידור של השבוע הזה לא פורסם'));
+  if (!ctx.isManager() && (known(ctx, ws, me.id) || {}).heard) return h('div', { class: 'card mn-empty' }, h('div', { class: 'mn-empty-e' }, icon('calendar-clock')), h('h3', 'הסידור חזר לעריכה'),
+    h('p', { class: 'muted' }, 'המשמרות שקיבלת עוד עשויות להשתנות. כשהסידור יהיה סופי הוא יופיע כאן.'));
   return h('div', { class: 'card mn-empty' }, h('div', { class: 'mn-empty-e' }, icon('calendar-clock')), h('h3', 'הסידור עוד לא פורסם'),
     h('p', { class: 'muted' }, ctx.isManager() ? 'השבוע הזה עוד טיוטה. אחרי הפרסום המשמרות שלך יופיעו כאן.' : 'אחרי הפרסום המשמרות שלך יופיעו כאן.'),
     ctx.isManager() || !getTypes(ctx).length ? null : sent ? h('p', { class: 'mn-seen' }, icon('check'), 'האילוצים שלך התקבלו') : h('button', { class: 'btn primary', onClick: () => { S.availWs = ws; ctx.nav('schedule/avail'); } }, 'להגשת אילוצים'));

@@ -3,7 +3,7 @@
 import * as ui from '../../ui/index.js';
 import { openAuto } from './auto.js';
 import { S, buildData, weekDoc } from './data.js';
-import { weekStatus } from './knows.js';
+import { appOnly, weekStatus } from './knows.js';
 import { viewMine } from './mine.js';
 import { toNames, weekNav } from './parts.js';
 import { openPersonal } from './personal.js';
@@ -74,11 +74,11 @@ function statusLine(ctx, D, pub) {
     act = [auto, D.week.length ? btn('פרסום', 'primary', () => openPublish(ctx, ws)) : null];
   } else if (s.changed.length) {
     const moved = s.changed.filter(r => r.state === 'changed');
-    st = 'changed'; title = moved.length ? 'השתנה ' + toNames(D, moved, 3) : 'ההערה לשבוע חדשה'; sub = heard; below = auto;
+    st = 'changed'; title = moved.length ? 'השתנה ' + toNames(D, moved, 3) : 'ההודעה לצוות חדשה'; sub = heard; below = auto;
     act = btn('לעדכן', 'wa', () => openPersonal(ctx, ws, { only: s.changed.map(r => r.e.id) }));
   } else if (s.waiting.length) {
     st = 'waiting'; title = 'פורסם'; below = auto;
-    sub = s.heard ? heard : `נשאר לשלוח ${plural(s.total, 'הודעה אחת', 'הודעות')}`;
+    sub = appOnly(ctx, ws, s) ? `באפליקציה · ${s.heard} מתוך ${s.total} אישרו` : s.heard ? heard : `נשאר לשלוח ${plural(s.total, 'הודעה אחת', 'הודעות')}`;
     act = btn(s.heard ? 'להמשיך לשלוח' : 'לשלוח לצוות', 'wa', () => openPersonal(ctx, ws));
   } else {
     st = 'known'; title = s.total ? 'כולם יודעים' : 'פורסם'; sub = miss ? missText(miss) : ''; act = auto;

@@ -84,6 +84,8 @@
 .m-schedule .mn-ask-row:last-child{border-bottom:none}
 .m-schedule .mn-ask-row b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .m-schedule .mn-ask-row .btn{flex:none;min-height:42px;padding:0 16px;font-size:14px}
+.m-schedule .mn-sent{display:flex;align-items:center;gap:8px;margin:-2px 0 4px;font-size:15px}
+.m-schedule .mn-ask-row+.mn-sent{padding-bottom:8px}
 
 /* calendar */
 .m-schedule .mn-cal-row{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:10px 0;border-bottom:1px solid var(--line)}

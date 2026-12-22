@@ -18,7 +18,7 @@ const still = { reducedMotion: 'reduce' }, IPHONE = 'Mozilla/5.0 (iPhone; CPU iP
 
 let b, dana, yossi, maya;
 before(async () => {
-  b = await bakery({ rows: [emp('avi', 'אבי', '050-0000001'), emp('noa', 'נועה', '050-0000002'), emp('tal', 'טל', ''), { col: 'employees', id: 'emp-gal', data: { name: 'גל', role: 'manager', active: true, jobs: [], phone: '050-0000003', maxShifts: 0 } },
+  b = await bakery({ rows: [emp('avi', 'אבי', '050-0000001'), emp('noa', 'נועה', '050-0000002'), emp('tal', 'טל', '050-0000004'), { col: 'employees', id: 'emp-gal', data: { name: 'גל', role: 'manager', active: true, jobs: [], phone: '050-0000003', maxShifts: 0 } },
     { col: 'weeks', id: W[1], data: { published: true, publishedAt: '2026-01-01T00:00:00.000Z', note: 'מגיעים רבע שעה לפני', 'told_emp-dana': '3sht-morning@06:00-14:00~2026-01-01T00:00:00.000Z~' } },
     shift(D(0), 'morning', 'yossi'), shift(D(0), 'morning', 'maya'), shift(D(0), 'morning', 'avi'), shift(D(2), 'night', 'yossi'), shift(D(4), 'evening', 'yossi'), shift(D(3), 'morning', 'dana'),
     shift(add(W[2], 1), 'morning', 'yossi'), // a draft: nobody but the manager may know

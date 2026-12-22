@@ -54,7 +54,7 @@ export function answers(ctx, ws, pick, paint) {
         const v = Object.values(d.marks || {}), no = v.filter(x => x === 'no').length, pr = v.filter(x => x === 'prefer').length;
         return h('div', { class: 'li sch-sub-li' }, h('button', { class: 'sch-sub-who', onClick: () => pick(e.id) }, avatar(e.name, e.color),
           h('div', { class: 'li-main' }, h('div', { class: 'li-title' }, e.name),
-            h('div', { class: 'li-sub' }, [no || pr ? [no && `לא יכול ${no}`, pr && `מעדיף ${pr}`].filter(Boolean).join(' · ') : 'בלי מגבלות', ui.relTime(d.submittedAt)].join(' · ')),
+            h('div', { class: 'li-sub' }, [no || pr ? [no && `אי אפשר: ${no}`, pr && `עדיף: ${pr}`].filter(Boolean).join(' · ') : 'בלי מגבלות', ui.relTime(d.submittedAt)].join(' · ')),
             d.note ? h('div', { class: 'mn-sub-note' }, d.note) : null)), h('span', { class: 'mn-st ok', role: 'img', 'aria-label': 'הוגש' }, icon('check')));
       })))));
 }

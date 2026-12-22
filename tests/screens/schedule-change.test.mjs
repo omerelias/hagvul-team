@@ -120,7 +120,7 @@ test('staff: who is with me, the note, the calendar, and asking for a swap', asy
   await open(maya, THU, 'לילה'); await maya.page.locator('text=הבקשה שלך אצל כל הצוות').waitFor(); await maya.page.locator('.ch-mate', { hasText: 'נועה' }).getByText('ווצאפ').click(); assert.match((await maya.opened()).pop(), /972524445566/);
   await until(() => dana.app((hg, i) => !!hg.store.get('swaps', i), sw.id), 'the request on the other phone');
   await dana.app((hg, i) => hg.store.update('swaps', i, { status: 'taken', toEmp: 'emp-tal' }), sw.id); await maya.page.locator('text=נמצאה החלפה: טל').waitFor();
-  await maya.page.locator('.modal >> text=ביטול הבקשה').click(); await until(async () => (await b.row('swaps', sw.id)).status === 'cancelled', 'cancelled'); await maya.page.waitForSelector('.sch-swap-box textarea');
+  await maya.page.locator('.modal >> text=ביטול הבקשה').click(); await until(async () => (await b.row('swaps', sw.id)).status === 'cancelled', 'cancelled'); await maya.page.locator('.mn-swap .btn', { hasText: 'לספר לטל' }).waitFor(); await close(maya); await open(maya, THU, 'לילה'); await maya.page.waitForSelector('.sch-swap-box textarea');
   assert.equal(await maya.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.modal-body')].every(e => e.scrollWidth <= e.clientWidth)), true);
   await close(maya);
 });

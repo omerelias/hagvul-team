@@ -11,6 +11,10 @@ import { dm, plural, weekLabel } from './time.js';
 import { canCopy, copyPrev, missing } from './week-copy.js';
 
 const { h, icon, mount, toast, modal } = ui;
+// "Is it in the group?" survives the phone closing the app while WhatsApp was in front. (hg2:draft: goes when the person changes, store.js)
+const LS = 'hg2:draft:group', HOLD = 12 * 3600e3;
+const savedAsk = ws => { try { const a = JSON.parse(localStorage.getItem(LS)); return a && a.ws === ws && Date.now() - a.at < HOLD ? a : null; } catch { return null; } };
+const saveAsk = a => { try { a ? localStorage.setItem(LS, JSON.stringify(a)) : localStorage.removeItem(LS); } catch { /* private mode */ } };
 
 function openEmpty(ctx, ws) {
   const alone = ctx.employees().length < 2, last = ui.addDays(ws, 6) < ui.todayISO();
@@ -92,17 +96,18 @@ export function openPublish(ctx, ws, { how: first } = {}) {
   // something else: then it is published, but nobody counts as told.
   const wentOut = ({ snap, note: n }) => {
     const same = snap === snapshot(ctx, ws);
+    saveAsk(null);
     markPublished(ctx, ws, { group: same, note: n });
     ui.haptic(20);
     toast(same ? 'הסידור פורסם ונשלח לקבוצה' : 'הסידור השתנה בזמן השליחה. כדאי לשלוח שוב', same ? { kind: 'ok' } : { kind: 'warn', ms: 6000 });
   };
-  const sentAs = kind => {
-    asking = { kind, snap: snapshot(ctx, ws), note: text() };
+  const sentAs = (kind, was) => {
+    asking = was || { ws, kind, snap: snapshot(ctx, ws), note: text(), at: Date.now() }; saveAsk(asking);
     mount(ask, h('div', { class: 'pub-ask-e' }, icon(kind === 'text' ? 'message' : 'image')), h('b', 'זה כבר בקבוצה?'),
       h('p', { class: 'muted' }, kind === 'text' ? 'בווצאפ בוחרים את הקבוצה ושולחים. אחרי שנשלח, מסמנים כאן והסידור מתפרסם.' : 'התמונה נשמרה במכשיר. שולחים אותה לקבוצה, ואז מסמנים כאן והסידור מתפרסם.'));
     main.hidden = true; ask.hidden = false; buttons();
   };
-  const notYet = () => { asking = null; main.hidden = false; ask.hidden = true; choices(); };
+  const notYet = () => { asking = null; saveAsk(null); main.hidden = false; ask.hidden = true; choices(); };
   const sendPicture = async () => {
     if (pic.failed()) pic.stale(0);
     const f = pic.now() || await pic.ready(); // ready long before the tap, unless something changed just now
@@ -121,13 +126,16 @@ export function openPublish(ctx, ws, { how: first } = {}) {
     if (asking) { wentOut(asking); return true; }
     if (how === 'each') {
       keepNote();
+      if (!isPub(ctx, ws) && !weekStatus(ctx, ws).waiting.length) { // back from being a draft, and nothing changed for anybody
+        markPublished(ctx, ws); ui.haptic(20); toast('הסידור פורסם. כולם כבר יודעים', { kind: 'ok' }); return true;
+      }
       const { only } = target(); // as it is now: a new note is news for everybody
       m.close(); openPersonal(ctx, ws, only ? { only } : {});
       return true;
     }
     if (how === 'group') { if (busy) return false; busy = true; try { return await sendPicture(); } finally { busy = false; } }
     const was = isPub(ctx, ws);
-    markPublished(ctx, ws, text() === base ? {} : { note: text() }); ui.haptic(20);
+    markPublished(ctx, ws, { how: 'app', ...(text() === base ? {} : { note: text() }) }); ui.haptic(20);
     toast(was ? 'נשמר' : 'הסידור פורסם. רואים אותו באפליקציה', { kind: 'ok' });
     return true;
   };
@@ -149,4 +157,6 @@ export function openPublish(ctx, ws, { how: first } = {}) {
   });
   const [backBtn, mainBtn] = m.el.querySelectorAll('.modal-actions .btn');
   status(); choices(); requestAnimationFrame(grow);
+  const open = savedAsk(ws);
+  if (open) { how = 'group'; choices(); sentAs(open.kind, open); }
 }

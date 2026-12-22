@@ -21,7 +21,7 @@ export function openShiftSheet(ctx, date, st0) {
       return h('div', { class: 'sch-swap-box' }, h('b', { class: found ? 'found' : 'open' }, found ? `נמצאה החלפה: ${firstName(ctx.empName(sw.toEmp))}` : 'הבקשה שלך אצל כל הצוות'),
         h('p', { class: 'muted' }, found ? 'מחכים לאישור של מנהל. עד אז המשמרת עדיין שלך.' : 'עד שתימצא החלפה, המשמרת עדיין שלך.'), sw.note ? h('div', { class: 'ch-note' }, ui.icon('note'), sw.note) : null,
         h('button', { class: 'btn primary', onClick: () => { m.close(); openSwap(ctx, sw.id); } }, found ? 'לבקש אישור' : 'למי עוד לשלוח?'),
-        h('button', { class: 'btn ghost', onClick: () => cancelSwap(ctx, sw.id) }, 'ביטול הבקשה'));
+        h('button', { class: 'btn ghost', onClick: () => { cancelSwap(ctx, sw.id); if (found) { m.close(); openSwap(ctx, sw.id); } } }, 'ביטול הבקשה'));
     }
     const ta = h('textarea', { rows: 2, placeholder: 'סיבה, אם רוצים', 'aria-label': 'סיבה, אם רוצים', onInput: ev => { reason = ev.target.value; } });
     ta.value = reason;

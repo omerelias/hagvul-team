@@ -2,17 +2,18 @@
 // guided run: one card, one tap a person, and on coming back "was it sent?". Only a yes counts as told (knows.js).
 import * as ui from '../../ui/index.js';
 import { openAuto } from './auto.js';
-import { getTypes, isPub, weekDoc } from './data.js';
+import { buildData, getTypes, isPub, weekDoc } from './data.js';
 import { iKnow, markPublished, markTold, restoreTold, toldNow, weekStatus } from './knows.js';
-import { smAvatar } from './parts.js';
+import { shortNames, smAvatar } from './parts.js';
 import { ahead, countText, howText, personalText, preview, squares, words } from './personal-text.js';
 import { firstName, plural } from './time.js';
 
-const { h, icon, mount, modal, empty, avatar } = ui;
+const { h, icon, mount, modal, toast, empty, avatar } = ui;
 const ORDER = { changed: 0, note: 1, new: 2, group: 3, told: 4, seen: 5 };
 
 // The open question survives the phone closing the app while WhatsApp was in front.
-const LS = 'hg:sch:asked', HOLD = 12 * 3600e3;
+// (hg2:draft: goes when the person changes, store.js)
+const LS = 'hg2:draft:asked', HOLD = 12 * 3600e3;
 const savedAsk = ws => { try { const a = JSON.parse(localStorage.getItem(LS)); return a && a.ws === ws && Date.now() - a.at < HOLD ? a : null; } catch { return null; } };
 const saveAsk = a => { try { a ? localStorage.setItem(LS, JSON.stringify(a)) : localStorage.removeItem(LS); } catch { /* private mode */ } };
 
@@ -22,7 +23,8 @@ export function openPersonal(ctx, ws, { only } = {}) {
   const draft = !isPub(ctx, ws);
   let scope = only && only.length ? new Set(only) : null;
   let picked = null, later = [], ask = savedAsk(ws), showMsg = false, showKnown = false, phoneOf = null, inApp = null;
-  let m = null, drawn = '', lastCard = '', waitBlur = false, timer = 0, sent = false;
+  let m = null, drawn = '', lastCard = '', waitBlur = false, timer = 0, sent = false, renewing = Promise.resolve();
+  const short = id => shortNames(buildData(ctx, ws))[id] || firstName((ctx.store.get('employees', id) || {}).name);
 
   const status = () => {
     const s = weekStatus(ctx, ws), inScope = r => !scope || scope.has(r.e.id);
@@ -36,7 +38,7 @@ export function openPersonal(ctx, ws, { only } = {}) {
   const away = e => !!inApp && !inApp.has(e.id);
   const invite = (e, bare) => (!bare && away(e) && e.role !== 'manager' && ui.phoneOk(e.phone) ? ctx.invites.link(e.id, 'schedule/week/' + ws) : null);
   const text = (r, bare) => personalText(ctx, ws, r, invite(r.e, bare));
-  const prepare = ids => ctx.invites.prepare(ids).then(() => { if (showMsg) refresh(true); }, () => {}); // only an open message shows it
+  const prepare = ids => renewing.then(() => ctx.invites.prepare(ids)).then(() => { if (showMsg) refresh(true); }, () => {}); // only an open message shows it
 
   // ---------- what a tap does ----------
   // our own taps redraw at once (a half-typed number is kept in `typed`); up = back to the card
@@ -44,9 +46,10 @@ export function openPersonal(ctx, ws, { only } = {}) {
   const open = (id, bare) => {
     const r = row(id); if (!r) return;
     ui.openWhatsApp(bare ? '' : r.e.phone, text(r, bare)); // first of all: iPhones only allow it straight from the tap
-    ask = { ws, id, at: Date.now(), said: { mark: r.mark, note: (weekDoc(ctx, ws) || {}).note }, again: !r.waiting, ready: false };
-    saveAsk(ask);
     if (!isPub(ctx, ws)) markPublished(ctx, ws); // the link in the message has to show something
+    const at = Date.now(); // a "got it" pressed from here on is newer than this message
+    ask = { ws, id, at, said: { mark: r.mark, note: (weekDoc(ctx, ws) || {}).note, at }, again: !r.waiting, ready: false };
+    saveAsk(ask);
     clearTimeout(timer); timer = setTimeout(() => { back(); }, 1300); // on a computer nobody "comes back"
   };
   const back = () => { if (ask && !ask.ready && !document.hidden && body.isConnected) { ask.ready = true; paint(); } };
@@ -55,6 +58,7 @@ export function openPersonal(ctx, ws, { only } = {}) {
     const r = row(id), same = r && said && r.state === 'seen' && r.mark === said.mark; // "got it" says more than "sent"
     if (r && !same) { before.set(id, toldNow(ctx, ws, id)); markTold(ctx, ws, id, said); }
     sent = true; iKnow(ctx, ws); later = later.filter(x => x !== id); settle(); ui.haptic(12);
+    if (r && !row(id)) toast(`סומן שנשלח ל${short(id)}`, { ms: 6000, action: 'ביטול', onAction: () => { notSent(id); refresh(true); } }); // no shifts any more: not in the list either
   };
   const notSent = id => { restoreTold(ctx, ws, id, before.get(id)); before.delete(id); pick(id); };
   const pick = id => { picked = id; later = later.filter(x => x !== id); showMsg = false; phoneOf = null; if (inApp && !inApp.has(id)) prepare([id]); };
@@ -69,7 +73,11 @@ export function openPersonal(ctx, ws, { only } = {}) {
     const save = () => {
       const v = inp.value.trim();
       if (!ui.phoneOk(v)) { err.textContent = v ? 'המספר לא נראה שלם' : 'צריך מספר טלפון'; inp.classList.add('bad'); inp.focus(); return; }
-      act(() => { ctx.store.update('employees', e.id, { phone: v }); typed.delete(e.id); pick(e.id); })();
+      act(() => {
+        const was = e.phone; ctx.store.update('employees', e.id, { phone: v }); typed.delete(e.id);
+        if (ctx.invites) renewing = ctx.invites.renew(e.id, was, v).then(gone => { if (gone && inApp) inApp.delete(e.id); }); // the old number may be a stranger's
+        pick(e.id);
+      })();
     };
     inp.addEventListener('keydown', ev => { if (ev.key === 'Enter') save(); });
     return h('div', { class: 'send-phone' }, h('div', { class: 'send-phone-row' }, inp, h('button', { class: 'btn primary', onClick: save }, 'שמירה')), err);
@@ -79,7 +87,7 @@ export function openPersonal(ctx, ws, { only } = {}) {
   const who = (r, sub) => [smAvatar(r.e.name, r.e.color), h('span', { class: 'send-who' }, h('b', r.e.name), h('small', sub))];
 
   const personCard = (r, s) => {
-    const e = r.e, id = e.id, name = firstName(e.name), asking = ask && ask.id === id, left = ahead(r.list);
+    const e = r.e, id = e.id, name = short(id), asking = ask && ask.id === id, left = ahead(r.list);
     const others = s.waiting.filter(x => x.e.id !== id).length, reach = ui.phoneOk(e.phone), editing = !asking && (!reach || phoneOf === id);
     const el = h('section', { class: 'send-card' + (lastCard === id || !drawn ? '' : ' in'), dataset: { emp: id }, 'aria-label': e.name },
       h('div', { class: 'send-top' }, avatar(e.name, e.color),
@@ -104,10 +112,11 @@ export function openPersonal(ctx, ws, { only } = {}) {
   };
   const doneCard = s => {
     lastCard = '';
-    const names = scope && ctx.employees().filter(e => scope.has(e.id)).map(e => firstName(e.name));
+    const names = scope && ctx.employees().filter(e => scope.has(e.id)).map(e => short(e.id));
     return h('section', { class: 'send-card send-done' }, h('div', { class: 'send-done-e' }, icon('ok')),
       s.more ? [h('h4', names.length < 5 ? `זהו, העדכון אצל ${names.join(', ').replace(/, ([^,]*)$/, ' ו$1')} ` : 'זהו, העדכון הגיע'),
         h('button', { class: 'btn wa big', onClick: act(() => { scope = null; }) }, `להמשיך לעוד ${plural(s.more, 'מישהו שמחכה', 'שמחכים')}`)]
+        : !isPub(ctx, ws) ? [h('h4', 'כולם כבר יודעים'), h('p', { class: 'muted' }, 'אבל השבוע עוד טיוטה, והצוות לא רואה אותו באפליקציה.'), h('button', { class: 'btn primary big', onClick: act(() => markPublished(ctx, ws)) }, 'פרסום')]
         : [h('h4', 'כולם יודעים'), h('p', { class: 'muted' }, 'אם משהו ישתנה, רק מי שזה נוגע לו יופיע כאן.')]);
   };
   const groups = (s, cur) => {
@@ -115,7 +124,7 @@ export function openPersonal(ctx, ws, { only } = {}) {
     const busy = !!ask; // the open question comes first
     return [
       wait.length > 0 && h('section', { class: 'send-g' + (busy ? ' busy' : '') }, h('h4', `מחכים (${wait.length})`), wait.map(r => h('button', { class: 'send-p', disabled: busy, dataset: { emp: r.e.id }, onClick: act(() => pick(r.e.id)) },
-        who(r, r.state !== 'changed' && ahead(r.list).length ? countText(ahead(r.list)) : words(r)), r.state !== 'new' && h('span', { class: 'send-new' }, r.state === 'note' ? 'הערה חדשה' : 'השתנה'), icon('left', 'send-chev')))),
+        who(r, r.state !== 'changed' && ahead(r.list).length ? countText(ahead(r.list)) : words(r)), r.state !== 'new' && h('span', { class: 'send-new' }, r.state === 'note' ? 'הודעה לצוות חדשה' : 'השתנה'), icon('left', 'send-chev')))),
       miss.length > 0 && h('section', { class: 'send-g send-miss' + (busy ? ' busy' : '') }, h('h4', `חסר טלפון (${miss.length})`), miss.map(r => {
         const on = phoneOf === r.e.id;
         return h('div', { dataset: { emp: r.e.id } }, h('button', { class: 'send-p', disabled: busy, 'aria-expanded': String(on), onClick: () => {
@@ -137,13 +146,13 @@ export function openPersonal(ctx, ws, { only } = {}) {
       let cur = ask && find(ask.id);
       if (ask && !(cur && (cur.waiting || ask.again))) { if (cur || !scope) saveAsk(null); ask = null; cur = null; } // somebody else took care of it
       cur = cur || find(picked) || s.queue[0] || s.noPhone[0];
-      const knows = s.rows.length - s.waiting.length, idle = ctx.employees().filter(e => e.id !== (ctx.me() || {}).id && !s.all.some(r => r.e.id === e.id));
+      const idle = ctx.employees().filter(e => e.id !== (ctx.me() || {}).id && !s.all.some(r => r.e.id === e.id));
       mount(body,
-        s.rows.length > 0 && h('div', { class: 'send-bar' }, h('span', `${knows} מתוך ${s.rows.length} כבר יודעים`), h('div', { class: 'sch-bar', 'aria-hidden': 'true' }, h('i', { style: { width: knows / s.rows.length * 100 + '%' } }))),
-        draft && h('p', { class: 'send-draft' + (isPub(ctx, ws) ? ' ok' : '') }, isPub(ctx, ws) ? 'הסידור פורסם, רואים אותו גם באפליקציה' : 'עוד טיוטה. ההודעה הראשונה גם מפרסמת'),
+        s.total > 0 && h('div', { class: 'send-bar' }, h('span', `${s.heard} מתוך ${s.total} כבר יודעים`), h('div', { class: 'sch-bar', 'aria-hidden': 'true' }, h('i', { style: { width: s.heard / s.total * 100 + '%' } }))),
+        draft && (cur || isPub(ctx, ws)) && h('p', { class: 'send-draft' + (isPub(ctx, ws) ? ' ok' : '') }, isPub(ctx, ws) ? 'הסידור פורסם, רואים אותו גם באפליקציה' : 'עוד טיוטה. ההודעה הראשונה גם מפרסמת'),
         cur ? personCard(cur, s) : doneCard(s), groups(s, cur),
         scope && s.more && cur ? h('button', { class: 'send-link send-all', onClick: act(() => { scope = null; }) }, `עוד ${plural(s.more, 'מישהו מחכה', 'מחכים')} · להציג את כולם`) : null,
-        idle.length > 0 && !scope ? h('p', { class: 'muted send-idle' }, `בלי משמרות בשבוע הזה: ${idle.map(e => firstName(e.name)).join(', ')}`) : null);
+        idle.length > 0 && !scope ? h('p', { class: 'muted send-idle' }, `בלי משמרות בשבוע הזה: ${idle.map(e => short(e.id)).join(', ')}`) : null);
     }
     if (body.parentElement) body.parentElement.scrollTop = y;
     const b = m && m.el.querySelector('.modal-actions .btn'), done = !s.waiting.length;

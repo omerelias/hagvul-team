@@ -57,6 +57,6 @@ export function openCalendar(ctx, items) {
       h('div', { class: 'grow' }, h('b', `יום ${ui.DAYS[ui.dayOfWeek(x.a.date)]} ${dm(x.a.date)}`), h('div', { class: 'muted' }, x.st.name, ' · ', hrsEl(x.st))),
       google ? h('button', { class: 'btn ghost sm', onClick: () => window.open(googleLink(ctx, x), '_blank', 'noopener') }, 'יומן גוגל') : null,
       h('button', { class: 'btn sm' + (many ? ' ghost' : ' primary'), onClick: () => addToCalendar(ctx, [x]) }, 'הוספה')), x.st.color))),
-    h('p', { class: 'muted mn-fine' }, 'עם "הוספה" מקבלים גם תזכורת שעה לפני. אם הסידור משתנה היומן לא מתעדכן לבד, אז מוסיפים שוב.')),
+    h('p', { class: 'muted mn-fine' }, 'עם "הוספה" מקבלים גם תזכורת שעה לפני. אם הסידור משתנה היומן לא מתעדכן לבד: מוסיפים שוב, ומשמרת שירדה מוחקים מהיומן.')),
   actions: [{ label: 'סיום', kind: 'ghost' }] });
 }

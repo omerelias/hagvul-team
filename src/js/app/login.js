@@ -66,7 +66,7 @@ export function loginScreen(view, onIn, { code = '', go = false, to = '' } = {})
     take(t);
   } }, 'הדבקה');
   mount(view, frame(
-    h('p', { class: 'who-q' }, oldLink() ? 'הקישור הישן כבר לא בשימוש. עכשיו לכל אחד יש קישור אישי - אפשר לבקש ממנהל.' : standalone() ? 'מקלידים כאן פעם אחת את הקוד האישי, ומעכשיו האפליקציה נפתחת ישר.' : 'נכנסים עם הקוד האישי. הוא מופיע בהודעה עם הקישור ששלח לך מנהל.'),
+    h('p', { class: 'who-q' }, oldLink() ? 'הקישור הישן כבר לא בשימוש. עכשיו לכל אחד יש קישור אישי, ואפשר לבקש אותו ממנהל.' : /^#\/schedule\//.test(location.hash) ? 'בדפדפן הזה עוד לא נכנסת. יש סמל של האפליקציה במסך הבית? פותחים משם. אם לא, מבקשים ממנהל קישור אישי.' : standalone() ? 'מקלידים כאן פעם אחת את הקוד האישי, ומעכשיו האפליקציה נפתחת ישר.' : 'נכנסים עם הקוד האישי. הוא מופיע בהודעה עם הקישור ששלח לך מנהל.'),
     h('form', { class: 'card who-form', onSubmit: e => { e.preventDefault(); submit(); } }, input, msg, btn, paste),
     h('button', { class: 'set-link who-nocode', onClick: () => ui.openWhatsApp('', NO_CODE) }, 'אין לי קוד'),
     // came through a link while someone is already signed in here

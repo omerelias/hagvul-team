@@ -99,7 +99,7 @@ export function editType(ctx, st0, { date } = {}) {
   };
   const single = h('div');
   const paintSingle = () => {
-    const doc = now() || st, list = isNew ? [] : Object.keys(doc).filter(k => k.startsWith('on_') && doc[k] && !gone.has(k) && k.slice(3) >= ui.todayISO()).sort();
+    const doc = now() || st, list = isNew ? [] : Object.keys(doc).filter(k => k.startsWith('on_') && doc[k] && !gone.has(k) && interval(k.slice(3), doc)[1] > Date.now()).sort();
     mount(single, list.length ? h('div', { class: 'kinds-f' }, h('span', { class: 'field-label' }, 'ימים בודדים עם שעות אחרות'),
       list.map(k => h('div', { class: 'kinds-single' }, h('span', { class: 'grow' }, `${ui.DAYS[ui.dayOfWeek(k.slice(3))]} ${dm(k.slice(3))} · ${doc[k]}`), h('button', { type: 'button', class: 'btn ghost kinds-back', onClick: () => { gone.add(k); paintSingle(); changed(); } }, 'לבטל')))) : null);
   };
@@ -185,7 +185,7 @@ export function editType(ctx, st0, { date } = {}) {
   // ---------- putting it together ----------
   const more = h('details', { class: 'kinds-more' }, h('summary', h('b', 'עוד'), h('span', { class: 'muted' }, isNew ? 'סמל, צבע ותפקידים' : 'שם, סמל, צבע ותפקידים'), ui.icon('down')),
     isNew ? null : nameF, lk.el,
-    isNew ? null : h('button', { type: 'button', class: 'btn danger ghost block kinds-del', onClick: async () => { if (await deleteType(ctx, now() || st)) { done = true; m.close(); } } }, 'מחיקת המשמרת הזו'));
+    isNew ? null : h('button', { type: 'button', class: 'btn danger ghost block kinds-del', onClick: () => deleteType(ctx, now() || st, () => { done = true; m.close(); }) }, 'מחיקת המשמרת הזו'));
   mount(rest, h('div', { class: 'kinds-f' }, h('span', { class: 'field-label' }, 'שעות אחרות בימים מסוימים'), hrsRow, hrsBox), single,
     h('div', { class: 'kinds-f' }, h('span', { class: 'field-label' }, 'כמה אנשים צריך'), everyBox, needRow, needBox), more);
   const body = h('div', { class: 'm-schedule sch-type-form kinds-form' + (oneDay ? ' has-day' : '') },

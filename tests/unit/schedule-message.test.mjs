@@ -42,7 +42,7 @@ test('a change: first what is different, then what there is now', () => {
   delete rows.assign[`${day(4)}_m_avi`]; put(day(6), 'n'); ctx.store.update('shiftTypes', 'm', { h5: '05:30-14:00' });
   const t = text(); assert.match(t, /^היי אבי, יש שינוי בסידור שלך לשבוע הזה/);
   assert.match(t, /מה השתנה:\n➕ נוסף: \*שבת 9\.1\* · לילה 22:00-03:00\n➖ ירד: \*חמישי 7\.1\* · בוקר 06:00-14:00\n🕐 השעות השתנו: \*שישי 8\.1\* · בוקר\nהיה 06:00-14:00 ← עכשיו 05:30-14:00\n\nמה שיש לך עכשיו:\n☀️ \*שישי 8\.1\* · בוקר 05:30-14:00/);
-  assert.equal(words(row(W)), 'נוסף: שבת לילה · ירד: חמישי בוקר · השעות השתנו: שישי בוקר 05:30-14:00');
+  assert.equal(words(row(W)).replace(/\u2060/g, ''), 'נוסף: שבת לילה · ירד: חמישי בוקר · השעות השתנו: שישי בוקר 05:30-14:00');
   for (const line of t.split('\n')) if (/\d\d:\d\d/.test(line)) assert.match(line.replace(/^[^\p{L}\d]+/u, ''), /^[א-ת]/, 'a line with hours opens in Hebrew, so it reads from the right on every phone');
 });
 test('nothing left is said clearly', () => {

@@ -51,6 +51,7 @@ export default {
     // a link to one week: schedule/week/2026-12-27, schedule/avail/2026-12-27
     if (/^\d{4}-\d\d-\d\d$/.test(ctx.params[1] || '')) {
       const ws = ui.weekStart(ctx.params[1]), me = (ctx.me() || {}).id;
+      if (ctx.params[0] === 'week' && !ctx.isManager()) S.view = 'mine'; // where the change and "got it" are
       if (ctx.params[0] === 'avail') S.availWs = ws;
       else if (S.ws !== ws) {
         const mine = (weekShifts(ctx, ws)[me] || [])[0], t = bakeryToday();

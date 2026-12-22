@@ -1,15 +1,15 @@
 // "I can't come": someone else instead, in one go. The three best are offered first, each with one plain reason.
 import * as ui from '../../ui/index.js';
-import { assign, assignKey, isPub, liveSwap, unassign, reassign } from './data.js';
+import { assign, assignKey, buildData, isPub, liveSwap, unassign, reassign } from './data.js';
 import { ask, dayName, ended, justOff, lineup } from './fit.js';
 import { weekStatus } from './knows.js';
-import { hrsEl } from './parts.js';
+import { hrsEl, shortNames } from './parts.js';
 import { openPersonal } from './personal.js';
 import { at, dm, firstName } from './time.js';
 
 const { h, mount, toast, modal, confirmDialog, avatar } = ui;
 const CHANGED = 'הסידור השתנה בינתיים';
-const first = (ctx, id) => firstName((ctx.store.get('employees', id) || {}).name);
+const first = (ctx, a) => shortNames(buildData(ctx, ui.weekStart(a.date)))[a.empId] || firstName((ctx.store.get('employees', a.empId) || {}).name);
 
 // Who of these people still has to hear about the week, when it is out and this shift isn't over.
 export function unaware(ctx, date, st, ids) {
@@ -24,8 +24,10 @@ const markOf = (ctx, a) => ((ctx.store.get('avail', `${ui.weekStart(a.date)}_${a
 function setMark(ctx, a, v) {
   const ws = ui.weekStart(a.date), id = `${ws}_${a.empId}`, doc = ctx.store.get('avail', id), marks = { ...(doc || {}).marks };
   if (v) marks[`${a.date}|${a.shiftId}`] = v; else delete marks[`${a.date}|${a.shiftId}`];
-  // only the marks: whether they handed in, and their note, stay as they are
-  if (doc) ctx.store.update('avail', id, { marks }); else ctx.store.put('avail', { id, weekStart: ws, empId: a.empId, marks });
+  // only the marks: whether they handed in, and their note, stay as they are. Marks travel whole, so when they handed in
+  // meanwhile and this phone hasn't heard, the server refuses this one and not theirs.
+  const still = { if: { submittedAt: (doc && doc.submittedAt) ?? null } };
+  if (doc) ctx.store.update('avail', id, { marks }, still); else ctx.store.put('avail', { id, weekStart: ws, empId: a.empId, marks }, still);
 }
 
 // ---------- the change itself ----------
@@ -33,11 +35,11 @@ export function takeOff(ctx, a) {
   if (!ctx.store.get('assign', a.id)) { toast(CHANGED); return; }
   const was = unassign(ctx, a);
   justOff.add(a.id); ui.haptic();
-  toast(`הורדנו את ${first(ctx, a.empId)} מהמשמרת`, { ms: 6000, action: 'ביטול', onAction: () => { justOff.delete(a.id); reassign(ctx, was); } });
+  toast(`הורדנו את ${first(ctx, a)} מהמשמרת`, { ms: 6000, action: 'ביטול', onAction: () => { justOff.delete(a.id); reassign(ctx, was); } });
 }
 // Out and in belong together: if a colleague was faster with the same shift, the server refuses both and not half.
 function putInstead(ctx, a, e) {
-  const { store } = ctx, nid = assignKey(a.date, a.shiftId, e.id), kind = store.get('shiftTypes', a.shiftId);
+  const { store } = ctx, was = first(ctx, a), nid = assignKey(a.date, a.shiftId, e.id), kind = store.get('shiftTypes', a.shiftId);
   if (!kind || !store.get('assign', a.id)) { toast(CHANGED); return false; }
   if (store.get('assign', nid)) { toast(`${firstName(e.name)} כבר במשמרת הזו`); return false; }
   const grp = `instead-${nid}-${Date.now().toString(36)}`, now = new Date().toISOString();
@@ -49,7 +51,7 @@ function putInstead(ctx, a, e) {
   store.remove('assign', a.id, { grp, if: { empId: a.empId } });
   assign(ctx, a.date, at(kind, a.date), e, { grp });
   justOff.add(a.id); justOff.delete(nid); ui.haptic(18);
-  toast(`${firstName(e.name)} במקום ${first(ctx, a.empId)}`, { kind: 'ok', ms: 7000, action: 'ביטול', onAction: () => {
+  toast(`${first(ctx, { ...a, empId: e.id })} במקום ${was}`, { kind: 'ok', ms: 7000, action: 'ביטול', onAction: () => {
     if (!store.get('assign', nid) || store.get('assign', a.id)) { toast(CHANGED); return; }
     const back = { grp: grp + '-back' };
     store.remove('assign', nid, { ...back, if: { empId: e.id } }); store.put('assign', a, back);
@@ -62,7 +64,7 @@ function putInstead(ctx, a, e) {
 // ---------- the sheet ----------
 // touched: a Set that gets everybody whose shifts changed here (picker.js offers to tell them)
 export function openReplace(ctx, date, st0, a, { touched = new Set() } = {}) {
-  const body = h('div', { class: 'm-schedule ch-rep' }), name = first(ctx, a.empId), asked = new Set();
+  const body = h('div', { class: 'm-schedule ch-rep' }), name = first(ctx, a), asked = new Set();
   let all = false, done = false, m = null;
   const before = markOf(ctx, a);
   const choose = async c => {

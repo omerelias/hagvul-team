@@ -3,7 +3,7 @@
 import * as ui from '../../ui/index.js';
 import { openAuto } from './auto.js';
 import { S, buildData, everPublished, getTypes, isPub, maxOf, needOf, weekDoc } from './data.js';
-import { weekStatus } from './knows.js';
+import { appOnly, weekStatus } from './knows.js';
 import { navThen, toNames } from './parts.js';
 import { openPersonal } from './personal.js';
 import { firstName, interval, upcoming } from './time.js';
@@ -30,12 +30,13 @@ const toWeek = (ctx, ws, then) => navThen(ctx, 'schedule/week/' + ws, then || ((
 function untold(ctx, ws, label) {
   const wk = weekDoc(ctx, ws);
   if (!wk || !wk.published || !wk.pub) return null; // (published before the app knew who was told)
-  const now = Date.now(), wait = weekStatus(ctx, ws).waiting.filter(r => r.diff.any || r.list.some(({ a, st }) => interval(a.date, st)[1] > now));
+  const now = Date.now(), s = weekStatus(ctx, ws), quiet = appOnly(ctx, ws, s);
+  const wait = s.waiting.filter(r => !(quiet && r.state === 'new')).filter(r => r.diff.any || r.list.some(({ a, st }) => interval(a.date, st)[1] > now));
   if (!wait.length) return null;
   const moved = wait.filter(r => r.state === 'changed'), rest = wait.length - moved.length;
-  const others = !rest ? '' : wait.every(r => r.state !== 'new') ? 'יש הערה חדשה לשבוע' : rest === 1 ? 'אחד עוד לא קיבל' : `${rest} עוד לא קיבלו`;
-  return { t: moved.length ? `השתנה ${toNames(buildData(ctx, ws), moved, 3)}` : others,
-    s: moved.length ? `${rest ? others + ' · ' : ''}${label}, כדאי לעדכן` : `${label} פורסם, נשאר לשלוח`, b: moved.length ? 'לשלוח עדכון' : 'לשלוח', go: () => openPersonal(ctx, ws, { only: wait.map(r => r.e.id) }) };
+  const others = !rest ? '' : wait.every(r => r.state !== 'new') ? 'יש הודעה חדשה לצוות' : rest === 1 ? 'אחד עוד לא קיבל' : `${rest} עוד לא קיבלו`;
+  return { week: label, t: moved.length ? `השתנה ${toNames(buildData(ctx, ws), moved, 3)}` : others,
+    s: moved.length ? `${rest ? others + ' · ' : ''}${label}, כדאי לעדכן` : `${label} פורסם, נשאר לשלוח`, b: moved.length ? 'לשלוח עדכון' : 'לשלוח', go: () => openPersonal(ctx, ws, moved.length ? { only: wait.map(r => r.e.id) } : {}) };
 }
 // This week is out and has empty places: the nearest first.
 function holesNow(ctx, L) {
@@ -81,7 +82,7 @@ export function managerCard(ctx) {
     h('div', { class: 'tm-next-top' }, h('div', { class: 'grow' }, h('small', first.bars ? first.s : 'סידור עבודה'), h('h3', first.t), first.bars ? null : h('p', first.s))),
     first.bars,
     h('div', { class: 'tm-next-acts' }, h('button', { class: 'btn primary', onClick: first.go }, first.b), (first.more || []).filter(Boolean).map(x => h('button', { class: 'btn ghost', onClick: x.go }, x.b))),
-    rest.map(x => h('button', { class: 'tm-also', onClick: x.go }, h('span', { class: 'grow' }, x.bars ? `${x.s}: ${x.t}` : x.t), ui.icon('left', 'tm-chev'))));
+    rest.map(x => h('button', { class: 'tm-also', onClick: x.go }, h('span', { class: 'grow' }, x.bars ? `${x.s}: ${x.t}` : x.week ? `${x.week}: ${x.t}` : x.t), ui.icon('left', 'tm-chev'))));
   // next week alone, before Wednesday, is not urgent yet unless someone already began it
   el.order = urgent ? URGENT : dow >= 3 || next.put ? SOON : CALM;
   return el;

@@ -2,9 +2,9 @@
 import * as ui from '../../ui/index.js';
 import { assign, needOf } from './data.js';
 import { NONE, ask, dayName, ended, justOff, lineup } from './fit.js';
-import { markOf, weekShifts } from './knows.js';
+import { iKnow, markOf, weekShifts } from './knows.js';
 import { openShiftSheet } from './one-shift.js';
-import { hrsEl } from './parts.js';
+import { hrsEl, shortNames } from './parts.js';
 import { openReplace, takeOff, tell, unaware } from './replace.js';
 import { editType } from './types.js';
 import { dm, durH, firstName, fmtH, interval, upcoming } from './time.js';
@@ -80,11 +80,11 @@ export function openPicker(ctx, date, st0) {
       h('button', { class: 'ch-link', onClick: () => { if (ctx.addTeam) ctx.addTeam(); else ctx.editEmployee(null); } }, '+ להוסיף לצוות'));
     const ids = toTell();
     tellBtn.hidden = !ids.length;
-    tellBtn.textContent = ids.length === 1 ? `לעדכן את ${firstName(D.eById[ids[0]].name)}` : `לעדכן ${ids.length} אנשים`;
+    tellBtn.textContent = ids.length === 1 ? `לעדכן את ${shortNames(D)[ids[0]]}` : `לעדכן ${ids.length} אנשים`;
   };
   const off = ctx.store.on(['assign', 'employees', 'avail', 'shiftTypes', 'swaps', 'weeks'], paint);
   paint();
-  const m = modal({ title: `${st0.name} · ${dayName(date)} ${dm(date)}`, body, onClose: off, actions: [{ label: 'סיום', kind: 'primary' }] });
+  const m = modal({ title: `${st0.name} · ${dayName(date)} ${dm(date)}`, body, onClose: () => { off(); if (touched.has(meId)) iKnow(ctx, ui.weekStart(date)); }, actions: [{ label: 'סיום', kind: 'primary' }] });
   m.el.querySelector('.modal-actions').prepend(tellBtn); // beside "done", so its coming and going moves nothing
 }
 const plural = n => (n ? ui.plural(n, 'אחד במשמרת', 'במשמרת') : 'לא תוכננה משמרת ביום הזה');

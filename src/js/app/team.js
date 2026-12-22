@@ -89,9 +89,9 @@ export const invites = {
   link(id, to) { const x = codes()[id], e = store.get('employees', id); return x && e && e.role !== 'manager' && ui.phoneOk(e.phone) && Date.now() - x.at < KEEP ? { url: joinUrl(x.code, id, to), code: pretty(x.code) } : null; },
   // The number was wrong and a link may already be with a stranger: it stops working, and so does a phone that used it.
   async renew(id, was, phone) {
-    if (!codes()[id] || !ui.phoneOk(was) || ui.normPhone(was) === ui.normPhone(phone)) return;
+    if (!codes()[id] || !ui.phoneOk(was) || ui.normPhone(was) === ui.normPhone(phone)) return false;
     forget(id);
-    try { await store.revoke({ emp: id }); } catch { toast('הקישור שנשלח למספר הקודם עוד פעיל. כדאי לנתק אותו בהגדרות, תחת "מכשירים"', { kind: 'warn', ms: 8000 }); }
+    try { await store.revoke({ emp: id }); return true; } catch { toast('הקישור שנשלח למספר הקודם עוד פעיל. כדאי לנתק אותו בהגדרות, תחת "מכשירים"', { kind: 'warn', ms: 8000 }); return false; }
   },
 };
 

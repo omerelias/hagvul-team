@@ -96,6 +96,8 @@ export function markTold(ctx, ws, id, said = { mark: markOf(weekShifts(ctx, ws)[
   const k = known(ctx, ws, id), same = k && k.heard && k.mark === said.mark && k.note === noteMark(said.note);
   ctx.store.update('weeks', ws, { ['told_' + id]: stamp(said.mark, said.note, after(same ? null : k, said.at)) });
 }
+// chosen to be seen in the app only, and nobody was written to since
+export const appOnly = (ctx, ws, s) => ((weekDoc(ctx, ws) || {}).pub || {}).how === 'app' && !s.rows.some(r => r.state === 'told' && r.known.by === 'told');
 // "not sent after all": back to exactly what was there before
 export const toldNow = (ctx, ws, id) => (weekDoc(ctx, ws) || {})['told_' + id] || '';
 export function restoreTold(ctx, ws, id, was) { ctx.store.update('weeks', ws, { ['told_' + id]: was || '' }); }
@@ -110,8 +112,8 @@ export function confirmSeen(ctx, ws) {
   ctx.store.put('avail', { ...ctx.store.get('avail', id), id, weekStart: ws, empId: me.id, seen: stamp(markOf(weekShifts(ctx, ws)[me.id]), wk.note, after(known(ctx, ws, me.id))) });
 }
 // group: true = the whole schedule went to the group, so everybody knows. Otherwise it is only visible in the app now,
-// and whoever knew something else still has to hear.
-export function markPublished(ctx, ws, { group = false, note } = {}) {
+// and whoever knew something else still has to hear. how: 'app' = that was the choice, so nothing nags about sending it.
+export function markPublished(ctx, ws, { group = false, note, how = '' } = {}) {
   const wk = weekDoc(ctx, ws) || {}, all = weekShifts(ctx, ws), who = {};
   let now = after(null);
   for (const e of ctx.employees()) {
@@ -121,7 +123,7 @@ export function markPublished(ctx, ws, { group = false, note } = {}) {
     who[e.id] = group ? '+' + mark : k ? (k.heard ? '+' : '') + k.mark : mark;
   }
   const text = note === undefined ? wk.note : note;
-  ctx.store.put('weeks', { ...wk, id: ws, published: true, publishedAt: now, publishedBy: (ctx.me() || {}).name || '', ...(text !== undefined ? { note: text } : {}), pub: { at: now, note: group ? noteMark(text) : (wk.pub || {}).note || '', who } });
+  ctx.store.put('weeks', { ...wk, id: ws, published: true, publishedAt: now, publishedBy: (ctx.me() || {}).name || '', ...(text !== undefined ? { note: text } : {}), pub: { at: now, note: group ? noteMark(text) : (wk.pub || {}).note || '', ...(how ? { how } : {}), who } });
   iKnow(ctx, ws);
 }
 // The note alone, never "not published": a colleague may have published the week and this phone hasn't heard yet.

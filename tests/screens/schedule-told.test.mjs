@@ -72,7 +72,7 @@ test('my own shift changed: whoever does the sending knows', async () => {
 });
 test('a new note is worth a message; renaming a kind of shift is not', async () => {
   await dana.app(hg => hg.store.update('shiftTypes', 'sht-evening', { name: 'אחר הצהריים' })); await nap(200); await allKnow(dana);
-  await dana.app((hg, ws) => hg.store.update('weeks', ws, { note: 'סוגרים מוקדם' }), W[1]); await card(dana, 'avi').getByText('ההערה לשבוע חדשה').waitFor(); assert.match(await send(dana, 'avi'), /יש הודעה חדשה[\s\S]*סוגרים מוקדם/); await card(dana, 'maya').waitFor(); await dana.page.click('text=כבר אמרתי');
+  await dana.app((hg, ws) => hg.store.update('weeks', ws, { note: 'סוגרים מוקדם' }), W[1]); await card(dana, 'avi').getByText('ההודעה לצוות חדשה').waitFor(); assert.match(await send(dana, 'avi'), /יש הודעה חדשה[\s\S]*סוגרים מוקדם/); await card(dana, 'maya').waitFor(); await dana.page.click('text=כבר אמרתי');
 });
 test('taken off, told, and put back: that is news again', async () => {
   const id = key(add(W[4], 1), 'morning', 'avi'); await sheet(dana, W[4]); await send(dana, 'avi'); await allKnow(dana);

@@ -11,27 +11,29 @@ const hrs = st => `${st.start}-${st.end}`; // a plain hyphen keeps the order rig
 export const ahead = list => list.filter(({ a, st }) => interval(a.date, st)[1] > Date.now());
 export const countText = (list, unit = 'שע׳') => `${plural(list.length, 'משמרת אחת', 'משמרות')} · ${fmtH(hoursOf(list))} ${unit}`;
 
+const whole = st => `${st.start}\u2060-\u2060${st.end}`; // on the screen: never cut in the middle of a line
 // "נוסף: חמישי ערב · ירד: שני בוקר"
 export function diffWords({ added, gone, moved }) {
   const names = l => l.map(x => `${day(x.date)} ${x.st.name}`).join(', ');
   return [added.length && `נוסף: ${names(added)}`, gone.length && `ירד: ${names(gone)}`,
-    moved.length && `השעות השתנו: ${moved.map(x => `${day(x.date)} ${x.st.name} ${hrs(x.st)}`).join(', ')}`].filter(Boolean).join(' · ');
+    moved.length && `השעות השתנו: ${moved.map(x => `${day(x.date)} ${x.st.name} ${whole(x.st)}`).join(', ')}`].filter(Boolean).join(' · ');
 }
 // how someone knows what they know
 export const howText = r => ({ seen: 'אושר באפליקציה', told: 'נשלחה הודעה', group: 'קיבלו בקבוצה' }[r.state] || '');
 // one line about a person: what is new for them
 export function words(r) {
   if (r.state === 'changed') return diffWords(r.diff);
-  if (r.state === 'note') return 'המשמרות אותו דבר, ההערה לשבוע חדשה';
+  if (r.state === 'note') return 'המשמרות אותו דבר, ההודעה לצוות חדשה';
   if (!r.waiting) return howText(r);
   const first = ahead(r.list)[0];
   if (!first) return 'כל המשמרות של השבוע כבר היו';
-  return `${r.list.length > 1 ? 'מתחילים ב' : ''}${day(first.a.date)} ${dm(first.a.date)}, ${first.st.name} ${hrs(first.st)}`;
+  return `${r.list.length > 1 ? 'מתחילים ב' : ''}${day(first.a.date)} ${dm(first.a.date)}, ${first.st.name} ${whole(first.st)}`;
 }
 
 // The message itself. invite = {url, code} when it should also let the person in (only ever sent to their own number).
 export function personalText(ctx, ws, r, invite) {
-  const { diff, state } = r, note = (weekDoc(ctx, ws) || {}).note, wl = weekLabel(ws), left = ahead(r.list);
+  // a change is only a change for someone who heard something before
+  const { diff } = r, state = r.state === 'changed' && !(r.known || {}).heard && r.list.length ? 'new' : r.state, note = (weekDoc(ctx, ws) || {}).note, wl = weekLabel(ws), left = ahead(r.list);
   const week = wl === 'השבוע' ? ' לשבוע הזה' : wl === 'שבוע הבא' ? ' לשבוע הבא' : '';
   const what = state === 'changed' ? 'יש שינוי בסידור שלך' : state === 'note' ? 'יש הודעה חדשה בסידור שלך' : 'הסידור שלך';
   const one = (date, st) => `*${day(date)} ${dm(date)}* · ${st.name}`;
