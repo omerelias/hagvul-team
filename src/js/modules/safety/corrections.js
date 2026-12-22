@@ -20,7 +20,7 @@ export function corrections(ctx, rows) {
     const at = id.indexOf('_'), p = id.slice(0, at), c = checks.get(id.slice(at + 1));
     return [c ? c.title : 'בדיקה שהוסרה', ' · ', p.length === 7 ? monthName(p) : c && c.freq === 'weekly' ? ['שבוע ', num(ui.fmtDate(p))] : num(ui.fmtDate(p))];
   };
-  const fridge = r => { const t = r.before && r.before.fridgeId ? r.before : temps.get(r.id), f = t && fridges.get(t.fridgeId); return ['🌡️ ', f ? f.name : 'מקרר']; };
+  const fridge = r => { const t = r.before && r.before.fridgeId ? r.before : temps.get(r.id), f = t && fridges.get(t.fridgeId); return ['טמפ׳ · ', f ? f.name : 'מקרר']; };
   const out = [], cancelled = new Map();
   for (const r of rows.slice().reverse()) {
     const b = r.before || {}, a = r.after || {}, mark = r.col === 'checkLogs';
@@ -124,7 +124,7 @@ export function checkCorrections(ctx, id) {
   if (ctx.store.mode === 'local') return el;
   ctx.store.changes(['checkLogs'], { id, limit: 50, fixes: true }).then(({ changes: rows }) => {
     const list = corrections(ctx, rows);
-    if (list.length) mount(el, h('b', '🕓 תיקונים'), list.map(x => h('div', { class: 'ck-hist-li' }, clock(x.at), ' · ', x.who, ' · ', x.did, h('div', { class: 'muted' }, 'היה: ', x.was))));
+    if (list.length) mount(el, h('b', 'תיקונים'), list.map(x => h('div', { class: 'ck-hist-li' }, clock(x.at), ' · ', x.who, ' · ', x.did, h('div', { class: 'muted' }, 'היה: ', x.was))));
   }, () => mount(el, h('span', { class: 'muted' }, 'אין חיבור, אז לא רואים כאן אם היו תיקונים.')));
   return el;
 }

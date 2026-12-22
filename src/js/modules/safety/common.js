@@ -4,17 +4,17 @@ const { h, toast } = ui;
 
 export const DAY_START_H = 5; // the last shift ends after midnight, so a "work day" runs 05:00 -> 05:00
 export const AREAS = [
-  { id: 'חדר קמח', emoji: '🌾', short: 'קמח' },
-  { id: 'מחסן יבשים', emoji: '📦', short: 'יבשים' },
-  { id: 'מקררים ומקפיאים', emoji: '🧊', short: 'קירור' },
-  { id: 'ייצור ובצקים', emoji: '🥟', short: 'ייצור' },
-  { id: 'חדר שטיפה', emoji: '🫧', short: 'שטיפה' },
-  { id: 'שירותים', emoji: '🚻', short: 'שירותים' },
-  { id: 'חדר אוכל', emoji: '🍽️', short: 'ח׳ אוכל' },
-  { id: 'כללי', emoji: '📋', short: 'כללי' },
+  { id: 'חדר קמח', short: 'קמח' },
+  { id: 'מחסן יבשים', short: 'יבשים' },
+  { id: 'מקררים ומקפיאים', short: 'קירור' },
+  { id: 'ייצור ובצקים', short: 'ייצור' },
+  { id: 'חדר שטיפה', short: 'שטיפה' },
+  { id: 'שירותים', short: 'שירותים' },
+  { id: 'חדר אוכל', short: 'ח׳ אוכל' },
+  { id: 'כללי', short: 'כללי' },
 ];
 export const AREA = Object.fromEntries(AREAS.map((a, i) => [a.id, { ...a, i }]));
-export const areaOf = name => AREA[name] || { id: name || 'כללי', emoji: '📋', short: name || 'כללי', i: 99 };
+export const areaOf = name => AREA[name] || { id: name || 'כללי', short: name || 'כללי', i: 99 };
 export const FREQ = { daily: 'כל יום', weekly: 'פעם בשבוע', monthly: 'פעם בחודש' };
 export const WHEN = { open: 'פתיחה', close: 'סגירה', any: 'במהלך היום' };
 export const TEMP_FIXES = ['הועבר למקרר אחר', 'הדלת נשארה פתוחה — נסגרה', 'כוונן התרמוסטט', 'מדידה חוזרת בעוד 30 דק׳', 'הוזמן טכנאי', 'מוצרים נזרקו'];
@@ -50,7 +50,6 @@ export const getLog = (store, c, day) => store.get('checkLogs', logId(c, day));
 export const okLog = l => !!l && l.ok !== false;
 export const fridgesAll = store => store.list('fridges').sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || String(a.name).localeCompare(String(b.name), 'he'));
 export const inRange = (f, v) => Number(v) >= Number(f.min) && Number(v) <= Number(f.max);
-export const fridgeEmoji = f => f.kind === 'freezer' ? '❄️' : '🧊';
 export function tempsByFridge(store) {
   const by = {};
   for (const t of store.list('temps')) (by[t.fridgeId] ||= []).push(t);

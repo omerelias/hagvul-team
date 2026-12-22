@@ -1,9 +1,9 @@
 // The number pad: a round of temperature readings, fridge after fridge, and what to do when one is out of range.
 import * as ui from '../../ui/index.js';
-import { TEMP_FIXES, fmtT, nowISO, rangeEl, fridgesAll, inRange, fridgeEmoji, change } from './common.js';
+import { TEMP_FIXES, fmtT, deg, nowISO, rangeEl, fridgesAll, inRange, change } from './common.js';
 import { tempStatus } from './status.js';
 import { num } from './dom.js';
-const { h, mount, toast } = ui;
+const { h, mount, toast, icon } = ui;
 
 export function openPad(ctx, fridgeId) {
   const store = ctx.store;
@@ -26,7 +26,7 @@ export function openPad(ctx, fridgeId) {
     else return;
     e.preventDefault();
   };
-  const m = ui.modal({ title: '🌡️ רישום טמפרטורה', body: wrap, onClose: () => document.removeEventListener('keydown', onKey) });
+  const m = ui.modal({ title: 'רישום טמפרטורה', body: wrap, onClose: () => document.removeEventListener('keydown', onKey) });
   document.addEventListener('keydown', onKey);
 
   const setFridge = f => { cur = f; buf = f.kind === 'freezer' ? '-' : ''; mode = 'pad'; draw(); };
@@ -47,7 +47,7 @@ export function openPad(ctx, fridgeId) {
   let disp, dispWrap;
   function paintDisplay() {
     const v = value();
-    disp.textContent = (buf === '' || buf === '-' ? (buf ? '−' : '') + '?' : buf.replace('-', '−')) + '°';
+    disp.textContent = (buf ? buf.replace('-', '−') : '–') + '°';
     dispWrap.className = 'pad-disp' + (v == null ? ' empty' : inRange(cur, v) ? ' ok' : ' bad');
   }
   function draw() {
@@ -59,9 +59,9 @@ export function openPad(ctx, fridgeId) {
     const chips = h('div', { class: 'pad-fr' }, st.rows.map(r => h('button', {
       class: 'chip' + (r.f.id === cur.id ? ' on' : '') + (savedNow.has(r.f.id) || !r.missingNow ? ' done' : ''),
       type: 'button', onClick: () => setFridge(r.f),
-    }, fridgeEmoji(r.f) + ' ' + r.f.name, (savedNow.has(r.f.id) || !r.missingNow) ? ' ✓' : '')));
+    }, h('span', r.f.name), savedNow.has(r.f.id) || !r.missingNow ? icon('check') : null)));
     const keys = h('div', { class: 'keys' }, ['1', '2', '3', '4', '5', '6', '7', '8', '9', '±', '0', '.'].map(k => h('button', {
-      class: 'key' + (k === '±' ? ' minus' + (cur.kind === 'freezer' ? ' hot' : '') : ''), type: 'button', onClick: () => press(k),
+      class: 'key' + (k === '±' ? ' minus' : ''), type: 'button', onClick: () => press(k),
     }, k === '±' ? '−/+' : k)));
     const fl = flash ? h('div', { class: 'pad-flash' }, flash, ' · עכשיו ', h('b', cur.name)) : null;
     flash = '';
@@ -69,11 +69,11 @@ export function openPad(ctx, fridgeId) {
       fl,
       chips,
       h('div', { class: 'pad-top' },
-        h('button', { class: 'bksp', type: 'button', 'aria-label': 'מחיקה', onClick: () => press('⌫') }, '⌫'),
+        h('button', { class: 'bksp', type: 'button', 'aria-label': 'מחיקה', onClick: () => press('⌫') }, icon('backspace')),
         dispWrap,
         h('div', { class: 'pad-range' }, h('b', cur.name), h('span', 'תקין: ', rangeEl(cur)))),
       last ? h('button', { class: 'same', type: 'button', onClick: () => { buf = fmtT(last.value); paintDisplay(); } },
-        'כמו בפעם הקודמת · ', num(fmtT(last.value) + '°'), h('span', { class: 'muted' }, ` (${ui.relTime(last.at)})`)) : h('div', { class: 'same ghost' }, 'רישום ראשון למקרר הזה ✨'),
+        'כמו בפעם הקודמת · ', num(fmtT(last.value) + '°'), h('span', { class: 'muted' }, ` (${ui.relTime(last.at)})`)) : h('div', { class: 'same first' }, 'רישום ראשון למקרר הזה'),
       keys,
       h('button', { class: 'btn primary big', type: 'button', onClick: save }, 'שמירה'));
     paintDisplay();
@@ -81,20 +81,20 @@ export function openPad(ctx, fridgeId) {
   function save() {
     const v = value();
     if (v == null) { dispWrap.classList.remove('shake'); void dispWrap.offsetWidth; dispWrap.classList.add('shake'); ui.haptic(40); return; }
-    if (v < -45 || v > 40) { toast('המספר נראה לא הגיוני — בדקו שוב', { kind: 'warn' }); return; }
+    if (v < -45 || v > 40) { toast('המספר לא נראה הגיוני, כדאי לבדוק שוב', { kind: 'warn' }); return; }
     const me = ctx.me() || {};
     const doc = store.put('temps', { fridgeId: cur.id, value: v, by: me.name || '', byId: me.id || '', at: nowISO(), action: '' });
     savedNow.add(cur.id);
     if (!inRange(cur, v)) { ui.haptic(60); drawAlert(doc); return; }
     ui.haptic(15);
-    advance(`✓ ${cur.name}: ${fmtT(v)}°`);
+    advance(`${cur.name}: ${fmtT(v)}°`);
   }
   function advance(msg) {
     const next = nextMissing(cur.id);
     if (next) { flash = msg; setFridge(next); }
     else {
       m.close();
-      toast(savedNow.size > 1 ? `👏 סבב טמפרטורות הושלם (${savedNow.size})` : msg, { kind: 'ok' });
+      toast(savedNow.size > 1 ? `סבב הטמפרטורות הושלם (${savedNow.size})` : msg, { kind: 'ok' });
     }
   }
   function drawAlert(doc) {
@@ -102,11 +102,11 @@ export function openPad(ctx, fridgeId) {
     const f = cur;
     const ta = h('textarea', { rows: 2, placeholder: 'למשל: הועבר למקרר אחר, נמדד שוב אחרי 30 דק׳' });
     mount(wrap, h('div', { class: 'alertw' },
-      h('div', { class: 'al-ico' }, '🚨'),
-      h('div', { class: 'al-t' }, 'חריגה בטמפרטורה'),
-      h('div', { class: 'al-v num' }, fmtT(doc.value).replace('-', '−') + '°'),
-      h('div', { class: 'al-s' }, f.name, ' · תקין ', rangeEl(f)),
-      h('p', { class: 'al-q' }, 'מה עשינו? זה נכנס ליומן לפקח'),
+      h('div', { class: 'al-box' },
+        h('div', { class: 'al-t' }, icon('alert'), h('span', 'חריגה בטמפרטורה')),
+        h('div', { class: 'al-v' }, num(deg(doc.value))),
+        h('div', { class: 'al-s' }, f.name, ' · תקין ', rangeEl(f))),
+      h('p', { class: 'al-q' }, 'מה עשינו? התשובה נכנסת ליומן לפקח'),
       h('div', { class: 'chips' }, TEMP_FIXES.map(t => h('button', { class: 'chip', type: 'button', onClick: e => {
         e.currentTarget.classList.toggle('on');
         const parts = ta.value.split(' · ').map(s => s.trim()).filter(Boolean);
@@ -116,10 +116,10 @@ export function openPad(ctx, fridgeId) {
       ta,
       h('div', { class: 'row', style: { marginTop: '12px' } },
         h('button', { class: 'btn ghost', type: 'button', onClick: () => { toast('נשמר בלי פעולה מתקנת — תופיע התראה', { kind: 'warn' }); advance(`${f.name}: ${fmtT(doc.value)}°`); } }, 'אחר כך'),
-        h('button', { class: 'btn danger grow', type: 'button', onClick: () => {
+        h('button', { class: 'btn primary grow', type: 'button', onClick: () => {
           const a = ta.value.trim();
           if (!a) { ta.classList.add('bad'); ta.focus(); toast('בחרו או כתבו מה עשינו', { kind: 'warn' }); return; }
-          advance(change(store, 'temps', doc.id, { action: a }) ? 'נרשמה פעולה מתקנת ✓' : `${f.name}: הרישום נמחק`);
+          advance(change(store, 'temps', doc.id, { action: a }) ? 'נרשמה פעולה מתקנת' : `${f.name}: הרישום נמחק`);
         } }, 'שמירת הפעולה'))));
   }
   draw();

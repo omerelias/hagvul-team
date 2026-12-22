@@ -44,7 +44,7 @@ export function countdown(due) {
   if (!due) return { text: 'בלי תאריך', kind: '' };
   const d = ui.daysBetween(ui.todayISO(), due);
   if (d < 0) return { text: d === -1 ? 'באיחור של יום' : `באיחור ${-d} ימים`, kind: 'bad', d };
-  if (d === 0) return { text: 'היום!', kind: 'bad', d };
+  if (d === 0) return { text: 'היום', kind: 'bad', d };
   if (d === 1) return { text: 'מחר', kind: 'bad', d };
   if (d < 7) return { text: `עוד ${d} ימים`, kind: 'bad', d };
   if (d <= 14) return { text: `עוד ${d} ימים`, kind: 'warn', d };

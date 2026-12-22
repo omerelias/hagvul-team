@@ -2,7 +2,7 @@
 import * as ui from '../../ui/index.js';
 import { S, wdOf, slotOf, monthName, fullDate, looseDate, deg, rangeEl, nowISO, areaOf, okLog, inRange } from './common.js';
 import { countdown } from './status.js';
-import { num } from './dom.js';
+import { num, go } from './dom.js';
 import { pestScans } from './pest.js';
 import { correctionsSection, correctionsReady } from './corrections.js';
 import { reportData, readiness, waSummary } from './report-data.js';
@@ -51,11 +51,11 @@ function buildReport(ctx, days) {
         const days = [...new Set(list.map(t => wdOf(t.at)))];
         const cell = ts => ts.length ? ts.map((t, i) => {
           const bad = !inRange(f, t.value);
-          return h('span', { class: 'tv' + (bad ? ' bad' : '') }, i ? h('br') : null, h('b', { class: 'num' }, (bad ? '⚠ ' : '') + deg(t.value)), ' ', h('span', { class: 'num' }, ui.fmtTime(t.at)), ' · ', t.by || '', t.savedAt ? h('span', { class: 'small' }, ' (נשמר ', num(ui.fmtDateTime(t.savedAt)), ')') : null);
+          return h('span', { class: 'tv' + (bad ? ' bad' : '') }, i ? h('br') : null, bad ? [ui.icon('alert'), ' '] : null, h('b', { class: 'num' }, deg(t.value)), ' ', h('span', { class: 'num' }, ui.fmtTime(t.at)), ' · ', t.by || '', t.savedAt ? h('span', { class: 'small' }, ' (נשמר ', num(ui.fmtDateTime(t.savedAt)), ')') : null);
         }) : '—';
         return h('div', { class: 'rf' },
           h('h3', `${f.name} `, h('small', '(תקין ', rangeEl(f), ` · ${list.length} רישומים${gone ? ' · הוסר מהרשימה' : ''})`)),
-          days.length ? T(['תאריך', '☀ בוקר', '☾ ערב', 'חריגה — פעולה מתקנת'], days.map(d => {
+          days.length ? T(['תאריך', 'בוקר', 'ערב', 'חריגה — פעולה מתקנת'], days.map(d => {
             const ts = list.filter(t => wdOf(t.at) === d);
             const bad = ts.filter(t => !inRange(f, t.value));
             return h('tr', { class: bad.length ? 'oor' : '' },
@@ -112,32 +112,32 @@ async function printReport() { const wait = correctionsReady(); if (wait) await 
 export function renderReport(el, ctx) {
   const rd = readiness(ctx);
   const sc = Math.round(rd.score * 100);
-  const ready = h('div', { class: 'card ready no-print ' + (sc >= 85 ? 'good' : sc >= 60 ? '' : 'warn') },
-    h('div', { class: 'row' }, ui.ring(rd.score, sc + '%', 76),
+  const ready = h('div', { class: 'card ready no-print' },
+    h('div', { class: 'row' }, ui.ring(rd.score, sc + '%', 68),
       h('div', { class: 'grow' }, h('b', { class: 'rd-t' }, 'אם הפקח מגיע מחר'),
-        h('div', { class: 'muted' }, sc >= 85 ? 'אנחנו מוכנים 💪' : sc >= 60 ? 'כמעט שם — עוד קצת' : rd.has ? 'יש מה לסדר — הנה מה' : 'מתחילים לסמן, והדוח מתמלא לבד'))),
+        h('div', { class: 'muted' }, sc >= 85 ? 'הכול מוכן' : sc >= 60 ? 'כמעט מוכן' : rd.has ? 'יש מה להשלים' : 'מתחילים לסמן, והדוח מתמלא לבד'))),
     h('div', { class: 'rd-items' }, rd.items.map(it => {
       const s = Math.max(0, Math.min(1, it.s));
-      return h(it.go ? 'button' : 'div', { class: 'rd-i' + (it.go ? ' go' : ''), type: it.go ? 'button' : null, onClick: it.go ? () => ctx.nav(it.go) : null }, h('span', { class: 'rd-k' }, s >= 0.9 ? '✅' : s >= 0.6 ? '🟡' : '🔴', ' ', it.k),
-        h('span', { class: 'rd-bar' }, h('i', { style: { width: (s * 100).toFixed(0) + '%' } })), h('span', { class: 'rd-tip muted' }, it.tip));
+      return h(it.go ? 'button' : 'div', { class: 'rd-i' + (it.go ? ' go' : ''), type: it.go ? 'button' : null, onClick: it.go ? () => ctx.nav(it.go) : null }, h('span', { class: 'rd-dot ' + (s >= 0.9 ? 'ok' : s >= 0.6 ? 'warn' : 'bad') }),
+        h('span', { class: 'grow' }, h('span', { class: 'rd-k' }, it.k), h('span', { class: 'rd-tip' }, it.tip)), h('span', { class: 'rd-pct' }, num(Math.round(s * 100) + '%')), it.go ? go() : null);
     })));
   const ctrl = h('div', { class: 'card no-print rep-ctrl' },
-    h('div', { class: 'row wrap', style: { gap: '8px' } }, h('b', 'תקופה:'),
+    h('div', { class: 'rep-days' }, h('span', { class: 'muted' }, 'תקופה'),
       [7, 14, 30].map(n => h('button', { class: 'chip' + (S.range === n ? ' on' : ''), onClick: () => { S.range = n; renderReport(el, ctx); } }, `${n} ימים`))),
-    h('div', { class: 'row wrap', style: { gap: '8px', marginTop: '12px' } },
-      h('button', { class: 'btn primary grow', onClick: printReport }, '🖨️ הדפסה / PDF'),
-      h('button', { class: 'btn wa grow', onClick: () => ui.shareText(waSummary(ctx, S.range), 'סיכום בטיחות מזון') }, '📲 סיכום לווצאפ')),
-    ctx.module('docs') ? h('button', { class: 'btn ghost block', style: { marginTop: '8px' }, onClick: () => ctx.nav('docs/pack') }, '🕵️ תיק מסמכים לפקח — PDF אחד') : null,
-    h('p', { class: 'muted', style: { marginTop: '8px', fontSize: '13px' } }, 'בהדפסה בוחרים "שמירה כ-PDF" — ומקבלים קובץ מסודר לתת לפקח.'));
+    h('div', { class: 'rep-acts' },
+      h('button', { class: 'btn primary grow', onClick: printReport }, ui.icon('printer'), 'הדפסה / PDF'),
+      h('button', { class: 'btn wa grow', onClick: () => ui.shareText(waSummary(ctx, S.range), 'סיכום בטיחות מזון') }, ui.icon('send'), 'סיכום לווצאפ')),
+    ctx.module('docs') ? h('button', { class: 'btn ghost block', onClick: () => ctx.nav('docs/pack') }, 'תיק מסמכים לפקח, PDF אחד') : null,
+    h('p', { class: 'tip' }, 'לקובץ לפקח: בחלון ההדפסה בוחרים "שמירה כ-PDF".'));
   // On a phone the A4 page is shown whole, like a sheet of paper; a tap enlarges it.
   const rep = buildReport(ctx, S.range);
   const wrapEl = h('div', { class: 'rep-wrap' + (S.repFull ? ' full' : '') }, rep);
-  const zoomBtn = h('button', { class: 'chip zoom-t no-print', type: 'button', onClick: () => { S.repFull = !S.repFull; renderReport(el, ctx); } });
+  const zoomBtn = h('button', { class: 'link zoom-t no-print', type: 'button', onClick: () => { S.repFull = !S.repFull; renderReport(el, ctx); } });
   const fit = () => {
     const w = wrapEl.clientWidth - 28;
     const small = w > 0 && w < 600;
     zoomBtn.hidden = !small;
-    zoomBtn.textContent = S.repFull ? '↔ התאמה למסך' : '🔍 הגדלה';
+    zoomBtn.textContent = S.repFull ? 'התאמה למסך' : 'הגדלה';
     rep.style.zoom = small && !S.repFull ? (w / 600).toFixed(3) : '';
   };
   rep.addEventListener('click', () => { if (!zoomBtn.hidden) { S.repFull = !S.repFull; renderReport(el, ctx); } });
