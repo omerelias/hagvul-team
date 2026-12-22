@@ -2,12 +2,12 @@
 import * as ui from '../../ui/index.js';
 import { S, assignKey, buildData, evalCand, liveSwap, swapAhead } from './data.js';
 import { appLink, hrsEl, withC } from './parts.js';
-import { dm, firstName, shiftEmoji } from './time.js';
+import { at, dm, firstName, shiftEmoji } from './time.js';
 
 const { h, toast, confirmDialog, section, card, empty, pill } = ui;
 
 export function swapAsk(ctx, D, sw) {
-  const st = D.tById[sw.shiftId] || {};
+  const st = at(D.tById[sw.shiftId] || {}, sw.date);
   return `🔁 מי יכול/ה להחליף אותי?\n${shiftEmoji(st)} ${st.name} · יום ${ui.DAYS[ui.dayOfWeek(sw.date)]} ${dm(sw.date)} · ${st.start}-${st.end}${sw.note ? `\n📝 ${sw.note}` : ''}\nלוקחים באפליקציה 🙏 ${appLink('schedule/swaps')}`;
 }
 export function requestSwap(ctx, a, note) {
@@ -83,7 +83,7 @@ export async function approveSwap(ctx, { id }, { taker = null } = {}) {
   ctx.store.remove('assign', a.id, { grp });
   ctx.store.put('assign', doc, { grp });
   S.recent.set(nid, Date.now());
-  const st = ctx.store.get('shiftTypes', a.shiftId) || {};
+  const st = at(ctx.store.get('shiftTypes', a.shiftId) || {}, a.date);
   const to = ctx.store.get('employees', sw.toEmp) || {};
   ui.haptic(20);
   toast('ההחלפה אושרה ✓', {
@@ -98,7 +98,7 @@ export async function approveSwap(ctx, { id }, { taker = null } = {}) {
 function rejectSwap(ctx, sw) { ctx.store.update('swaps', sw.id, { status: 'open', toEmp: null }, { if: { status: 'taken', toEmp: sw.toEmp } }); toast('הבקשה חזרה להיות פתוחה'); }
 
 export function swapCard(ctx, sw, actions, { compact = false } = {}) {
-  const st = ctx.store.get('shiftTypes', sw.shiftId) || { name: '?', start: '', end: '' };
+  const st = at(ctx.store.get('shiftTypes', sw.shiftId) || { name: '?', start: '', end: '' }, sw.date);
   const from = ctx.store.get('employees', sw.fromEmp) || { name: '?' };
   const to = sw.toEmp ? ctx.store.get('employees', sw.toEmp) || { name: '?' } : null;
   return withC(h('div', { class: 'sch-swap' + (compact ? ' compact' : '') },

@@ -232,6 +232,27 @@
 .m-schedule .sch-type-form .form{margin-bottom:12px}
 .m-schedule.sch-type-form>.field{margin-bottom:12px}
 .m-schedule .sch-menu-li{width:100%;text-align:start}
+.m-schedule .sch-pub-each{margin-top:12px;padding:10px 14px;border:1.5px solid color-mix(in srgb,#1f9d55 45%,var(--line-2));border-radius:14px;background:color-mix(in srgb,#1f9d55 7%,var(--card))}
+.m-schedule .sch-pub-each .li-title,.m-schedule .sch-pub-each .li-sub,.m-schedule .sch-each-who .li-title,.m-schedule .sch-each-who .li-sub{display:block}
+.m-schedule .sch-pub-each .li-title{white-space:normal}
+/* a message to each person */
+.m-schedule .sch-each-how{margin-bottom:10px;font-size:14px}
+.m-schedule .sch-each-sum{margin:4px 0 6px;font-size:14px;color:var(--brown)}
+.m-schedule .sch-each-p{border-bottom:1px dashed var(--line);padding:4px 0}
+.m-schedule .sch-each-p:last-child{border-bottom:none}
+.m-schedule .sch-each-row{display:flex;align-items:center;gap:8px}
+.m-schedule .sch-each-who{flex:1;min-width:0;display:flex;align-items:center;gap:10px;min-height:52px;text-align:start}
+.m-schedule .sch-each-row>.btn{flex:none;min-height:42px;min-width:76px}
+.m-schedule .btn.wa-o{color:#1f9d55;border-color:#1f9d55}
+.m-schedule .sch-each-p.done .avatar{opacity:.6}
+.m-schedule .sch-each-see{color:var(--gold-d);font-weight:700}
+.m-schedule .sch-each-phone{display:flex;gap:8px;padding:2px 0 8px}
+.m-schedule .sch-each-phone input{flex:1;min-width:0}
+.m-schedule .sch-each-phone .btn{flex:none;min-height:44px}
+.m-schedule .sch-each-p .sch-wa{margin:2px 0 10px}
+.m-schedule .sch-each-fix{min-height:42px;margin:0 0 8px}
+.m-schedule .sch-pk-foot .btn{min-height:42px}
+.m-schedule .sch-each-idle{margin-top:10px;font-size:13px}
 /* widgets */
 .m-schedule.sch-next{--c:#b07a2a;cursor:pointer;border-color:color-mix(in srgb,var(--c) 40%,var(--line));background:linear-gradient(135deg,color-mix(in srgb,var(--c) 22%,var(--card)),var(--card) 70%);overflow:hidden}
 .m-schedule.sch-next::after{content:"";position:absolute;inset-inline-start:-40px;bottom:-60px;width:160px;height:160px;border-radius:50%;background:radial-gradient(circle,color-mix(in srgb,var(--c) 18%,transparent),transparent 70%);pointer-events:none}

@@ -2,7 +2,7 @@
 import * as ui from '../../ui/index.js';
 import { S, isPub, typesEver } from './data.js';
 import { hrsEl, weekNav } from './parts.js';
-import { dm, durH, fmtH, interval, isNight, monthName, rangeLabel, shiftEmoji, toMin } from './time.js';
+import { at, dm, durH, fmtH, interval, isNight, monthName, rangeLabel, shiftEmoji, toMin } from './time.js';
 
 const { h, toast, avatar, section, card, empty } = ui;
 
@@ -28,12 +28,12 @@ export function viewHours(el, ctx, paint) {
   const visiblePub = a => (pubCache[ui.weekStart(a.date)] ??= isPub(ctx, ui.weekStart(a.date)));
   const visible = a => mgr || visiblePub(a);
   const list = ctx.store.list('assign').filter(a => a.date >= from && a.date <= to && types[a.shiftId] && visible(a))
-    .sort((a, b) => a.date.localeCompare(b.date) || toMin(types[a.shiftId].start) - toMin(types[b.shiftId].start));
+    .sort((a, b) => a.date.localeCompare(b.date) || toMin(at(types[a.shiftId], a.date).start) - toMin(at(types[b.shiftId], b.date).start));
   const now = Date.now();
   const agg = {};
   for (const a of list) {
     if (!mgr && a.empId !== me.id) continue;
-    const st = types[a.shiftId];
+    const st = at(types[a.shiftId], a.date);
     const g = agg[a.empId] ||= { shifts: 0, nights: 0, hours: 0, ahead: 0 };
     const hh = durH(st);
     g.shifts++; g.hours += hh; if (isNight(st)) g.nights++;
@@ -65,7 +65,7 @@ export function viewHours(el, ctx, paint) {
   if (!mgr) {
     const mine = list.filter(a => a.empId === me.id);
     if (mine.length) el.append(section('המשמרות שלי', card(h('div', { class: 'list' }, mine.map(a => {
-      const st = types[a.shiftId];
+      const st = at(types[a.shiftId], a.date);
       return h('div', { class: 'li' }, h('span', { class: 'li-emoji' }, shiftEmoji(st)),
         h('div', { class: 'li-main' }, h('div', { class: 'li-title' }, `${st.name} · יום ${ui.DAYS[ui.dayOfWeek(a.date)]} `, h('span', { class: 'num' }, dm(a.date))), h('div', { class: 'li-sub' }, hrsEl(st))),
         h('b', { class: 'num' }, fmtH(durH(st))));
@@ -77,7 +77,7 @@ function exportCsv(ctx, from, to, list, types, all, people, isPubA = () => true)
   const q = v => { const s = String(v ?? ''); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
   const rows = [['שם', 'משמרות', 'לילות', 'שעות'], ...people.map(p => [p.e.name, p.g.shifts, p.g.nights, fmtH(p.g.hours)]), [],
     ['תאריך', 'יום', 'משמרת', 'התחלה', 'סיום', 'שעות', 'עובד/ת', 'תפקיד', 'סטטוס'],
-    ...list.map(a => { const st = types[a.shiftId]; return [a.date, ui.DAYS[ui.dayOfWeek(a.date)], st.name, st.start, st.end, fmtH(durH(st)), (all[a.empId] || {}).name || '?', a.job || '', isPubA(a) ? 'פורסם' : 'טיוטה']; })];
+    ...list.map(a => { const st = at(types[a.shiftId], a.date); return [a.date, ui.DAYS[ui.dayOfWeek(a.date)], st.name, st.start, st.end, fmtH(durH(st)), (all[a.empId] || {}).name || '?', a.job || '', isPubA(a) ? 'פורסם' : 'טיוטה']; })];
   ui.download(`hagvul-hours-${from}_${to}.csv`, '\ufeff' + rows.map(r => r.map(q).join(',')).join('\r\n'), 'text/csv;charset=utf-8');
   toast('הקובץ ירד ✓', { kind: 'ok' });
 }

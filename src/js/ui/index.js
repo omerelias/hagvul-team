@@ -72,8 +72,11 @@ export function normPhone(p) {
   if (!d) return '';
   if (d.startsWith('00')) d = d.slice(2);
   if (d.startsWith('0')) d = '972' + d.slice(1);
+  if (d.startsWith('9720')) d = '972' + d.slice(4); // +972-050...
   return d;
 }
+// Could this be a whole number? An Israeli mobile has exactly 10 digits, so a missing one is noticed.
+export const phoneOk = p => { const n = normPhone(p); return n.startsWith('9725') ? n.length === 12 : n.length >= 11 && n.length <= 15; };
 export function waLink(phone, text) {
   const n = normPhone(phone);
   return `https://wa.me/${n}?text=${encodeURIComponent(text)}`;

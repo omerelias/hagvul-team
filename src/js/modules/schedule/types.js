@@ -2,7 +2,7 @@
 import * as ui from '../../ui/index.js';
 import { PALETTE, getTypes, needOf, unassign } from './data.js';
 import { hrsEl, withC } from './parts.js';
-import { durH, fmtH, isNight, shiftEmoji, toMin } from './time.js';
+import { durH, fmtH, interval, isNight, shiftEmoji, toMin, upcoming } from './time.js';
 
 const { h, mount, toast, modal, confirmDialog, empty } = ui;
 
@@ -46,17 +46,33 @@ export function editType(ctx, st) {
       if (toMin(v.start) === toMin(v.end)) { toast('ההתחלה והסיום באותה שעה. משמרת של 24 שעות? 🙂', { kind: 'warn' }); return false; }
       const need = needIns.map(i => Math.max(0, Math.min(30, parseInt(i.value, 10) || 0)));
       const doc = { name: v.name, start: v.start.padStart(5, '0'), end: v.end.padStart(5, '0'), color, need, jobs: [...jobs] };
-      if (isNew) ctx.store.put('shiftTypes', { ...st, ...doc });
-      else if (!ctx.store.update('shiftTypes', st.id, doc)) { toast('המשמרת הזו נמחקה בינתיים', { kind: 'warn' }); return; }
-      toast(isNew ? 'משמרת חדשה נוספה ✓' : 'נשמר ✓', { kind: 'ok' });
+      let keep = null;
+      const since = new Date().toISOString(); // from when these hours are the hours
+      if (isNew) ctx.store.put('shiftTypes', { ...st, ...doc, since });
+      else {
+        const now = ctx.store.get('shiftTypes', st.id), mine = ui.changedFields(st, doc); // only what was changed here: a colleague may have changed the rest meanwhile
+        if (!now) { toast('המשמרת הזו נמחקה בינתיים', { kind: 'warn' }); return; }
+        keep = keepPast(ctx, now, mine.start || now.start, mine.end || now.end);
+        ctx.store.update('shiftTypes', st.id, { ...mine, ...(mine.start || mine.end ? { since } : {}), ...(keep ? { was: keep } : {}) });
+      }
+      toast(isNew ? 'משמרת חדשה נוספה ✓' : keep ? 'נשמר ✓ השעות החדשות מהמשמרת הבאה. מה שכבר היה נשאר בשעות הקודמות' : 'נשמר ✓', { kind: 'ok', ms: keep ? 5000 : undefined });
     },
   }];
   if (!isNew) actions.unshift({ label: 'מחיקה', kind: 'danger ghost', onClick: async () => { await deleteType(ctx, st); } });
   modal({ title: isNew ? 'משמרת חדשה' : `עריכת ${st.name}`, body, actions });
 }
+// New hours must not rewrite the past (the hours people already worked go to the payroll): the days that began keep the old ones.
+function keepPast(ctx, st, start, end) {
+  if (start === st.start && end === st.end) return null;
+  // began today = under these hours, not ones typed after their own start (a slip that is being corrected now)
+  const today = ui.todayISO(), s = interval(today, st)[0], until = s <= Date.now() && !(Date.parse(st.since) > s) ? today : ui.addDays(today, -1);
+  const was = Array.isArray(st.was) ? st.was : [];
+  if (was.length && was[was.length - 1].until >= until) return null; // corrected again the same day
+  if (!ctx.store.list('assign').some(a => a.shiftId === st.id && a.date <= until)) return null; // nobody worked it yet
+  return [...was, { until, start: st.start, end: st.end }];
+}
 async function deleteType(ctx, st) {
-  const today = ui.todayISO();
-  const fut = ctx.store.list('assign').filter(a => a.shiftId === st.id && a.date >= today);
+  const fut = ctx.store.list('assign').filter(a => a.shiftId === st.id && upcoming(a.date, st)); // one that began is history: it stays in the hours
   const ok = await confirmDialog(`למחוק את משמרת "${st.name}"?${fut.length ? fut.length === 1 ? ' שיבוץ עתידי אחד יימחק איתה.' : ` ${fut.length} שיבוצים עתידיים יימחקו איתה.` : ''} ההיסטוריה נשמרת בשעות.`, { danger: true, ok: 'מחיקה' });
   if (!ok) return;
   fut.forEach(a => unassign(ctx, a));
@@ -80,7 +96,7 @@ export function viewTypes(el, ctx) {
       h('button', { class: 'btn ghost', onClick: () => editType(ctx, null) }, 'משמרת בהתאמה אישית'))));
     return;
   }
-  el.append(h('p', { class: 'muted sch-types-help' }, 'כאן קובעים שעות וכמה אנשים צריך בכל יום. השיבוץ האוטומטי עובד לפי זה.'));
+  el.append(h('p', { class: 'muted sch-types-help' }, 'לחיצה על "עריכה" משנה שם, שעות, צבע וכמה אנשים צריך בכל יום. אפשר גם להוסיף ולמחוק. השיבוץ האוטומטי עובד לפי זה.'));
   types.forEach((st, i) => el.append(withC(h('div', { class: 'card sch-type' },
     h('div', { class: 'sch-shift-top' },
       h('div', { class: 'sch-emoji' }, shiftEmoji(st)),

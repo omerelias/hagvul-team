@@ -57,7 +57,7 @@ export function openSend(ctx, supId) {
     const inp = h('input', { type: 'tel', inputmode: 'tel', dir: 'ltr', placeholder: '050-0000000', autocomplete: 'off', class: 'snd-phone' });
     const save = () => {
       const ph = inp.value.trim();
-      if (ui.normPhone(ph).length < 11) { inp.classList.add('bad'); toastOnce('המספר נראה קצר מדי', { kind: 'warn' }); return; }
+      if (!ui.phoneOk(ph)) { inp.classList.add('bad'); toastOnce('המספר לא נראה שלם', { kind: 'warn' }); return; }
       const saved = store.update('suppliers', sup.id, { phone: ph });
       if (!saved) { toastOnce('הספק נמחק בינתיים', { kind: 'warn' }); return; }
       sup = saved; newPhone = false;

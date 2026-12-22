@@ -203,7 +203,7 @@ test('copying last week, a note, and taking a published week back', async () => 
   await week(dana, 4); await dana.page.click('.sch-more'); await dana.page.click('text=העתקה מהשבוע הקודם'); await toast(dana, 'הועתקו 2');
   await until(async () => await b.row('assign', key(add(W[4], 1), 'morning', 'avi')) && await b.row('assign', key(add(W[4], 2), 'evening', 'maya')), 'the copies');
   await dana.page.click('.sch-more'); await dana.page.click('text=הערה לשבוע'); await dana.page.fill('#f_note', 'סוגרים מוקדם'); await dana.page.locator('.modal-actions .primary').click();
-  await until(async () => (await b.row('weeks', W[4]) || {}).note === 'סוגרים מוקדם', 'the note'); assert.equal((await b.row('weeks', W[4])).published, false);
+  await until(async () => (await b.row('weeks', W[4]) || {}).note === 'סוגרים מוקדם', 'the note'); assert.ok(!(await b.row('weeks', W[4])).published);
   await week(maya, 5); await maya.page.waitForSelector('.sch-dayview');
   await week(dana, 5); await dana.page.click('.sch-more'); await dana.page.click('text=ביטול הפרסום'); await has(maya, 'הסידור עוד לא פורסם');
 });

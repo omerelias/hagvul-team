@@ -4,7 +4,7 @@ import { openAuto } from './auto.js';
 import { S, buildData, canSee, getTypes, isPub, liveSwap, maxOf, needOf, swapAhead } from './data.js';
 import { hrsEl, navThen, smAvatar, withC } from './parts.js';
 import { approveSwap, inThatShift, swapCard, takeSwap } from './swaps.js';
-import { bakeryToday, dm, durText, firstName, interval, isNight, shiftEmoji, upcoming } from './time.js';
+import { at, bakeryToday, dm, durText, firstName, interval, isNight, shiftEmoji, upcoming } from './time.js';
 
 const { h, avatar, pill } = ui;
 
@@ -18,7 +18,7 @@ export function shiftsOn(ctx, dateISO, { publishedOnly = false } = {}) {
   const all = Object.fromEntries(ctx.employees().map(e => [e.id, e]));
   const list = ctx.store.list('assign').filter(a => a.date === dateISO);
   return types.map(st => ({
-    shift: st,
+    shift: at(st, dateISO),
     emps: list.filter(a => a.shiftId === st.id).map(a => all[a.empId]).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name, 'he')),
   }));
 }
@@ -39,7 +39,7 @@ export function myNextShift(ctx) {
     if (!(seen[ws] ??= canSee(ctx, ws))) continue;
     const [s, e] = interval(a.date, st);
     if (e <= now) continue;
-    if (!best || s < best.start) best = { date: a.date, shift: st, start: s, end: e, live: s <= now, assignId: a.id };
+    if (!best || s < best.start) best = { date: a.date, shift: at(st, a.date), start: s, end: e, live: s <= now, assignId: a.id };
   }
   return best;
 }

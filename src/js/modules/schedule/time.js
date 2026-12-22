@@ -6,7 +6,20 @@ export const toMin = t => { const m = /^(\d{1,2}):(\d{2})/.exec(String(t || ''))
 export const crosses = st => toMin(st.end) <= toMin(st.start);
 export const durH = st => (st ? ((((toMin(st.end) - toMin(st.start)) + 1440) % 1440) || 1440) / 60 : 0);
 export const isNight = st => crosses(st) || toMin(st.start) >= 20 * 60;
-export function interval(date, st) {
+// The hours a kind of shift had on a date. When a manager changes them, days that already began keep what they were:
+// `was` = [{until, start, end}], oldest first.
+export function at(st, date) {
+  const w = st && Array.isArray(st.was) && st.was.find(x => date <= x.until);
+  return w ? { ...st, start: w.start, end: w.end } : st;
+}
+// The hours of a kind of shift over these days, each with the first day it holds from (usually just one).
+export function hoursIn(st, days) {
+  const out = [];
+  for (const d of days) { const x = at(st, d), last = out[out.length - 1]; if (!last || last.st.start !== x.start || last.st.end !== x.end) out.push({ from: d, st: x }); }
+  return out;
+}
+export function interval(date, st0) {
+  const st = at(st0, date);
   const d = ui.parseISO(date), y = d.getFullYear(), mo = d.getMonth(), da = d.getDate();
   const s = new Date(y, mo, da, 0, toMin(st.start));
   let e = new Date(y, mo, da, 0, toMin(st.end));

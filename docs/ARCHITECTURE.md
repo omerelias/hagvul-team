@@ -58,7 +58,8 @@ Repaint with `ui.live(...)`, which never takes away a half-typed input.
   - free-text cart ids are made from the words (`t-...`). `sending_<supplierId>` `{kind:'sending', qty:0}` = someone has
     WhatsApp open for that supplier; so only lines with `qty > 0` are on the list. Order lines carry `from` (their list line).
   - two phones that add the same product without knowing of each other: one line, the larger amount.
-- schedule: `shiftTypes`, `assign` (`<date>_<shiftTypeId>_<empId>`), `avail` (`<weekStart>_<empId>`), `weeks` (`<weekStart>`; `sent` = who worked when at publishing, for the "changed since" banner), `swaps`
+- schedule: `shiftTypes`, `assign` (`<date>_<shiftTypeId>_<empId>`), `avail` (`<weekStart>_<empId>`), `weeks` (`<weekStart>`; `pub` = everyone's shifts at publishing, `told_<empId>` = what a personal WhatsApp message said, a field each so two managers can share the sending; both only through `data.js`, for "changed since". `sent` is the older, whole-week form), `swaps`
+  - `shiftTypes.was` `[{until, start, end}]` = the hours a kind of shift had up to a date (`since` = when the present ones were set). New hours count from the next shift; always read hours through `at(type, date)` (`time.js`), so past weeks and the payroll file stay as they were
 - safety: `checks`, `checkLogs` (`<period>_<checkId>`), `fridges`, `temps`, `pest`, `actions`. `savedAt` on a mark or a reading = it reached the server more than an hour after its time
 - docs: `files` (metadata; the pages are in file storage), board: `posts`
 

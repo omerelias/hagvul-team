@@ -1,7 +1,7 @@
 // The automatic scheduler: pure arithmetic. Reads the week, returns what it would add and remove; writes nothing.
 import * as ui from '../../ui/index.js';
 import { REST_H, assignKey, buildData, maxOf, needOf } from './data.js';
-import { durH, interval, upcoming } from './time.js';
+import { at, durH, interval, upcoming } from './time.js';
 
 const PREF_W = 0.12;       // how much a 'prefer' mark is worth vs. balanced load
 const CONT_W = 0.015;      // tiny bonus for keeping the same shift through the week
@@ -21,7 +21,7 @@ export function plan(ctx, ws, rebuild) {
     .sort((a, b) => a.name.localeCompare(b.name, 'he') || (a.id < b.id ? -1 : 1));
   const ent = {}; // empId -> [{date, shiftId, s, e, h, isNew, inWeek}]
   const cnt = {};
-  const mk = (date, shiftId, isNew) => { const st = D.tById[shiftId]; const [s, e] = interval(date, st); return { date, shiftId, s, e, h: durH(st), isNew, inWeek: date >= ws && date <= D.days[6] }; };
+  const mk = (date, shiftId, isNew) => { const st = at(D.tById[shiftId], date); const [s, e] = interval(date, st); return { date, shiftId, s, e, h: durH(st), isNew, inWeek: date >= ws && date <= D.days[6] }; };
   const L = id => ent[id] || (ent[id] = []);
   const ck = (d, s) => d + '|' + s;
   for (const a of D.range) {

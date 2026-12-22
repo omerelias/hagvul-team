@@ -1,8 +1,9 @@
 // What a manager does with a whole week: publish it, send it to the group, copy, clear, note.
 import * as ui from '../../ui/index.js';
-import { S, assign, buildData, isPub, needOf, reassign, unassign, weekDoc, weekMark } from './data.js';
+import { S, assign, buildData, isPub, markPublished, needOf, reassign, unassign, weekDoc } from './data.js';
 import { appLink } from './parts.js';
-import { dm, shiftEmoji, upcoming, weekLabel } from './time.js';
+import { openPersonal } from './personal.js';
+import { dm, hoursIn, shiftEmoji, upcoming, weekLabel } from './time.js';
 
 const { h, toast, modal, confirmDialog } = ui;
 
@@ -13,7 +14,7 @@ function waText(ctx, ws, note) {
   if (note) L.push(`📝 ${note}`, '');
   // hours once at the top, so every day line is just "shift: names" (reads cleanly right to left)
   // (a plain hyphen keeps "06:00-14:00" in order inside Hebrew text, an en dash would flip it)
-  L.push('⏰ *השעות*', ...D.types.map(st => `${shiftEmoji(st)} ${st.name} ${st.start}-${st.end}`), '');
+  L.push('⏰ *השעות*', ...D.types.map(st => `${shiftEmoji(st)} ${st.name} ${hoursIn(st, D.days).map((x, i) => `${i ? `מיום ${ui.DAYS[ui.dayOfWeek(x.from)]} ` : ''}${x.st.start}-${x.st.end}`).join(', ')}`), '');
   for (const d of D.days) {
     const lines = [];
     for (const st of D.types) {
@@ -39,15 +40,17 @@ export function openPublish(ctx, ws) {
   const pre = h('pre', { class: 'sch-wa', dir: 'rtl' });
   const upd = () => { pre.textContent = waText(ctx, ws, note.value.trim()); };
   note.addEventListener('input', upd); upd();
-  const save = () => {
-    ctx.store.put('weeks', { ...weekDoc(ctx, ws), id: ws, published: true, publishedAt: new Date().toISOString(), publishedBy: (ctx.me() || {}).name || '', sent: weekMark(ctx, ws), note: note.value.trim() });
-  };
-  modal({
-    title: wk.published ? '📣 שליחת עדכון לצוות' : '📣 פרסום הסידור',
+  const save = () => markPublished(ctx, ws, { note: note.value.trim() });
+  const m = modal({
+    title: wk.published ? '📲 שליחת הסידור' : '📣 פרסום הסידור',
     body: h('div', { class: 'm-schedule sch-pub' },
       miss ? h('div', { class: 'card warn sch-pub-warn' }, `⚠️ ${miss === 1 ? 'עוד מקום אחד חסר' : `עוד ${miss} מקומות חסרים`} בסידור. אפשר לפרסם עכשיו ולהשלים אחר כך.`) : h('div', { class: 'card good sch-pub-warn' }, '✓ כל המשמרות מאוישות. כל הכבוד!'),
       h('label', { class: 'field' }, h('span', { class: 'field-label' }, 'הודעה לצוות'), note),
-      h('div', { class: 'sch-wa-k' }, 'כך זה ייראה בקבוצה:'), pre),
+      h('button', { class: 'li sch-menu-li sch-pub-each', onClick: () => { // the note goes into everyone's message; publishing waits for the first one sent
+        if (note.value.trim() !== (wk.note || '')) saveNote(ctx, ws, note.value.trim());
+        m.close(); openPersonal(ctx, ws);
+      } }, h('span', { class: 'li-emoji' }, '👤'), h('span', { class: 'li-main' }, h('span', { class: 'li-title' }, 'לשלוח לכל אחד את המשמרות שלו'), h('span', { class: 'li-sub' }, 'הודעה אישית בווצאפ, אחד אחד')), h('span', { 'aria-hidden': 'true' }, '‹')),
+      h('div', { class: 'sch-wa-k' }, 'או הסידור המלא לקבוצה. כך זה ייראה:'), pre),
     actions: [
       { label: wk.published ? 'עדכון בלבד' : 'פרסום', kind: 'primary', onClick: () => { save(); ui.haptic(20); toast(wk.published ? 'עודכן ✓' : 'הסידור פורסם 🎉 כל הצוות רואה אותו', { kind: 'ok' }); } },
       { label: 'שליחה לקבוצה בווצאפ', kind: 'wa', onClick: () => { save(); ui.openWhatsApp('', pre.textContent); toast('הסידור פורסם ונשלח 🎉', { kind: 'ok' }); } },
@@ -58,6 +61,8 @@ export function openPublish(ctx, ws) {
 export function openMore(ctx, ws, paint) {
   const pub = isPub(ctx, ws);
   const items = [
+    ['👤', 'לשלוח לכל אחד את המשמרות שלו', 'הודעה אישית בווצאפ', () => openPersonal(ctx, ws)],
+    ['🕰️', 'סוגי המשמרות והשעות', 'שינוי שם ושעות, הוספה, מחיקה, כמה אנשים בכל יום', () => ctx.nav('schedule/types')],
     ['📋', 'העתקה מהשבוע הקודם', 'אותם אנשים באותן משמרות (רק איפה שפנוי)', () => copyPrev(ctx, ws)],
     ['📝', 'הערה לשבוע', 'מופיעה בראש הסידור ובהודעה לקבוצה', () => editNote(ctx, ws)],
     ['🖨️', 'הדפסה לתלייה במטבח', '', () => { S.view = 'grid'; paint(); setTimeout(() => window.print(), 200); }],
@@ -97,10 +102,11 @@ async function clearWeek(ctx, ws) {
   const back = list.map(a => unassign(ctx, a));
   toast('השבוע נוקה', { ms: 6000, action: 'ביטול', onAction: () => back.forEach(r => reassign(ctx, r)) });
 }
+// The note alone, never "not published": a colleague may have published the week and this phone hasn't heard yet.
+function saveNote(ctx, ws, note) { ctx.store.put('weeks', { ...weekDoc(ctx, ws), id: ws, note }); }
 async function editNote(ctx, ws) {
   const v = await ui.formDialog('הערה לשבוע', [{ key: 'note', label: 'הערה', type: 'textarea', value: (weekDoc(ctx, ws) || {}).note || '', placeholder: 'למשל: יום שישי סוגרים ב-15:00' }]);
   if (!v) return;
-  const wk = weekDoc(ctx, ws) || {}; // as it is now: it may have been published while the sheet was open
-  ctx.store.put('weeks', { ...wk, id: ws, published: !!wk.published, note: v.note });
+  saveNote(ctx, ws, v.note);
   toast('נשמר ✓', { kind: 'ok' });
 }

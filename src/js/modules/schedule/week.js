@@ -1,10 +1,10 @@
 // The "סידור" tab: one week, day by day or as a table.
 import * as ui from '../../ui/index.js';
 import { openAuto } from './auto.js';
-import { S, buildData, isPub, needOf, weekDoc, weekMark } from './data.js';
+import { S, buildData, changedSince, isPub, needOf, weekDoc } from './data.js';
 import { hrsEl, smAvatar, weekNav, withC } from './parts.js';
 import { openPicker, openShiftSheet } from './shift-sheets.js';
-import { bakeryToday, dm, durH, firstName, fmtH, interval, plural, shiftEmoji, upcoming } from './time.js';
+import { at, bakeryToday, dm, durH, firstName, fmtH, hoursIn, interval, plural, shiftEmoji, upcoming } from './time.js';
 import { createDefaults, editType } from './types.js';
 import { openMore, openPublish } from './week-actions.js';
 
@@ -43,11 +43,10 @@ export function viewWeek(el, ctx, paint) {
   }
 
   if (mgr) {
-    const changed = pub && (wk.sent ? wk.sent !== weekMark(ctx, ws)
-      : wk.publishedAt && ctx.store.list('assign', { includeDeleted: true }).some(a => a.date >= ws && a.date <= D.days[6] && a._at > wk.publishedAt)); // published before the mark existed
+    const changed = changedSince(ctx, ws);
     el.append(h('div', { class: 'sch-actions' },
       h('button', { class: 'btn gold', onClick: () => openAuto(ctx, ws) }, '✨ שיבוץ אוטומטי'),
-      pub ? h('button', { class: 'btn wa', onClick: () => openPublish(ctx, ws) }, '📲 לקבוצה')
+      pub ? h('button', { class: 'btn wa', onClick: () => openPublish(ctx, ws) }, '📲 שליחה בווצאפ')
         : h('button', { class: 'btn primary', onClick: () => openPublish(ctx, ws) }, '📣 פרסום הסידור'),
       h('button', { class: 'sch-more', 'aria-label': 'עוד פעולות', onClick: () => openMore(ctx, ws, paint) }, '⋯')));
     if (changed) el.append(h('div', { class: 'sch-banner warn' }, '✏️ היו שינויים אחרי הפרסום', h('button', { class: 'btn sm wa', onClick: () => openPublish(ctx, ws) }, 'לשלוח עדכון')));
@@ -61,7 +60,7 @@ export function viewWeek(el, ctx, paint) {
     h('button', { class: S.view === 'grid' ? 'on' : '', onClick: () => { S.view = 'grid'; localStorage.setItem('hg:sch:view', 'grid'); paint(); } }, 'כל השבוע'));
   el.append(h('div', { class: 'sch-bar-row' },
     mine.length ? h('div', { class: 'sch-mine' }, '🙋 ',
-      h('b', null, plural(mine.length, 'משמרת אחת', 'משמרות')), ` · ${fmtH(mine.reduce((s, a) => s + durH(D.tById[a.shiftId]), 0))} שע׳`)
+      h('b', null, plural(mine.length, 'משמרת אחת', 'משמרות')), ` · ${fmtH(mine.reduce((s, a) => s + durH(at(D.tById[a.shiftId], a.date)), 0))} שע׳`)
       : h('div', { class: 'sch-mine muted' }, mgr ? '' : 'השבוע אין לך משמרות 🌴'),
     viewToggle));
 
@@ -133,7 +132,8 @@ function personChip(ctx, D, a) {
   return el;
 }
 
-function shiftCard(ctx, D, date, st) {
+function shiftCard(ctx, D, date, st0) {
+  const st = at(st0, date);
   const mgr = ctx.isManager();
   const meId = (ctx.me() || {}).id;
   const list = D.cell[date + '|' + st.id] || [];
@@ -171,7 +171,7 @@ function gridView(ctx, D) {
     h('thead', h('tr', h('th', { class: 'sch-corner' }, 'משמרת'),
       D.days.map((d, i) => h('th', { class: d === today ? 'today' : '' }, h('span', ui.DAYS_SHORT[i]), h('b', null, String(ui.parseISO(d).getDate())))))),
     h('tbody', D.types.map(st => h('tr',
-      withC(h('th', { class: 'sch-gst' }, h('div', { class: 'sch-gst-n' }, shiftEmoji(st), ' ', st.name), hrsEl(st)), st.color),
+      withC(h('th', { class: 'sch-gst' }, h('div', { class: 'sch-gst-n' }, shiftEmoji(st), ' ', st.name), hoursIn(st, D.days).map((x, i) => h('div', null, hrsEl(x.st), i ? h('small', { class: 'muted' }, ` מיום ${ui.DAYS_SHORT[ui.dayOfWeek(x.from)]}`) : null))), st.color),
       D.days.map(d => {
         const list = D.cell[d + '|' + st.id] || [];
         const n = needOf(st, d), have = list.length;

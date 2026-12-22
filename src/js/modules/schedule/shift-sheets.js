@@ -3,7 +3,8 @@ import * as ui from '../../ui/index.js';
 import { assign, buildData, evalCand, needOf, unassign } from './data.js';
 import { hrsEl, withC } from './parts.js';
 import { requestSwap, swapAsk } from './swaps.js';
-import { dm, durH, firstName, fmtH, interval, shiftEmoji, upcoming } from './time.js';
+import { editType } from './types.js';
+import { at, dm, durH, firstName, fmtH, interval, shiftEmoji, upcoming } from './time.js';
 
 const { h, mount, toast, modal, confirmDialog, avatar, empty, pill } = ui;
 
@@ -14,7 +15,7 @@ export function openPicker(ctx, date, st) {
   const meId = (ctx.me() || {}).id;
   const paint = () => {
     const D = buildData(ctx, ws);
-    const cur = D.tById[st.id] || st;
+    const cur = at(D.tById[st.id] || st, date);
     const cellList = [...(D.cell[date + '|' + st.id] || []), ...(D.ghost[date + '|' + st.id] || [])];
     const seen = new Set();
     const list = [];
@@ -66,6 +67,7 @@ export function openPicker(ctx, date, st) {
       !list.length ? empty('👥', 'עוד אין עובדים בצוות.') : null,
       h('div', { class: 'row wrap sch-pk-foot' },
         h('button', { class: 'btn ghost sm', onClick: () => ctx.editEmployee(null) }, '+ עובד/ת חדש/ה'),
+        D.tById[st.id] ? h('button', { class: 'btn ghost sm', onClick: () => { m.close(); editType(ctx, D.tById[st.id]); } }, `✏️ שעות ופרטים של ${cur.name}`) : null,
         myA && upcoming(date, cur) ? h('button', { class: 'btn ghost sm', onClick: () => { m.close(); openShiftSheet(ctx, date, cur); } }, '🔁 בקשת החלפה למשמרת שלי') : null));
   };
   const off = ctx.store.on(['assign', 'employees', 'avail', 'shiftTypes'], paint);
@@ -74,7 +76,8 @@ export function openPicker(ctx, date, st) {
 }
 
 // ---------- shift details + swap request (everyone) ----------
-export function openShiftSheet(ctx, date, st) {
+export function openShiftSheet(ctx, date, st0) {
+  const st = at(st0, date);
   const body = h('div', { class: 'm-schedule sch-sheet' });
   const me = ctx.me() || {};
   let noteVal = '', later = false;
