@@ -1,10 +1,13 @@
-// The "אילוצים" tab: everyone marks when they can't or would rather work; a manager sees who handed in.
+// The "אילוצים" tab: everyone marks when they can't or would rather work. A manager sees first who answered (avail-team.js).
 import * as ui from '../../ui/index.js';
-import { S, getTypes, maxOf } from './data.js';
-import { appLink, hrsEl, weekNav, withC } from './parts.js';
-import { bakeryToday, dm, firstName, shiftEmoji, weekDays, weekLabel } from './time.js';
+import { answers, nextMissing } from './avail-team.js';
+import { S, getTypes, isPub } from './data.js';
+import { weekShifts } from './knows.js';
+import { hrsEl, weekNav, withC } from './parts.js';
+import { openShiftSheet } from './shift-sheets.js';
+import { at, bakeryToday, dm, firstName, hoursIn, shiftEmoji, weekDays } from './time.js';
 
-const { h, mount, toast, avatar, section, card, empty, pill } = ui;
+const { h, mount, toast, avatar, card, empty, pill } = ui;
 
 // Edits that weren't handed in yet are kept per week and person, also on the phone itself: moving between weeks,
 // closing the app or getting a new version never loses them. They belong to whoever wrote them, so the key ends
@@ -35,117 +38,126 @@ function getDraft(ctx, ws, empId) {
 }
 const MARK = { '': ['⚪', 'אפשר'], no: ['🔴', 'לא יכול'], prefer: ['🟢', 'מעדיף'] };
 const NEXT = { '': 'no', no: 'prefer', prefer: '' };
+let mineOpen = false; // a manager's own grid is folded until asked for
+
+// Handing in. Returns how to take it back.
+function handIn(ctx, ws, empId, { marks, note }) {
+  const id = `${ws}_${empId}`, was = ctx.store.get('avail', id);
+  ctx.store.put('avail', { ...was, id, weekStart: ws, empId, marks, note, submittedAt: new Date().toISOString(), submittedBy: (ctx.me() || {}).name || '' });
+  ui.haptic(20);
+  return () => ctx.store.update('avail', id, { marks: (was || {}).marks || {}, note: (was || {}).note || '', submittedAt: (was || {}).submittedAt || '' });
+}
+// "no limits" in one tap, here and from the home screen. A note that was already written goes along.
+export function noLimits(ctx, ws, empId) {
+  const dr = getDraft(ctx, ws, empId), kept = { marks: dr.marks, note: dr.note, base: dr.base, dirty: dr.dirty };
+  const back = handIn(ctx, ws, empId, { marks: {}, note: dr.note.trim() });
+  dr.dirty = false; keepDraft(ctx, dr);
+  toast('קיבלנו: אין מגבלות. תודה 🙏', { kind: 'ok', ms: 6000, action: 'ביטול', onAction: () => { back(); Object.assign(dr, kept); keepDraft(ctx, dr); } });
+}
+// what this person handed in for the week before, moved to this week (kinds and days that still exist)
+function lastWeek(ctx, ws, empId, keys) {
+  const d = ctx.store.get('avail', `${ui.addDays(ws, -7)}_${empId}`);
+  if (!d || !d.submittedAt) return null;
+  const marks = {};
+  for (const [k, v] of Object.entries(d.marks || {})) { const n = ui.addDays(k.slice(0, 10), 7) + k.slice(10); if (keys.has(n) && v) marks[n] = v; }
+  return Object.keys(marks).length ? marks : null;
+}
 
 export function viewAvail(el, ctx, paint) {
-  const mgr = ctx.isManager();
-  const me = ctx.me() || {};
+  const mgr = ctx.isManager(), me = ctx.me() || {};
   if (!S.availWs) S.availWs = ui.addDays(ui.weekStart(), 7);
-  const ws = S.availWs;
-  const who = (mgr && S.availFor && ctx.store.get('employees', S.availFor)) || me;
-  const types = getTypes(ctx);
-  const days = weekDays(ws);
+  const ws = S.availWs, types = getTypes(ctx);
+  const who = (mgr && S.availFor && ctx.store.get('employees', S.availFor)) || me, own = who.id === me.id;
   const move = n => { S.availWs = ui.addDays(ws, 7 * n); paint(); };
   el.append(weekNav(ws, null, () => move(-1), () => move(1), () => { S.availWs = ui.weekStart(); paint(); }));
   if (!types.length) {
     el.append(empty('🕰️', 'קודם צריך להגדיר משמרות.', mgr ? h('button', { class: 'btn primary', onClick: () => ctx.nav('schedule/types') }, 'להגדרת משמרות') : null));
     return;
   }
-  if (who.id !== me.id) {
-    el.append(h('div', { class: 'sch-banner info' }, avatar(who.name, who.color), h('span', { class: 'grow' }, 'ממלאים בשם ', h('b', who.name)),
-      h('button', { class: 'btn ghost sm', onClick: () => { S.availFor = null; paint(); } }, 'חזרה אליי')));
-  }
-  const dr = getDraft(ctx, ws, who.id);
-  const doc = ctx.store.get('avail', dr.key);
-  if (dr.dirty && doc && doc.submittedAt && doc.submittedAt !== dr.base) {
-    el.append(h('div', { class: 'sch-banner warn' }, h('span', { class: 'grow' }, `בינתיים הוגשה גרסה אחרת (${ui.fmtDateTime(doc.submittedAt)}). כאן מופיע מה שלא נשלח מהטלפון הזה.`),
-      h('button', { class: 'btn ghost sm', onClick: () => { dr.dirty = false; keepDraft(ctx, dr); paint(); } }, 'להציג את מה שהוגש')));
-  }
-  const stat = h('div', { class: 'sch-av-stat' });
-  const paintStat = () => {
-    const vals = Object.values(dr.marks);
-    const no = vals.filter(v => v === 'no').length, pr = vals.filter(v => v === 'prefer').length;
-    mount(stat,
-      dr.dirty ? pill(doc && doc.submittedAt ? '✏️ יש שינויים שלא נשלחו' : '✏️ עוד לא נשלח', 'warn')
-        : doc && doc.submittedAt ? pill(`✓ הוגש ${ui.fmtDateTime(doc.submittedAt)}`, 'ok') : pill('עוד לא הוגש', 'warn'),
-      h('span', { class: 'muted' }, `🔴 ${no} · 🟢 ${pr}`));
+  if (isPub(ctx, ws)) el.append(h('div', { class: 'card mn-pub' }, h('div', null, h('b', '✓ הסידור של השבוע הזה כבר פורסם'), h('div', { class: 'muted' }, mgr ? 'אפשר לעדכן אילוצים, אבל הסידור לא משתנה מזה לבד.' : 'משהו לא מסתדר? לוחצים על המשמרת שלך כאן למטה ומבקשים החלפה.')),
+    own && !mgr ? h('button', { class: 'btn ghost mn-tap', onClick: () => { S.ws = ws; S.view = 'mine'; ctx.nav('schedule/week/' + ws); } }, 'המשמרות שלי') : null));
+  const pick = id => {
+    S.availFor = id === me.id ? null : id; mineOpen = id === me.id;
+    paint(); requestAnimationFrame(() => { const t = document.querySelector('.mn-av-top'); if (t) t.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); });
   };
-  paintStat();
+  const form = grid(ctx, ws, who, types, paint, pick);
+  if (!mgr) { el.append(form); return; }
+  if (!own) {
+    const next = nextMissing(ctx, ws, who.id);
+    el.append(h('div', { class: 'sch-banner info mn-av-top' }, avatar(who.name, who.color), h('span', { class: 'grow' }, 'ממלאים בשם ', h('b', who.name)),
+      h('button', { class: 'btn ghost sm mn-tap', onClick: () => { S.availFor = null; paint(); } }, 'לרשימה'),
+      next ? h('button', { class: 'btn ghost sm mn-tap', onClick: () => pick(next.id) }, 'דילוג') : null), form);
+    return;
+  }
+  const sent = (ctx.store.get('avail', `${ws}_${me.id}`) || {}).submittedAt;
+  const mine = h('details', { class: 'card mn-fold mn-av-top', open: mineOpen, onToggle: () => { mineOpen = mine.open; } },
+    h('summary', h('b', { class: 'grow' }, '🙋 האילוצים שלי'), pill(sent ? '✓ הוגש' : 'עוד לא הוגש', sent ? 'ok' : '')), form);
+  el.append(answers(ctx, ws, pick, paint), mine);
+}
+
+function grid(ctx, ws, who, types, paint, pick) {
+  const me = ctx.me() || {}, own = who.id === me.id, days = weekDays(ws), today = bakeryToday(), pub = isPub(ctx, ws);
+  const dr = getDraft(ctx, ws, who.id), doc = ctx.store.get('avail', dr.key), sent = !!(doc && doc.submittedAt);
+  // in a published week: where this person works
+  const works = new Map(pub ? (weekShifts(ctx, ws)[who.id] || []).map(x => [x.a.date + '|' + x.a.shiftId, x]) : []);
+  const older = dr.dirty && sent && doc.submittedAt !== dr.base ? h('div', { class: 'sch-banner warn' }, h('span', { class: 'grow' }, `בינתיים הוגשה גרסה אחרת (${ui.fmtDateTime(doc.submittedAt)}). כאן מופיע מה שלא נשלח מהטלפון הזה.`),
+    h('button', { class: 'btn ghost sm mn-tap', onClick: () => { dr.dirty = false; keepDraft(ctx, dr); paint(); } }, 'להציג את מה שהוגש')) : null;
+  const stat = h('div', { class: 'sch-av-stat' });
+  const after = h('p', { class: 'mn-av-after' }, h('b', '✓ קיבלנו, תודה!'), pub ? ' הסידור כבר פורסם, אז לשינוי במשמרת מבקשים החלפה.' : ' זה יילקח בחשבון כשבונים את הסידור. כשהוא יפורסם, המשמרות שלך יופיעו במסך הבית. עד אז אפשר לשנות כאן.');
+  const paintStat = () => {
+    const vals = Object.values(dr.marks), no = vals.filter(v => v === 'no').length, pr = vals.filter(v => v === 'prefer').length;
+    mount(stat, dr.dirty ? pill(sent ? '✏️ יש שינויים שלא נשלחו' : '✏️ עוד לא נשלח', 'warn') : sent ? pill(`✓ הוגש ${ui.fmtDateTime(doc.submittedAt)}`, 'ok') : pub ? null : pill('עוד לא הוגש', 'warn'),
+      no || pr ? h('span', { class: 'muted' }, `🔴 ${no} · 🟢 ${pr}`) : null);
+    after.hidden = !own || !sent || dr.dirty;
+  };
   const dirty = () => { dr.dirty = true; keepDraft(ctx, dr); paintStat(); };
-  const grid = h('div', { class: 'sch-av' });
-  grid.style.setProperty('--n', types.length);
-  const cells = {};
-  const paintCell = (b, k) => {
-    const v = dr.marks[k] || '';
+  const box = h('div', { class: 'sch-av' }), cells = {}, keys = new Set();
+  box.style.setProperty('--n', types.length);
+  const paintCell = k => {
+    const v = dr.marks[k] || '', b = cells[k];
     b.className = 'sch-av-cell' + (v ? ' ' + v : '') + (b.disabled ? ' past' : '');
     mount(b, h('span', { class: 'sch-av-e' }, MARK[v][0]), h('small', MARK[v][1]));
-    b.setAttribute('aria-label', MARK[v][1]);
   };
-  grid.append(h('div', { class: 'sch-av-corner' }), ...types.map(st => withC(h('div', { class: 'sch-av-h' }, h('span', shiftEmoji(st)), h('b', st.name), hrsEl(st)), st.color)));
-  const today = bakeryToday();
+  box.append(h('div', { class: 'sch-av-corner' }), ...types.map(st => withC(h('div', { class: 'sch-av-h' }, h('span', shiftEmoji(st)), h('b', st.name), hrsEl(hoursIn(st, days)[0].st)), st.color)));
   for (const d of days) {
-    const i = ui.dayOfWeek(d);
-    const gone = d < today;
-    grid.append(h('button', {
-      class: 'sch-av-day' + (gone ? ' past' : ''), title: 'לחיצה: כל היום "לא יכול"', disabled: gone,
-      onClick: () => {
-        const keys = types.map(st => d + '|' + st.id);
-        const allNo = keys.every(k => dr.marks[k] === 'no');
-        keys.forEach(k => { if (allNo) delete dr.marks[k]; else dr.marks[k] = 'no'; paintCell(cells[k], k); });
-        ui.haptic(10); dirty();
-      },
-    }, h('b', ui.DAYS_SHORT[i]), h('small', { class: 'num' }, dm(d))));
+    const gone = d < today, row = types.map(st => d + '|' + st.id).filter(k => !works.has(k));
+    box.append(h('button', { class: 'sch-av-day' + (gone ? ' past' : ''), 'aria-label': `יום ${ui.DAYS[ui.dayOfWeek(d)]}, כל היום`, disabled: gone, onClick: () => {
+      const allNo = row.every(k => dr.marks[k] === 'no');
+      for (const k of row) { if (allNo) delete dr.marks[k]; else dr.marks[k] = 'no'; paintCell(k); }
+      ui.haptic(10); dirty();
+    } }, h('b', ui.DAYS_SHORT[ui.dayOfWeek(d)]), h('small', { class: 'num' }, dm(d))));
     for (const st of types) {
-      const k = d + '|' + st.id;
-      const b = h('button', { class: 'sch-av-cell', disabled: gone, onClick: () => {
+      const k = d + '|' + st.id, x = works.get(k), label = `${ui.DAYS[ui.dayOfWeek(d)]}, ${st.name}`;
+      if (x) { box.append(withC(h('button', { class: 'sch-av-cell mn-av-mine' + (gone ? ' past' : ''), 'aria-label': `${label}: ${own ? 'המשמרת שלך' : 'במשמרת'}`, onClick: () => openShiftSheet(ctx, d, at(st, d)) }, h('span', { class: 'sch-av-e' }, shiftEmoji(x.st)), h('small', own ? 'שלך ✓' : 'במשמרת')), st.color)); continue; }
+      const b = cells[k] = h('button', { class: 'sch-av-cell', disabled: gone, 'aria-label': label, onClick: () => {
         const v = NEXT[dr.marks[k] || ''];
         if (v) dr.marks[k] = v; else delete dr.marks[k];
-        paintCell(b, k); b.classList.add('tap'); ui.haptic(8); dirty();
+        paintCell(k); b.classList.add('tap'); ui.haptic(8); dirty();
       } });
-      cells[k] = b; paintCell(b, k); if (gone) b.classList.add('past'); grid.append(b);
+      if (!gone) keys.add(k);
+      paintCell(k); box.append(b);
     }
   }
-  const note = h('textarea', { rows: 3, placeholder: 'משהו שחשוב לדעת? למשל: ביום שני יש לי מבחן, בחמישי רק עד 20:00…', onInput: ev => { dr.note = ev.target.value; dirty(); } });
+  paintStat();
+  const note = h('textarea', { rows: 2, placeholder: 'משהו שחשוב לדעת? למשל: ביום שני יש לי מבחן, בחמישי רק עד 20:00', onInput: ev => { dr.note = ev.target.value; dirty(); } });
   note.value = dr.note;
   const submit = () => {
-    ctx.store.put('avail', { ...ctx.store.get('avail', dr.key), id: dr.key, weekStart: ws, empId: who.id, marks: { ...dr.marks }, note: dr.note.trim(), submittedAt: new Date().toISOString(), submittedBy: me.name || '' });
+    handIn(ctx, ws, who.id, { marks: { ...dr.marks }, note: dr.note.trim() });
     dr.dirty = false; keepDraft(ctx, dr);
-    ui.haptic(20);
-    toast(who.id === me.id ? 'קיבלנו! תודה 🙏' : `נשמר בשם ${firstName(who.name)} ✓`, { kind: 'ok' });
+    if (own) { toast('קיבלנו! תודה 🙏', { kind: 'ok' }); return; }
+    // in someone's name: straight on to the next one who did not answer
+    const next = nextMissing(ctx, ws, who.id);
+    toast(`נשמר בשם ${firstName(who.name)} ✓${next ? ` ועכשיו ${firstName(next.name)}` : ' זהו, אין עוד למי למלא'}`, { kind: 'ok' });
+    if (next) pick(next.id); else { S.availFor = null; paint(); window.scrollTo(0, 0); }
   };
-  el.append(card(
-    h('div', { class: 'card-head' }, h('h3', who.id === me.id ? 'מתי נוח לך?' : `האילוצים של ${firstName(who.name)}`), stat),
-    h('p', { class: 'muted sch-av-help' }, 'לוחצים על משבצת: ⚪ אפשר ← 🔴 לא יכול ← 🟢 מעדיף. לחיצה על היום מסמנת את כולו.'),
-    grid,
+  const before = sent ? null : lastWeek(ctx, ws, who.id, keys);
+  return h('div', { class: ctx.isManager() && own ? 'mn-av-form' : 'card mn-av-form' }, older,
+    h('div', { class: 'card-head' }, h('h3', own ? 'מתי נוח לך?' : `האילוצים של ${firstName(who.name)}`), stat),
+    sent || pub ? null : h('div', { class: 'mn-av-quick' },
+      h('button', { class: 'btn ghost', onClick: () => { if (own) noLimits(ctx, ws, who.id); else { dr.marks = {}; submit(); } } }, own ? '👍 אין לי מגבלות' : '👍 אין מגבלות'),
+      before ? h('button', { class: 'btn ghost', onClick: () => { dr.marks = { ...before }; dirty(); for (const k in cells) paintCell(k); toast('מילאנו כמו בשבוע שעבר. נשאר רק להגיש'); } }, '↺ כמו בשבוע שעבר') : null),
+    h('p', { class: 'muted sch-av-help' }, 'לוחצים על משבצת: ⚪ אפשר, 🔴 לא יכול, 🟢 מעדיף. לחיצה על היום מסמנת את כולו.'),
+    box,
     h('label', { class: 'field sch-av-note' }, h('span', { class: 'field-label' }, 'הערה'), note),
-    h('button', { class: 'btn primary big', onClick: submit }, doc && doc.submittedAt ? 'עדכון ההגשה' : 'הגשה ✓')));
-
-  if (mgr) {
-    // people with "max 0 shifts" are not scheduled, so they are not chased for constraints
-    const emps = ctx.employees().filter(e => maxOf(e) > 0);
-    const subs = emps.map(e => ({ e, d: ctx.store.get('avail', `${ws}_${e.id}`) }));
-    const done = subs.filter(s => s.d && s.d.submittedAt), miss = subs.filter(s => !(s.d && s.d.submittedAt));
-    // nobody reminds themselves: the manager's own row opens their grid instead
-    const others = miss.filter(s => s.e.id !== me.id);
-    const remind = e => `היי ${firstName(e.name)} 👋 מחכים לאילוצים שלך ל${weekLabel(ws) || 'שבוע'} ${dm(ws)}-${dm(days[6])} 🙏\nלוקח דקה: ${appLink('schedule/avail/' + ws)}`;
-    const pick = e => { S.availFor = e.id === me.id ? null : e.id; paint(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
-    el.append(section(`מי הגיש · ${done.length}/${emps.length}`,
-      card(
-        h('div', { class: 'row sch-subs-head' }, ui.ring(emps.length ? done.length / emps.length : 0, `${done.length}/${emps.length}`, 58),
-          h('div', { class: 'grow' }, h('b', miss.length ? `חסרים עוד ${miss.length}` : 'כולם הגישו! 🎉'), h('div', { class: 'muted' }, 'לחיצה על שם פותחת את האילוצים שלו/ה')),
-          others.length > 1 ? h('button', { class: 'btn wa sm', onClick: () => ui.openWhatsApp('', `🗓️ תזכורת: אילוצים ל${weekLabel(ws) || 'שבוע'} ${dm(ws)}-${dm(days[6])}\nעוד לא הגישו: ${others.map(s => firstName(s.e.name)).join(', ')} 🙏\n${appLink('schedule/avail')}`) }, 'תזכורת לקבוצה') : null),
-        h('div', { class: 'list' },
-          miss.map(({ e }) => h('div', { class: 'li sch-sub-li' },
-            h('button', { class: 'sch-sub-who', onClick: () => pick(e) }, avatar(e.name, e.color), h('div', { class: 'li-main' }, h('div', { class: 'li-title' }, e.name), h('div', { class: 'li-sub' }, 'עוד לא הגיש/ה'))),
-            e.id === me.id ? h('button', { class: 'btn ghost sm', onClick: () => pick(e) }, 'למלא')
-              : h('button', { class: 'btn wa sm', onClick: () => ui.openWhatsApp(e.phone, remind(e)) }, e.phone ? 'תזכורת' : 'ווצאפ'))),
-          done.map(({ e, d }) => {
-            const v = Object.values(d.marks || {});
-            return h('div', { class: 'li sch-sub-li' },
-              h('button', { class: 'sch-sub-who', onClick: () => pick(e) }, avatar(e.name, e.color),
-                h('div', { class: 'li-main' }, h('div', { class: 'li-title' }, e.name, ' ✓'),
-                  h('div', { class: 'li-sub' }, `🔴 ${v.filter(x => x === 'no').length} · 🟢 ${v.filter(x => x === 'prefer').length} · ${ui.relTime(d.submittedAt)}`),
-                  d.note ? h('div', { class: 'sch-swap-note' }, '📝 ', d.note) : null)),
-              pill('הגיש/ה', 'ok'));
-          })))));
-  }
+    h('button', { class: 'btn primary big', onClick: submit }, sent ? 'עדכון ההגשה' : 'הגשה ✓'), after);
 }

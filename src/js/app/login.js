@@ -2,7 +2,7 @@
 import store from '../core/store.js';
 import CONFIG from '../config.js';
 import * as ui from '../ui/index.js';
-import { employees, pickDemoPerson, me } from './context.js';
+import { ctx, employees, pickDemoPerson, me } from './context.js';
 import { wheat } from './shell.js';
 import { isIOS, standalone, deviceName } from './install.js';
 import { pretty } from './team.js';
@@ -13,6 +13,9 @@ const ERR = {
   slow_down: 'היו יותר מדי ניסיונות. מחכים רבע שעה ומנסים שוב.',
   offline: 'אין חיבור לאינטרנט. בכניסה הראשונה צריך חיבור.',
 };
+// a code, out of whatever was copied: the code itself, the link, or the whole message
+const codeIn = t => { const m = /[#&]j=([a-z0-9-]{10,})/i.exec(t) || /(?:^|[^a-z0-9])([a-z0-9]{5}-[a-z0-9]{5})(?![a-z0-9])/i.exec(t) || /(?:^|[^a-z0-9])([a-z0-9]{10})(?![a-z0-9])/i.exec(t); return m ? m[1].replace(/-/g, '').toUpperCase() : ''; };
+const NO_CODE = `היי 👋 אפשר לשלוח לי קישור אישי לאפליקציה של ${CONFIG.BAKERY}? 🙏\n(באפליקציה: הגדרות, "הצוות", ליד השם שלי: "קישור אישי")`;
 const frame = (...kids) => h('div', { class: 'who' }, h('div', { class: 'who-logo' }, wheat()), h('h1', { class: 'who-title' }, CONFIG.BAKERY), h('p', { class: 'who-sub' }, 'אפליקציית הצוות'), ...kids);
 
 // the code in the address, if we came through a personal link. It leaves the address once it was used.
@@ -35,7 +38,7 @@ export async function useLink(view, onIn) {
   const cur = me();
   if (cur) {
     if (link.emp === cur.id) { cleanUrl(link.to); return false; } // my own link, and I'm already in
-    if (!(await confirmDialog(`המכשיר הזה מחובר בתור ${cur.name}. להחליף למי שהקישור שלו/ה?`, { title: 'החלפת משתמש', ok: 'החלפה' }))) { cleanUrl(); return false; }
+    if (!(await confirmDialog(`המכשיר הזה מחובר בתור ${cur.name}, והקישור הוא של מישהו אחר. להחליף?`, { title: 'החלפת משתמש', ok: 'החלפה' }))) { cleanUrl(); return false; }
   }
   loginScreen(view, onIn, { code: link.code, go: true, to: link.to });
   return true;
@@ -56,27 +59,62 @@ export function loginScreen(view, onIn, { code = '', go = false, to = '' } = {})
     btn.disabled = false; btn.textContent = 'כניסה';
     msg.textContent = ERR[r.error] || `משהו השתבש (${r.error}).`;
   };
+  const take = t => { const c = codeIn(t); if (c) { input.value = pretty(c); submit(); } else { msg.textContent = 'לא מצאנו קוד במה שהועתק. מעתיקים את ההודעה עם הקישור ומנסים שוב.'; } };
+  input.addEventListener('paste', e => { const t = (e.clipboardData && e.clipboardData.getData('text')) || ''; if (codeIn(t)) { e.preventDefault(); take(t); } });
+  const paste = navigator.clipboard && navigator.clipboard.readText && h('button', { class: 'btn ghost', type: 'button', onClick: async () => {
+    let t; try { t = await navigator.clipboard.readText(); } catch { input.focus(); return; } // not allowed: by hand, or a long press
+    take(t);
+  } }, '📋 הדבקה');
   mount(view, frame(
-    h('p', { class: 'who-q' }, oldLink() ? 'הקישור הישן כבר לא בשימוש. עכשיו לכל אחד יש קישור אישי - אפשר לבקש ממנהל.' : 'נכנסים עם הקוד האישי. הוא מופיע בהודעה עם הקישור ששלח לך מנהל.'),
-    h('form', { class: 'card who-form', onSubmit: e => { e.preventDefault(); submit(); } }, input, msg, btn),
+    h('p', { class: 'who-q' }, oldLink() ? 'הקישור הישן כבר לא בשימוש. עכשיו לכל אחד יש קישור אישי - אפשר לבקש ממנהל.' : standalone() ? 'כמעט שם! מקלידים כאן פעם אחת את הקוד האישי, ומעכשיו האפליקציה נפתחת ישר.' : 'נכנסים עם הקוד האישי. הוא מופיע בהודעה עם הקישור ששלח לך מנהל.'),
+    h('form', { class: 'card who-form', onSubmit: e => { e.preventDefault(); submit(); } }, input, msg, btn, paste),
+    h('button', { class: 'btn ghost who-nocode', onClick: () => ui.openWhatsApp('', NO_CODE) }, 'אין לי קוד'),
     // came through a link while someone is already signed in here
     me() && h('button', { class: 'btn ghost', onClick: () => { cleanUrl(); location.reload(); } }, `להישאר בתור ${me().name}`)));
   if (go) submit();
 }
 
-// Just signed in on an iPhone, in Safari: the home-screen app there starts empty and asks for the code once.
+// ---------- the icon on an iPhone's home screen ----------
+// The app there starts empty and asks for the code once, so the steps come with the code. A small card, never over the shifts.
+let fresh = null; // the code of the sign-in that just happened (only until the page is reloaded)
 export function welcome(person, code) {
+  fresh = code ? { id: person.id, code } : null;
   toast(`שלום ${person.name.split(' ')[0]} 👋`, { kind: 'ok' });
-  if (standalone() || !isIOS() || !code) return;
-  modal({ title: 'עוד צעד קטן', body: h('div',
-    h('p', 'כדי שהאפליקציה תהיה במסך הבית של האייפון:'),
-    h('ol', { class: 'steps' },
-      h('li', 'לוחצים למטה על ', h('b', 'שיתוף ⬆️'), ' ואז ', h('b', '"הוספה למסך הבית"')),
-      h('li', 'פותחים את האפליקציה מהמסך ומקלידים פעם אחת:')),
-    h('div', { class: 'code-big num' }, pretty(code)),
-    h('p', { class: 'muted' }, 'כדאי לצלם מסך. הקוד מופיע גם בהודעת הווצאפ.')),
-  actions: [{ label: 'הבנתי', kind: 'primary' }] });
 }
+const LS_OFF = 'hg2:install:off';
+const safari = () => isIOS() && /safari/i.test(navigator.userAgent) && !/crios|fxios|edgios|opt\/|gsa\/|fban|fbav|instagram/i.test(navigator.userAgent);
+export function installCard() {
+  let off = false; try { off = !!localStorage.getItem(LS_OFF); } catch { /* private mode */ }
+  if (off || standalone() || !safari() || store.mode === 'local' || !me()) return null;
+  const el = h('div', { class: 'card m-schedule mn-install' },
+    h('button', { class: 'mn-install-main', onClick: installSteps }, h('span', { class: 'mn-install-e', 'aria-hidden': 'true' }, '📲'),
+      h('span', { class: 'grow' }, h('b', 'שהסידור יהיה תמיד במסך הבית'), h('span', { class: 'muted' }, 'איך מוסיפים? חצי דקה')), h('span', { class: 'sch-chev', 'aria-hidden': 'true' }, '‹')),
+    h('button', { class: 'icon-btn mn-tap', 'aria-label': 'לא עכשיו', onClick: () => { try { localStorage.setItem(LS_OFF, '1'); } catch { /* private mode */ } el.remove(); toast('אפשר תמיד דרך ההגדרות'); } }, '✕'));
+  return el;
+}
+function installSteps() {
+  const box = h('div'), m = me();
+  const show = code => mount(box, h('div', { class: 'code-big num' }, pretty(code)), h('button', { class: 'btn block', onClick: async () => {
+    try { await navigator.clipboard.writeText(pretty(code)); toast('הקוד הועתק', { kind: 'ok' }); } catch { toast('לוחצים לחיצה ארוכה על הקוד כדי להעתיק'); }
+  } }, '📋 העתקת הקוד'));
+  const make = async () => {
+    mount(box, h('p', { class: 'muted mn-code-wait' }, 'מכינים קוד…'));
+    try { const { code } = await store.invite(m.id); fresh = { id: m.id, code }; show(code); } catch { mount(box, h('p', { class: 'muted' }, 'אין כרגע חיבור. הקוד מופיע גם בהודעה עם הקישור.'), h('button', { class: 'btn', onClick: make }, 'לנסות שוב')); }
+  };
+  modal({ title: '📲 במסך הבית של האייפון', body: h('div', { class: 'm-schedule mn-install-steps' },
+    h('ol', { class: 'steps' },
+      h('li', 'לוחצים על ', h('b', 'שיתוף'), ' ', shareIcon(), ' בתחתית המסך (לפעמים הוא בתוך ⋯)'),
+      h('li', 'גוללים ובוחרים ', h('b', '"הוספה למסך הבית"')),
+      h('li', 'פותחים את האפליקציה מהסמל החדש, ומדביקים פעם אחת את הקוד:')), box),
+  actions: [{ label: 'הבנתי', kind: 'primary' }] });
+  if (fresh && fresh.id === m.id) show(fresh.code); else make();
+}
+function shareIcon() {
+  const s = h('span', { class: 'mn-share', role: 'img', 'aria-label': 'ריבוע עם חץ למעלה' });
+  s.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3m0 0L8 7m4-4 4 4M7 10H5v11h14V10h-2"/></svg>'; // static markup, no data inside
+  return s;
+}
+ctx.installCard = installCard;
 
 // waiting for the first full copy of the data
 export function firstCopy(view) {
@@ -98,10 +136,10 @@ export function demoPicker(view, onIn) {
   const list = employees();
   const pick = id => { pickDemoPerson(id); onIn(store.get('employees', id)); };
   const add = async first => {
-    const v = await formDialog(first ? 'נעים להכיר! מי את/ה?' : 'עובד/ת חדש/ה', [{ key: 'name', label: 'שם', required: true, autofocus: true }], { ok: 'כניסה' });
+    const v = await formDialog(first ? 'נעים להכיר! איך קוראים לך?' : 'מישהו חדש בצוות', [{ key: 'name', label: 'שם', required: true, autofocus: true }], { ok: 'כניסה' });
     if (v) pick(store.put('employees', { name: v.name, role: first ? 'manager' : 'staff', active: true, color: ui.colorFor(v.name), jobs: [] }).id);
   };
-  mount(view, frame(h('p', { class: 'who-q' }, 'הדגמה: מי משתמש/ת?'),
+  mount(view, frame(h('p', { class: 'who-q' }, 'הדגמה: מי נכנס?'),
     h('div', { class: 'who-grid' }, list.map(e => h('button', { class: 'who-btn', onClick: () => pick(e.id) }, avatar(e.name, e.color), h('span', e.name)))),
     h('button', { class: 'btn ghost', onClick: () => add(!list.length) }, '+ מישהו אחר')));
 }

@@ -1,1 +1,128 @@
-/* see src/js/modules/schedule */
+/* The employee's side: "mine", the "got it" card, swaps step by step, the calendar, handing in constraints, the icon on the home screen. */
+.m-schedule .mn-tap{min-height:42px;min-width:42px}
+.m-schedule .mn-e{flex:none;width:44px;height:44px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:23px;background:var(--paper);background:color-mix(in srgb,var(--c) 17%,var(--card))}
+.m-schedule .mn-k{font:700 13px/1.3 var(--sans);color:var(--brown-2);margin:14px 0 4px}
+.m-schedule .mn-fine{font-size:13px;margin-top:10px}
+.m-schedule .mn-line{padding:10px 2px;font-size:14px;color:var(--muted);border-bottom:1px dashed var(--line)}
+.m-schedule .mn-seen{font-size:13px;font-weight:700;color:var(--ok);margin-top:2px}
+
+/* my shifts */
+.m-schedule .mn-card{padding:4px 12px 12px}
+.m-schedule .mn-row{display:flex;align-items:center;gap:6px;border-bottom:1px dashed var(--line)}
+.m-schedule .mn-row.past{opacity:.6}
+.m-schedule .mn-row-main{flex:1;min-width:0;display:flex;align-items:center;gap:11px;padding:12px 0;min-height:68px;text-align:start}
+.m-schedule .mn-row-t{display:flex;flex-direction:column;gap:2px;min-width:0}
+.m-schedule .mn-row-d{display:flex;align-items:center;flex-wrap:wrap;gap:3px 6px;font:800 18px/1.2 var(--serif);color:var(--brown)}
+.m-schedule .mn-row-d .num{font:700 16px/1.2 var(--sans)}
+.m-schedule .mn-row-h{font-size:14.5px;color:var(--brown-2)}
+.m-schedule .mn-row-w{font-size:14px;color:var(--muted);overflow-wrap:anywhere}
+.m-schedule .mn-row-no{flex:none;min-height:44px;padding:0 10px;margin-inline-end:-4px;border-radius:12px;font:600 13px/1.2 var(--sans);color:var(--brown-2);text-decoration:underline;text-decoration-color:var(--line-2);text-underline-offset:4px}
+.m-schedule .mn-row-no:active,.m-schedule .mn-row-main:active{background:var(--line)}
+.m-schedule .mn-row-sw{flex:none;min-height:44px;max-width:42%}
+.m-schedule .mn-row-sw .pill{white-space:normal;text-align:center;border-radius:12px}
+.m-schedule .mn-foot{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding-top:12px;color:var(--brown)}
+.m-schedule .mn-foot>.grow{flex:1 1 150px}
+.m-schedule .mn-cal-btn{flex:none;padding:0 14px}
+.m-schedule .mn-empty{text-align:center;padding:26px 16px}
+.m-schedule .mn-empty-e{font-size:46px;line-height:1.1;margin-bottom:8px}
+.m-schedule .mn-empty .btn{margin-top:14px}
+.m-schedule .mn-empty .mn-seen{margin-top:10px}
+
+/* "got it" */
+.m-schedule.mn-week{border-color:color-mix(in srgb,var(--gold) 55%,var(--line));background:linear-gradient(180deg,color-mix(in srgb,var(--gold) 15%,var(--card)),var(--card) 75%)}
+.m-schedule.mn-week.changed{border-color:var(--warn);background:linear-gradient(180deg,var(--warn-bg),var(--card) 80%),var(--card)}
+.m-schedule .mn-week-t{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;margin-bottom:8px}
+.m-schedule .mn-week-t>span:first-child{font-size:21px}
+.m-schedule .mn-week-t h3{margin:0;font-size:20px;flex:1 1 auto}
+.m-schedule.mn-week.changed .mn-week-t h3{color:var(--warn)}
+.m-schedule .mn-brief{display:grid;gap:5px;font-weight:600;color:var(--brown)}
+.m-schedule .mn-diff{display:flex;align-items:baseline;flex-wrap:wrap;gap:3px 9px;padding:5px 0;font-weight:600;color:var(--brown)}
+.m-schedule .mn-diff-k{flex:none;padding:2px 9px;border-radius:999px;font:800 12px/1.45 var(--sans);background:var(--info-bg);color:var(--info)}
+.m-schedule .mn-diff.add .mn-diff-k{background:var(--ok-bg);color:var(--ok)}
+.m-schedule .mn-diff.rem .mn-diff-k{background:var(--bad-bg);color:var(--bad)}
+.m-schedule .mn-diff.rem .mn-diff-t{text-decoration:line-through;opacity:.75}
+.m-schedule .mn-note{margin-top:10px;padding:8px 11px;border-radius:11px;background:var(--card);border:1px dashed var(--line-2);font-size:14.5px;font-weight:600;color:var(--brown-2)}
+.m-schedule .mn-week-acts{display:flex;gap:8px;margin-top:13px}
+.m-schedule .mn-week-acts .btn{flex:1 1 0;min-width:0;min-height:48px;padding:0 8px}
+.m-schedule .mn-week-acts .primary{flex-grow:1.15}
+.m-schedule.mn-week.slim{display:flex;align-items:center;gap:10px;padding:10px 14px}
+.m-schedule.mn-week.slim .mn-week-t{flex:1;min-width:0;flex-wrap:nowrap;margin:0}
+.m-schedule.mn-week.slim .mn-week-t h3{font-size:18px}
+.m-schedule.mn-week.slim .mn-week-acts{flex:none;margin:0}
+.m-schedule.mn-week.slim .btn{padding:0 18px;min-height:44px}
+.m-schedule.mn-thanks{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;overflow:hidden;font-size:18px;color:var(--ok);transition:min-height .35s ease,opacity .25s,padding .35s ease,margin .35s ease,border-width .35s}
+.m-schedule .mn-thanks-e{font-size:32px;animation:schPop .4s both}
+.m-schedule.mn-thanks.go{min-height:0!important;height:0;padding-block:0;margin-bottom:0;border-width:0;opacity:0}
+
+/* my swaps, and one swap step by step */
+.m-schedule .mn-sw-row{display:flex;align-items:center;gap:6px;border-top:1px dashed var(--line)}
+.m-schedule .mn-sw-main{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:5px;padding:10px 0;text-align:start}
+.m-schedule .mn-sw-when{font-weight:700;color:var(--brown)}
+.m-schedule .mn-sw-main .pill{white-space:normal}
+.m-schedule .sch-swap-acts .btn{min-height:42px}
+.m-schedule .sch-swap-acts .pill{text-align:center}
+.m-schedule.mn-swap{display:flex;flex-direction:column;gap:11px}
+.m-schedule .mn-swap-head{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:14px;background:var(--paper);border-inline-start:4px solid var(--c)}
+.m-schedule .mn-swap-head b{color:var(--brown);font-size:17px}
+.m-schedule .mn-swap-t{font:800 21px/1.25 var(--serif);color:var(--brown)}
+.m-schedule.mn-swap>.btn{width:100%;min-height:48px;white-space:normal}
+.m-schedule.mn-swap>.mn-quiet{border-color:transparent;color:var(--muted);min-height:44px}
+.m-schedule.mn-swap .mn-k,.m-schedule.mn-swap .mn-fine{margin:4px 0 0}
+.m-schedule .mn-steps3{list-style:none;display:grid;grid-template-columns:repeat(3,1fr);margin:2px 0 4px}
+.m-schedule .mn-steps3 li{position:relative;display:flex;flex-direction:column;align-items:center;gap:5px;font:700 12.5px/1.2 var(--sans);color:var(--muted)}
+.m-schedule .mn-steps3 i{position:relative;z-index:1;width:24px;height:24px;border-radius:50%;border:2px solid var(--line-2);background:var(--card);display:flex;align-items:center;justify-content:center;font:800 13px/1 var(--sans);color:#fff}
+.m-schedule .mn-steps3 li+li::before{content:"";position:absolute;top:11px;height:2px;inset-inline:-50% 50%;background:var(--line-2)}
+.m-schedule .mn-steps3 .on{color:var(--ok)}
+.m-schedule .mn-steps3 .on i{background:#3d7a4a;border-color:#3d7a4a}
+.m-schedule .mn-steps3 .on+.on::before{background:#3d7a4a}
+.m-schedule .mn-ask-row{display:flex;align-items:center;gap:10px;min-height:54px;border-bottom:1px dashed var(--line)}
+.m-schedule .mn-ask-row:last-child{border-bottom:none}
+.m-schedule .mn-ask-row b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.m-schedule .mn-ask-row .btn{flex:none;min-height:42px;padding:0 16px;font-size:14px}
+
+/* calendar */
+.m-schedule .mn-cal-row{display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px;padding:10px 0;border-bottom:1px dashed var(--line)}
+.m-schedule .mn-cal-row:last-child{border-bottom:none}
+.m-schedule .mn-cal-row>.grow{flex:1 1 130px}
+.m-schedule .mn-cal-row b{color:var(--brown)}
+.m-schedule .mn-cal-row .btn{flex:none;min-height:42px}
+
+/* constraints */
+.m-schedule .mn-pub{display:flex;align-items:center;flex-wrap:wrap;gap:10px;background:var(--ok-bg);border-color:color-mix(in srgb,var(--ok) 30%,transparent);box-shadow:none}
+.m-schedule .mn-pub>div{flex:1 1 200px}
+.m-schedule .mn-pub b{color:var(--ok)}
+.m-schedule .mn-av-top{scroll-margin-top:calc(var(--top-h) + env(safe-area-inset-top) + 62px)}
+.m-schedule .mn-av-quick{display:flex;gap:8px;margin:2px 0 12px}
+.m-schedule .mn-av-quick .btn{flex:1 1 0;min-width:0;padding:0 6px;font-size:14.5px}
+.m-schedule .mn-av-form .card-head{flex-wrap:wrap;gap:4px 10px}
+.m-schedule .mn-av-mine{border-color:var(--c);background:var(--paper);background:color-mix(in srgb,var(--c) 18%,var(--card))}
+.m-schedule .mn-av-mine .sch-av-e{opacity:1!important}
+.m-schedule .mn-av-mine small{color:var(--brown)}
+.m-schedule .mn-av-after{margin-top:12px;font-size:14px;color:var(--brown-2)}
+.m-schedule .mn-av-after b{color:var(--ok)}
+.m-schedule .mn-remind-all{margin:4px 0 6px}
+.m-schedule .mn-sub-note{font-size:13.5px;color:var(--brown-2);margin-top:2px;overflow-wrap:anywhere}
+.m-schedule .mn-fold summary{display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer;color:var(--brown);list-style:none}
+.m-schedule .mn-fold summary::-webkit-details-marker{display:none}
+.m-schedule .mn-fold summary::after{content:"‹";font-size:22px;color:var(--muted);transform:rotate(90deg);transition:transform .2s}
+.m-schedule .mn-fold[open] summary::after{transform:rotate(-90deg)}
+.m-schedule .mn-fold[open] summary{margin-bottom:10px;border-bottom:1px dashed var(--line)}
+.m-schedule .mn-nudge-acts{display:flex;gap:8px;margin-top:10px}
+.m-schedule .mn-nudge-acts .btn{flex:1 1 0;min-width:0;padding:0 6px;font-size:15px}
+
+/* the icon on the home screen */
+.m-schedule.mn-install{display:flex;align-items:center;gap:4px;padding:8px 12px}
+.m-schedule .mn-install-main{flex:1;min-width:0;display:flex;align-items:center;gap:11px;min-height:52px;text-align:start;color:var(--brown)}
+.m-schedule .mn-install-main .muted,.m-schedule .mn-install-main b{display:block}
+.m-schedule .mn-install-main b{font-size:15px}
+.m-schedule .mn-install-e{font-size:26px}
+.m-schedule .mn-share{display:inline-flex;vertical-align:-5px;color:#0a7cff}
+.m-schedule .mn-code-wait{min-height:120px;display:flex;align-items:center;justify-content:center}
+
+@media (prefers-reduced-motion:reduce){.m-schedule.mn-thanks,.m-schedule .mn-thanks-e{animation:none;transition:none}}
+/* iPhones before iOS 16.2 don't know color-mix() */
+@supports not (background:color-mix(in srgb,red,blue)){
+  .m-schedule.mn-week{border-color:var(--gold);background:var(--card)}
+  .m-schedule.mn-week.changed{border-color:var(--warn);background:var(--warn-bg)}
+  .m-schedule .mn-pub{border-color:var(--ok)}
+}

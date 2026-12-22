@@ -4,6 +4,7 @@ import { openAuto } from './auto.js';
 import { S, buildData, isPub, needOf, weekDoc } from './data.js';
 import { weekStatus } from './knows.js';
 import { hrsEl, smAvatar, weekNav, withC } from './parts.js';
+import { viewMine } from './mine.js';
 import { openPicker, openShiftSheet } from './shift-sheets.js';
 import { at, bakeryToday, dm, durH, firstName, fmtH, hoursIn, interval, plural, shiftEmoji, upcoming } from './time.js';
 import { createDefaults, editType } from './types.js';
@@ -22,6 +23,7 @@ export function viewWeek(el, ctx, paint) {
   const toToday = () => { const t = bakeryToday(); S.ws = ui.weekStart(t); S.day = ui.dayOfWeek(t); S.gridX = null; paint(); };
   const status = D.types.length && (mgr || pub) ? (pub ? pill('✓ פורסם', 'ok') : pill('טיוטה', 'warn')) : null;
   el.append(weekNav(ws, null, () => go(-1), () => go(1), toToday, status));
+  if (S.view === 'mine') { viewMine(el, ctx, paint); return; }
 
   if (!D.types.length) {
     el.append(mgr

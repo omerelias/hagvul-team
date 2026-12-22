@@ -38,7 +38,7 @@ async function week(p, n, day) {
 }
 const card = (p, name) => p.page.locator('.sch-shift', { has: p.page.locator('.sch-shift-name', { hasText: name }) });
 const swap = (p, note) => p.page.locator('.sch-swap', { hasText: note });
-const closeSheet = async p => { await p.page.locator('.modal-head .icon-btn').last().click(); await p.page.waitForSelector('.modal-back', { state: 'detached' }); };
+const closeSheet = async p => { for (let n = await p.page.locator('.modal-back:not(.out)').count(); n; n--) await p.page.locator('.modal-back:not(.out) .modal-head .icon-btn').last().click(); await p.page.waitForSelector('.modal-back', { state: 'detached' }); };
 const has = (p, text) => p.page.locator('#view', { hasText: text }).waitFor();
 const toast = (p, text) => p.page.locator('.toast', { hasText: text }).first().waitFor();
 const swapRow = async note => (await b.rows('swaps')).find(s => s.note === note);
@@ -61,13 +61,13 @@ test('staff hand in when they can\'t work; the manager sees it, and fills in for
   assert.deepEqual(row.marks, { [`${W[1]}|sht-morning`]: 'no', [`${add(W[1], 1)}|sht-evening`]: 'prefer', [`${add(W[1], 2)}|sht-morning`]: 'no', [`${add(W[1], 2)}|sht-evening`]: 'no', [`${add(W[1], 2)}|sht-night`]: 'no' });
   assert.equal(row.note, 'ביום רביעי רק עד שש'); assert.equal(row.submittedBy, 'יוסי'); await has(yossi, 'הוגש');
 
-  await dana.go('schedule/avail'); await has(dana, 'מי הגיש · 1/4');
+  await dana.go('schedule/avail'); await has(dana, 'מי ענה · 1/4');
   await dana.page.locator('.sch-sub-li', { hasText: 'אבי' }).locator('.btn.wa').click(); assert.match(decodeURIComponent((await dana.opened()).pop()), /wa\.me\/972500000000.*אבי/s);
   await dana.page.locator('.sch-sub-who', { hasText: 'אבי' }).click(); await has(dana, 'ממלאים בשם');
   await dana.page.locator('.sch-av-cell').nth(1).click(); await dana.page.click('text=הגשה ✓');
   const avi = await until(() => b.row('avail', `${W[1]}_emp-avi`), 'constraints filled in by the manager');
   assert.equal(avi.empId, 'emp-avi'); assert.equal(avi.submittedBy, 'דנה');
-  await dana.page.click('text=חזרה אליי'); await has(dana, 'מי הגיש · 2/4');
+  await dana.page.click('text=לרשימה'); await has(dana, 'מי ענה · 2/4');
 });
 
 test('a week from empty to published: staff see nothing until then, and no wish is broken', async () => {
@@ -108,7 +108,7 @@ test('a swap from asking to approval: the shift moves to its new owner', async (
   assert.deepEqual([(await swapRow('חתונה של אחותי')).status, (await swapRow('חתונה של אחותי')).fromEmp], ['open', 'emp-yossi']);
   await maya.go('schedule/swaps'); await swap(maya, 'חתונה').getByText('אני אקח').click();
   await maya.page.locator('.modal-actions .primary').click(); // she already works that evening, and is told so
-  await toast(maya, 'מחכה לאישור מנהל'); await until(async () => (await swapRow('חתונה של אחותי')).toEmp === 'emp-maya', 'taken');
+  await maya.page.locator('.mn-swap', { hasText: 'מנהל צריך לאשר' }).waitFor(); await until(async () => (await swapRow('חתונה של אחותי')).toEmp === 'emp-maya', 'taken');
   assert.ok(await b.row('assign', key(d, 'morning', 'yossi')), 'nothing moves before a manager says so');
   await yossi.go('schedule/swaps'); await swap(yossi, 'חתונה').getByText('ממתין לאישור').waitFor(); assert.equal(await yossi.page.locator('text=אישור ✓').count(), 0);
   await dana.go('home'); await dana.page.locator('.sch-swapw .sch-swap', { hasText: 'חתונה' }).getByText('אישור ✓').click(); await dana.page.click('.modal-actions >> text=לאשר בכל זאת');
@@ -126,29 +126,28 @@ test('two people take the same shift: the first gets it, the second is told and 
   await swap(maya, 'תור לרופא').getByText('אני אקח').click(); await maya.page.locator('.modal-actions .primary').click();
   await until(async () => (await swapRow('תור לרופא')).toEmp === 'emp-maya', 'maya to get it');
   await avi.online(true); await toast(avi, 'מישהו אחר כבר לקח את המשמרת');
-  await avi.page.locator('.toast-act', { hasText: 'לעדכן את' }).click({ timeout: 1000 }).catch(() => {}); // still there? it doesn't tell yossi a thing that isn't true
-  assert.deepEqual(await avi.opened(), []);
+  await avi.page.locator('.mn-swap', { hasText: 'מישהו הקדים אותך' }).waitFor(); assert.equal(await avi.page.locator('.mn-swap .btn').count(), 0, 'nothing to tell yossi: it isn\'t true any more'); await closeSheet(avi);
   await until(async () => (await swap(avi, 'תור לרופא').count()) === 0, 'it to leave avi\'s screen'); await swap(maya, 'תור לרופא').getByText('ממתין לאישור').waitFor();
   assert.equal((await swapRow('תור לרופא')).toEmp, 'emp-maya');
   // maya gives it up: now avi can have it
-  await swap(maya, 'תור לרופא').getByText('ויתור').click(); await swap(avi, 'תור לרופא').getByText('אני אקח').click();
+  await maya.page.locator('.mn-swap').getByText('בעצם לא מסתדר לי').click(); await closeSheet(maya); await swap(avi, 'תור לרופא').getByText('אני אקח').click();
   await until(async () => (await swapRow('תור לרופא')).toEmp === 'emp-avi', 'avi to get it'); await avi.close();
 });
 
 test('a manager turns a swap down, closes one, or takes one', async () => {
   await dana.go('schedule/swaps'); await swap(dana, 'תור לרופא').getByText('דחייה').click();
-  await until(async () => (await swapRow('תור לרופא')).status === 'open', 'open again');
+  await until(async () => (await swapRow('תור לרופא')).status === 'open', 'open again'); await dana.page.locator('.mn-swap .btn', { hasText: 'לספר לאבי' }).waitFor(); await closeSheet(dana);
   await swap(dana, 'תור לרופא').getByText('סגירה').click(); await until(async () => (await swapRow('תור לרופא')).status === 'cancelled', 'closed');
   assert.ok(await b.row('assign', key(add(W[2], 1), 'morning', 'yossi')));
   await ask(yossi, 2, 'טיול'); await swap(dana, 'טיול').getByText('אני אקח').click();
   await until(() => b.row('assign', key(add(W[2], 2), 'morning', 'dana')), 'the shift at dana\'s, no approval needed'); assert.equal(await b.row('assign', key(add(W[2], 2), 'morning', 'yossi')), null);
-  await until(async () => (await swapRow('טיול')).status === 'approved', 'approved');
+  await until(async () => (await swapRow('טיול')).status === 'approved', 'approved'); await closeSheet(dana);
 });
 
 test('a manager who is a moment late does not move the shift', async () => {
   await ask(yossi, 4, 'מאוחר'); await swap(dana, 'מאוחר').waitFor(); await dana.online(false); await swap(dana, 'מאוחר').getByText('אני אקח').click(); const yes = dana.page.locator('.modal-actions .primary'); await yes.click({ timeout: 800 }).catch(() => {});
   await maya.go('schedule/swaps'); await swap(maya, 'מאוחר').getByText('אני אקח').click(); await maya.page.locator('.modal-actions .primary').click({ timeout: 800 }).catch(() => {}); await until(async () => (await swapRow('מאוחר')).toEmp === 'emp-maya', 'maya to get it');
-  await dana.online(true); await toast(dana, 'משהו השתנה בינתיים'); await dana.sync();
+  await dana.online(true); await toast(dana, 'משהו השתנה בינתיים'); await dana.sync(); await closeSheet(dana); await closeSheet(maya);
   const r = await swapRow('מאוחר'); assert.equal(r.status, 'taken'); assert.equal(r.toEmp, 'emp-maya'); const d = add(W[2], 4); assert.ok(await b.row('assign', key(d, 'morning', 'yossi'))); assert.equal(await b.row('assign', key(d, 'morning', 'dana')), null);
   await b.server.sql("update public.hagvul_docs set data = data || '{\"status\":\"cancelled\"}', rev = nextval('public.hagvul_rev') where col = 'swaps' and data ->> 'note' = 'מאוחר'"); await Promise.all([dana.sync(), maya.sync(), yossi.sync()]);
 });
