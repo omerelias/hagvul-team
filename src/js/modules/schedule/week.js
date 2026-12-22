@@ -25,23 +25,23 @@ export function viewWeek(el, ctx, paint) {
 
   if (!D.types.length) {
     el.append(mgr
-      ? empty('🕰️', 'עוד אין משמרות מוגדרות. נתחיל מהבסיס?', h('div', { class: 'sch-empty-acts' },
-        h('button', { class: 'btn primary big', onClick: () => createDefaults(ctx) }, '☀️ בוקר · 🌇 ערב · 🌙 לילה'),
+      ? empty('clock', 'עוד אין משמרות מוגדרות. נתחיל מהבסיס?', h('div', { class: 'sch-empty-acts' },
+        h('button', { class: 'btn primary big', onClick: () => createDefaults(ctx) }, 'בוקר · ערב · לילה'),
         h('button', { class: 'btn ghost', onClick: () => editType(ctx, null) }, 'משמרת בהתאמה אישית')))
-      : empty('🕰️', 'המשמרות עוד לא הוגדרו. בקרוב הסידור יופיע כאן!'));
+      : empty('clock', 'המשמרות עוד לא הוגדרו. בקרוב הסידור יופיע כאן!'));
     return;
   }
   if (!mgr && !pub) { viewMine(el, ctx, paint); return; } // says so, and shows what is already out in other weeks
 
   if (mgr) el.append(statusLine(ctx, D, pub));
-  if (wk.note) el.append(h('div', { class: 'sch-banner note wk-note' }, h('span', { 'aria-hidden': 'true' }, '📝'), h('span', wk.note)));
+  if (wk.note) el.append(h('div', { class: 'sch-banner note wk-note' }, h('span', { 'aria-hidden': 'true' }, ui.icon('note')), h('span', wk.note)));
   const views = viewsFor(ctx, D), view = views.some(v => v[0] === S.view) ? S.view : views[mgr ? 1 : 0][0];
   el.append(h('div', { class: 'wk-bar' },
     h('div', { class: 'wk-seg', role: 'tablist', 'aria-label': 'תצוגה' }, views.map(([id, label]) => h('button', {
       class: id === view ? 'on' : '', role: 'tab', 'aria-selected': id === view ? 'true' : 'false', dataset: { view: id },
       onClick: () => { S.view = id; localStorage.setItem('hg:sch:view', id); paint(); },
     }, label))),
-    mgr ? h('button', { class: 'sch-more wk-more', 'aria-label': 'עוד פעולות', onClick: () => openMore(ctx, ws) }, '⋯') : null));
+    mgr ? h('button', { class: 'sch-more wk-more', 'aria-label': 'עוד פעולות', onClick: () => openMore(ctx, ws) }, ui.icon('more')) : null));
 
   // a week that was just turned to slides in from its side (the day view does it for its own list)
   const box = h('div', { class: 'wk-view wk-v-' + view + (view !== 'day' && S.swipe ? (S.swipe > 0 ? ' in-next' : ' in-prev') : '') });
@@ -63,7 +63,7 @@ function statusLine(ctx, D, pub) {
   const ws = D.ws, s = weekStatus(ctx, ws);
   const miss = D.days.reduce((n, d) => n + D.types.reduce((m, st) => m + holes(D, d, st), 0), 0);
   const past = s.over || ui.addDays(ws, 6) < ui.todayISO();
-  const btn = (label, kind, onClick) => h('button', { class: 'btn ' + kind, onClick }, label);
+  const btn = (label, kind, onClick) => h('button', { class: 'btn ' + kind, onClick }, ui.iconed(label));
   const auto = miss ? btn('✨ שיבוץ אוטומטי', 'gold wk-auto', () => openAuto(ctx, ws)) : null;
   const heard = `${s.heard} מתוך ${s.total} יודעים`;
   let st, title, sub = '', act = null, below = null;
@@ -81,7 +81,7 @@ function statusLine(ctx, D, pub) {
     sub = s.heard ? heard : `נשאר לשלוח ${plural(s.total, 'הודעה אחת', 'הודעות')}`;
     act = btn(s.heard ? 'להמשיך לשלוח' : 'לשלוח לצוות', 'wa', () => openPersonal(ctx, ws));
   } else {
-    st = 'known'; title = s.total ? '✓ כולם יודעים' : 'פורסם'; sub = miss ? missText(miss) : ''; act = auto;
+    st = 'known'; title = s.total ? 'כולם יודעים' : 'פורסם'; sub = miss ? missText(miss) : ''; act = auto;
   }
   return h('div', { class: 'wk-stat ' + st },
     h('div', { class: 'wk-stat-t' }, h('b', title), sub ? h('span', sub) : null), act,

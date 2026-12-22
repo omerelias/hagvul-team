@@ -1,9 +1,9 @@
 // The whole week on one screen: a row for every day, the kinds of shifts across.
 import * as ui from '../../ui/index.js';
 import { S, needOf } from './data.js';
-import { hrsEl, shortNames, withC } from './parts.js';
+import { hrsEl, shiftIcon, shortNames, withC } from './parts.js';
 import { openPicker, openShiftSheet } from './shift-sheets.js';
-import { at, dm, firstName, hoursIn, interval, shiftEmoji, upcoming } from './time.js';
+import { at, dm, firstName, hoursIn, interval, upcoming } from './time.js';
 
 const { h } = ui;
 
@@ -26,7 +26,7 @@ export function gridView(ctx, D, paint) {
   const usual = Object.fromEntries(D.types.map(st => [st.id, hoursIn(st, D.days)[0].st]));
   const grid = h('div', { class: 'wk-grid' + (n > 3 ? ' many' : '') },
     h('div', { class: 'wk-corner' }),
-    D.types.map(st => withC(h('div', { class: 'wk-head' }, h('b', h('span', { class: 'wk-head-e' }, shiftEmoji(usual[st.id])), ' ', st.name), hrsEl(usual[st.id])), st.color)),
+    D.types.map(st => withC(h('div', { class: 'wk-head' }, h('b', h('span', { class: 'wk-head-e' }, shiftIcon(usual[st.id])), st.name), hrsEl(usual[st.id])), st.color)),
     D.days.map((d, i) => [
       h('button', {
         class: 'wk-day' + (d === today ? ' today' : '') + (d < today ? ' past' : ''), 'aria-label': `יום ${ui.DAYS[i]} ${dm(d)}, לתצוגת היום`,
@@ -50,13 +50,13 @@ function cell(ctx, D, d, st0, usual, names) {
   const [s, e] = interval(d, st), other = (need || any) && (st.start !== usual.start || st.end !== usual.end);
   const pill = a => {
     const p = D.eById[a.empId] || { name: '?' };
-    return popIn(withC(h('span', { class: 'wk-p' + (a.empId === meId ? ' me' : '') + (D.activeIds.has(a.empId) ? '' : ' gone') }, h('span', names[a.empId] || firstName(p.name)), D.swaps[a.id] ? h('i', { title: 'יש בקשת החלפה' }, '🔁') : null), p.color || ui.colorFor(p.name)), a);
+    return popIn(withC(h('span', { class: 'wk-p' + (a.empId === meId ? ' me' : '') + (D.activeIds.has(a.empId) ? '' : ' gone') }, h('span', names[a.empId] || firstName(p.name)), D.swaps[a.id] ? h('i', { title: 'יש בקשת החלפה' }, ui.icon('swap')) : null), p.color || ui.colorFor(p.name)), a);
   };
   const who = list.map(a => names[a.empId] || '?').join(', ');
   // one or two under one another; from three on they share lines, so that seven days still fit on one screen
   const many = list.length + ghosts.length + (miss ? 1 : 0) > 2;
   return h('button', {
-    class: 'wk-cell' + (many ? ' pack' : '') + (e <= now ? ' past' : s <= now ? ' live' : '') + (!need && !any ? ' off' : '') + (mgr && need && !miss && s > now ? ' full' : ''),
+    class: 'wk-cell' + (many ? ' pack' : '') + (e <= now ? ' past' : s <= now ? ' live' : '') + (!need && !any ? ' off' : '') + (mgr && need && !miss && s > now ? ' full' : '') + (miss && !any ? ' none' : ''),
     disabled: !mgr && !any, dataset: { cell: `${d}|${st.id}` },
     'aria-label': `יום ${ui.DAYS[ui.dayOfWeek(d)]}, ${st.name} ${st.start}-${st.end}: ${who || 'עוד אין משובצים'}${miss ? `, ${missText(miss)}` : ''}`,
     onClick: () => (mgr ? openPicker(ctx, d, st0) : openShiftSheet(ctx, d, st0)),

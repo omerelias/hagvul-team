@@ -4,10 +4,10 @@
 .m-schedule .sch-tab-week .sch-wk-sub{margin-top:2px;height:24px;min-height:0}
 .m-schedule .sch-tab-week .sch-today-chip{min-height:24px}
 .m-schedule .sch-tab-week .sch-today-chip::after{inset:-10px -14px}
-.m-schedule .wk-stat{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-height:54px;padding:6px 6px 6px 12px;padding-inline:12px 6px;margin-bottom:8px;border-radius:16px;background:var(--card);border:1px solid var(--line)}
+.m-schedule .wk-stat{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-height:54px;padding:6px 6px 6px 12px;padding-inline:12px 6px;margin-bottom:8px;border-radius:var(--r);background:var(--card);border:1px solid var(--line)}
 .m-schedule .wk-stat-t{flex:1 1 0;min-width:0;line-height:1.25}
-.m-schedule .wk-stat-t b{display:block;font-weight:800;font-size:15.5px;color:var(--brown)}
-.m-schedule .wk-stat-t span,.m-schedule .wk-stat-below span{display:block;font-size:13.5px;font-weight:600;color:var(--brown-2)}
+.m-schedule .wk-stat-t b{display:block;font-weight:600;font-size:15.5px;color:var(--brown)}
+.m-schedule .wk-stat-t span,.m-schedule .wk-stat-below span{display:block;font-size:13.5px;color:var(--muted)}
 .m-schedule .wk-stat .btn{flex:none;min-height:42px;padding:0 15px;font-size:15px}
 .m-schedule .wk-stat.draft .wk-stat-t{flex-basis:62px}
 .m-schedule .wk-stat.changed{background:var(--warn-bg);border-color:transparent}
@@ -15,52 +15,53 @@
 .m-schedule .wk-stat.known .wk-stat-t b{color:var(--ok)}
 .m-schedule .wk-stat.over{min-height:42px}
 .m-schedule .wk-stat.over .wk-stat-t b{color:var(--muted);font-size:14.5px}
-.m-schedule .wk-stat-below{flex:1 0 100%;display:flex;align-items:center;gap:10px;padding-top:6px;border-top:1px dashed var(--line-2)}
+.m-schedule .wk-stat-below{flex:1 0 100%;display:flex;align-items:center;gap:10px;padding-top:6px;border-top:1px solid var(--line-2)}
 .m-schedule .wk-stat-below .btn{flex:1}
 .m-schedule .wk-note{align-items:flex-start;margin-bottom:8px;overflow-wrap:anywhere}
 .m-schedule .wk-note>span:last-child{flex:1;min-width:0;white-space:pre-line}
 .m-schedule .wk-bar{display:flex;align-items:center;gap:8px;margin-bottom:10px}
-.m-schedule .wk-seg{flex:1;min-width:0;display:flex;background:var(--line);border-radius:999px;padding:2px}
-.m-schedule .wk-seg button{flex:1;min-width:0;min-height:42px;border-radius:999px;font-weight:700;font-size:15px;color:var(--brown-2)}
-.m-schedule .wk-seg button.on{background:var(--card);color:var(--brown);font-weight:800;box-shadow:0 1px 4px rgba(0,0,0,.14)}
+.m-schedule .wk-seg{flex:1;min-width:0;display:flex;background:var(--paper-2);border-radius:11px;padding:2px}
+.m-schedule .wk-seg button{flex:1;min-width:0;min-height:42px;border-radius:9px;font-weight:500;font-size:15px;color:var(--brown-2)}
+.m-schedule .wk-seg button.on{background:var(--card);color:var(--brown);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.1)}
 .m-schedule .wk-more{width:46px;height:46px}
 .m-schedule .wk-view.in-next{animation:schInNext .26s cubic-bezier(.2,.8,.2,1)}
 .m-schedule .wk-view.in-prev{animation:schInPrev .26s cubic-bezier(.2,.8,.2,1)}
-.m-schedule .wk-hole{display:inline-flex;align-items:center;justify-content:center;border:1.5px dashed color-mix(in srgb,var(--bad) 65%,transparent);color:var(--bad);font-weight:800;border-radius:999px;white-space:nowrap}
+.m-schedule .wk-hole{display:inline-flex;align-items:center;justify-content:center;color:var(--bad);font-weight:500;border-radius:8px;white-space:nowrap}
+/* nobody there yet: a plan to make, not an alarm */
+.m-schedule .wk-cell.none .wk-hole{color:var(--muted)}
 
 /* one day */
 .m-schedule .sch-tab-week .sch-strip{margin-bottom:10px}
 .m-schedule .sch-tab-week .sch-day{min-height:58px;padding:7px 0 11px}
 .m-schedule .wk-card{margin-bottom:10px}
-.m-schedule .wk-card .sch-mine-tag{background:var(--gold-d);color:var(--card);font-size:12px;padding:5px 9px}
+.m-schedule .wk-card .sch-mine-tag{font-size:12px;padding:5px 9px}
 .m-schedule .wk-card .wk-hole{min-height:34px;padding:0 13px;font-size:14px}
 
 /* the table */
 .m-schedule .wk-grid{display:grid;grid-template-columns:48px repeat(var(--n),minmax(0,1fr));gap:4px}
 .m-schedule .wk-corner,.m-schedule .wk-head{position:sticky;top:calc(var(--top-h) + env(safe-area-inset-top) + 48px);z-index:4;background:var(--paper)}
 .m-schedule .wk-corner,.m-schedule .wk-head{box-shadow:0 0 0 4px var(--paper)}
-.m-schedule .wk-head{display:flex;flex-direction:column;align-items:center;gap:1px;padding:2px 1px 4px;border-bottom:3px solid var(--c);text-align:center;min-width:0}
-.m-schedule .wk-head-e{font-size:14px}
-.m-schedule .wk-head b{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:800 15px/1.2 var(--serif);color:var(--brown)}
+.m-schedule .wk-head{display:flex;flex-direction:column;align-items:center;gap:1px;padding:2px 1px 4px;border-bottom:2px solid var(--c);text-align:center;min-width:0}
+.m-schedule .wk-head-e{font-size:12.5px;margin-inline-end:4px;color:var(--c)}
+.m-schedule .wk-head b{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:600 14.5px/1.3 var(--sans);color:var(--brown)}
 .m-schedule .wk-head .sch-hrs{font-size:11.5px;line-height:1.2}
 .m-schedule .wk-day{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:50px;border-radius:12px;color:var(--brown)}
-.m-schedule .wk-day span{font-weight:800;font-size:13px;line-height:1.1;color:var(--brown-2)}
-.m-schedule .wk-day b{display:flex;align-items:center;justify-content:center;width:30px;height:28px;font:800 17px/1 var(--sans)}
-.m-schedule .wk-day.today b{width:32px;height:32px;border-radius:50%;background:var(--gold);color:#2a1a0c}
+.m-schedule .wk-day span{font-weight:700;font-size:13px;line-height:1.1;color:var(--brown-2)}
+.m-schedule .wk-day b{display:flex;align-items:center;justify-content:center;width:30px;height:28px;font:600 16px/1 var(--sans)}
+.m-schedule .wk-day.today b{width:32px;height:32px;border-radius:50%;background:var(--brand);color:var(--on-brand)}
 .m-schedule .wk-day.past,.m-schedule .wk-cell.past{opacity:.55}
 .m-schedule .wk-cell{display:flex;flex-direction:column;align-items:stretch;justify-content:center;gap:2px;min-width:0;min-height:50px;padding:3px;border-radius:12px;background:var(--card);border:1px solid var(--line);color:var(--ink)}
 .m-schedule .wk-cell.pack{flex-flow:row wrap;align-content:center}
 .m-schedule .wk-cell.pack>*{flex:1 1 auto;max-width:100%}
 .m-schedule .wk-cell.pack>.wk-other{flex-basis:100%}
 .m-schedule .wk-cell:active,.m-schedule .wk-day:active{background:var(--line)}
-.m-schedule .wk-cell.full{border-inline-start:3px solid var(--ok);padding-inline-start:1px}
 .m-schedule .wk-cell.live{border-color:var(--ok);box-shadow:0 0 0 1px var(--ok)}
 .m-schedule .wk-cell.off,.m-schedule .wk-cell:disabled{background:transparent;border-color:transparent}
-.m-schedule .wk-p{display:flex;align-items:center;justify-content:center;gap:3px;min-width:0;padding:2px 5px;border-radius:8px;font:700 13.5px/1.3 var(--sans);background:color-mix(in srgb,var(--c) 22%,var(--card))}
+.m-schedule .wk-p{display:flex;align-items:center;justify-content:center;gap:3px;min-width:0;padding:2px 5px;border-radius:7px;font:500 13.5px/1.35 var(--sans);color:var(--ink)}
 .m-schedule .pack .wk-p{padding-inline:3px}
 .m-schedule .wk-p>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.m-schedule .wk-p i{flex:none;font-style:normal;font-size:10px}
-.m-schedule .wk-p.me{box-shadow:inset 0 0 0 1.5px var(--gold-d);font-weight:800}
+.m-schedule .wk-p i{flex:none;font-style:normal;font-size:11px;color:var(--warn)}
+.m-schedule .wk-p.me{background:var(--tint);color:var(--gold-d);font-weight:600}
 .m-schedule .wk-p.gone{opacity:.55;text-decoration:line-through}
 .m-schedule .wk-p.pop{animation:schPop .5s cubic-bezier(.2,.9,.3,1.5) both}
 .m-schedule .wk-grid .wk-hole{padding:0 4px;font-size:12.5px;line-height:18px;border-radius:8px}
@@ -77,38 +78,39 @@
 
 /* by person */
 .m-schedule .wk-row{display:grid;grid-template-columns:minmax(62px,2.1fr) repeat(7,minmax(0,1fr)) 42px;align-items:center;gap:3px;width:100%;text-align:start}
-.m-schedule .wk-ppl-head{padding:0 0 4px;font:800 13px/1.2 var(--sans);color:var(--muted);text-align:center}
-.m-schedule .wk-ppl-head .today{justify-self:center;width:26px;line-height:26px;margin:-3px 0;border-radius:50%;background:var(--gold);color:#2a1a0c}
+.m-schedule .wk-ppl-head{padding:0 0 4px;font:700 13px/1.2 var(--sans);color:var(--muted);text-align:center}
+.m-schedule .wk-ppl-head .today{justify-self:center;width:26px;line-height:26px;margin:-3px 0;border-radius:50%;background:var(--brand);color:var(--on-brand)}
 .m-schedule .wk-person{border-top:1px solid var(--line)}
 .m-schedule .wk-person .wk-row{min-height:50px;padding:5px 0}
 .m-schedule .wk-who{min-width:0;line-height:1.2}
-.m-schedule .wk-who b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700;font-size:15px;color:var(--ink)}
-.m-schedule .wk-who small{display:block;font-size:11px;font-weight:700;color:var(--warn);line-height:1.15}
-.m-schedule .wk-sq{display:flex;flex-direction:column;gap:2px;height:36px;border-radius:9px;overflow:hidden;background:color-mix(in srgb,var(--line) 55%,transparent)}
-.m-schedule .wk-sq i{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;font-style:normal;font-size:15px;line-height:1;background:color-mix(in srgb,var(--c) 38%,var(--card))}
+.m-schedule .wk-who b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;font-size:15px;color:var(--ink)}
+.m-schedule .wk-who small{display:block;font-size:11px;font-weight:600;color:var(--warn);line-height:1.15}
+.m-schedule .wk-sq{display:flex;flex-direction:column;gap:2px;height:36px;border-radius:9px;overflow:hidden;background:none}
+.m-schedule .wk-sq:empty::before{content:"";width:4px;height:4px;margin:auto;border-radius:50%;background:var(--line-2)}
+.m-schedule .wk-sq i{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;font-style:normal;font-size:13px;line-height:1;color:color-mix(in srgb,var(--c) 85%,var(--ink));background:color-mix(in srgb,var(--c) 13%,var(--card))}
 .m-schedule .wk-sq i+i,.m-schedule .wk-sq i:not(:only-child){font-size:11.5px}
 .m-schedule .wk-sq i.past{opacity:.5}
 .m-schedule .wk-sum{text-align:center;line-height:1.15;color:var(--brown)}
-.m-schedule .wk-sum b{display:block;font-weight:800;font-size:16px}
-.m-schedule .wk-sum small{display:block;font-size:11px;font-weight:600;color:var(--muted);white-space:nowrap}
+.m-schedule .wk-sum b{display:block;font-weight:700;font-size:16px}
+.m-schedule .wk-sum small{display:block;font-size:11px;font-weight:500;color:var(--muted);white-space:nowrap}
 .m-schedule .wk-sum.over b{color:var(--warn)}
-.m-schedule .wk-ppl-idle{margin-top:14px;padding-bottom:6px;font-weight:700;font-size:13.5px;color:var(--muted)}
+.m-schedule .wk-ppl-idle{margin-top:14px;padding-bottom:6px;font-weight:600;font-size:13.5px;color:var(--muted)}
 .m-schedule .wk-more-in{padding:2px 12px 12px;margin-bottom:8px;border-radius:14px;background:var(--card);border:1px solid var(--line)}
 .m-schedule .wk-more-in>p{padding-top:10px;font-size:14px}
-.m-schedule .wk-warn{color:var(--warn);font-weight:600}
-.m-schedule .wk-knows{font-weight:600;color:var(--brown-2)}
+.m-schedule .wk-warn{color:var(--warn);font-weight:500}
+.m-schedule .wk-knows{font-weight:500;color:var(--brown-2)}
 .m-schedule .wk-knows.ok{color:var(--ok)}
-.m-schedule .wk-sh{display:flex;align-items:center;gap:9px;width:100%;min-height:46px;text-align:start;border-bottom:1px dashed var(--line);font-size:14.5px}
+.m-schedule .wk-sh{display:flex;align-items:center;gap:9px;width:100%;min-height:46px;text-align:start;border-bottom:1px solid var(--line);font-size:14.5px}
 .m-schedule .wk-sh b{flex:none;color:var(--brown)}
 .m-schedule .wk-sh .grow{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.m-schedule .wk-sh-e{flex:none;width:30px;height:30px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:15px;background:color-mix(in srgb,var(--c) 28%,var(--card))}
+.m-schedule .wk-sh-e{flex:none;width:30px;height:30px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:14px;color:var(--c);background:color-mix(in srgb,var(--c) 13%,var(--card))}
 .m-schedule .wk-acts{display:flex;gap:8px;margin-top:10px}
 .m-schedule .wk-acts .btn:not(:last-child){flex:1;min-width:0}
 
 @media (prefers-color-scheme:dark){
-  .m-schedule .wk-seg button.on{background:#54402a}
-  .m-schedule .wk-p{background:color-mix(in srgb,var(--c) 48%,var(--card))}
-  .m-schedule .wk-sq i,.m-schedule .wk-sh-e{background:color-mix(in srgb,var(--c) 55%,var(--card))}
+  .m-schedule .wk-seg button.on{background:#3a3733}
+  .m-schedule .wk-sq i,.m-schedule .wk-sh-e{color:color-mix(in srgb,var(--c) 45%,#fff);background:color-mix(in srgb,var(--c) 34%,var(--card))}
+  .m-schedule .wk-head-e{color:color-mix(in srgb,var(--c) 45%,#fff)}
 }
 @media (max-width:374px){
   .m-schedule .wk-stat .btn{padding:0 11px;font-size:14.5px}
@@ -117,8 +119,6 @@
 @media print{.m-schedule .wk-stat,.m-schedule .wk-bar{display:none!important}}
 /* iPhones before iOS 16.2 don't know color-mix() */
 @supports not (background:color-mix(in srgb,red,blue)){
-  .m-schedule .wk-hole{border-color:var(--bad)}
-  .m-schedule .wk-p{background:var(--paper);border-inline-start:3px solid var(--c)}
   .m-schedule .wk-sq{background:var(--line)}
-  .m-schedule .wk-sq i,.m-schedule .wk-sh-e{background:var(--c)}
+  .m-schedule .wk-sq i,.m-schedule .wk-sh-e{background:var(--c);color:#fff}
 }

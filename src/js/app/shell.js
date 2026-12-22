@@ -6,11 +6,11 @@ import { ctx, modules, me } from './context.js';
 const { h, mount, toast, avatar } = ui;
 
 export const NAV = [
-  { id: 'home', label: 'בית', icon: '🏠' },
-  { id: 'orders', label: 'הזמנות', icon: '🧺', tone: 'gold' }, // a count of items on the list, not an alarm
-  { id: 'schedule', label: 'סידור', icon: '📅' },
-  { id: 'safety', label: 'בטיחות', icon: '🧼' },
-  { id: 'board', label: 'צוות', icon: '💬' },
+  { id: 'home', label: 'בית', icon: 'home' },
+  { id: 'orders', label: 'הזמנות', icon: 'basket', tone: 'gold' }, // a count of items on the list, not an alarm
+  { id: 'schedule', label: 'סידור', icon: 'calendar' },
+  { id: 'safety', label: 'בטיחות', icon: 'shield' },
+  { id: 'board', label: 'צוות', icon: 'chat' },
 ];
 
 export function wheat() {
@@ -45,9 +45,9 @@ export function buildShell(root) {
     headerTitle, h('div', { class: 'top-side' }, statusBtn, meBtn));
   view = h('main', { class: 'view', id: 'view' });
   navEl = h('nav', { class: 'bottom-nav' }, NAV.map(n => h('a', { href: '#/' + n.id, class: 'nav-item', dataset: { id: n.id } },
-    h('span', { class: 'nav-icon' }, n.icon), h('span', { class: 'nav-label' }, n.label), h('span', { class: 'nav-badge', hidden: true }))));
+    h('span', { class: 'nav-icon' }, ui.icon(n.icon)), h('span', { class: 'nav-label' }, n.label), h('span', { class: 'nav-badge', hidden: true }))));
   mount(root, top, view, navEl);
-  const paintMe = () => { const m = me(); mount(meBtn, m ? avatar(m.name, m.color) : h('span', '⚙️')); };
+  const paintMe = () => { const m = me(); mount(meBtn, m ? avatar(m.name, m.color) : ui.icon('settings')); };
   const paintStatus = () => { const [t, k] = statusText(); dot.className = 'status-dot ' + k; dot.title = t; statusBtn.setAttribute('aria-label', 'מצב חיבור: ' + t); };
   paintMe(); paintStatus();
   store.on('employees', paintMe);

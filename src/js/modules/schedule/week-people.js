@@ -2,10 +2,10 @@
 import * as ui from '../../ui/index.js';
 import { maxOf } from './data.js';
 import { hoursOf, standing, weekShifts } from './knows.js';
-import { hrsEl, withC } from './parts.js';
+import { hrsEl, shiftIcon, withC } from './parts.js';
 import { openPersonal } from './personal.js';
 import { openPicker } from './shift-sheets.js';
-import { dm, fmtH, interval, shiftEmoji } from './time.js';
+import { dm, fmtH, interval } from './time.js';
 import { shortNames } from './parts.js';
 
 const { h, plural } = ui;
@@ -39,7 +39,7 @@ function personRow(ctx, D, { e, list }, name) {
       h('span', { class: 'wk-who' }, h('b', name), warn.length ? h('small', over ? `${list.length} מתוך ${max}` : 'בלי חופש') : null),
       D.days.map(d => {
         const mine = list.filter(x => x.a.date === d);
-        return h('span', { class: 'wk-sq' }, mine.map(x => withC(h('i', { class: interval(d, x.st)[1] <= Date.now() ? 'past' : '' }, shiftEmoji(x.st)), x.st.color)));
+        return h('span', { class: 'wk-sq' }, mine.map(x => withC(h('i', { class: interval(d, x.st)[1] <= Date.now() ? 'past' : '' }, shiftIcon(x.st)), x.st.color)));
       }),
       h('span', { class: 'wk-sum' + (over ? ' over' : '') }, list.length ? [h('b', String(list.length)), h('small', `${fmtH(hoursOf(list))} שע׳`)] : h('b', '–'))),
       on ? details(ctx, D, e, list, name, warn) : null);
@@ -54,7 +54,7 @@ function details(ctx, D, e, list, name, warn) {
   return h('div', { class: 'wk-more-in' },
     warn.map(t => h('p', { class: 'wk-warn' }, '⚠️ ', t)),
     list.map(({ a, st }) => h('button', { class: 'wk-sh', disabled: !D.tById[st.id], onClick: () => openPicker(ctx, a.date, D.tById[st.id]) },
-      withC(h('span', { class: 'wk-sh-e' }, shiftEmoji(st)), st.color),
+      withC(h('span', { class: 'wk-sh-e' }, shiftIcon(st)), st.color),
       h('b', `יום ${ui.DAYS[ui.dayOfWeek(a.date)]} `, h('span', { class: 'num' }, dm(a.date))), h('span', { class: 'grow' }, st.name), hrsEl(st))),
     list.length ? null : h('p', { class: 'muted' }, 'אין משמרות בשבוע הזה.'),
     send ? h('p', { class: 'wk-knows' + (r.waiting ? '' : ' ok') }, KNOWS[r.state]) : null,

@@ -1,7 +1,7 @@
 // Small pieces of screen that several schedule files share.
 import * as ui from '../../ui/index.js';
 import { PALETTE } from './data.js';
-import { crosses, firstName, rangeLabel, weekLabel } from './time.js';
+import { crosses, firstName, rangeLabel, shiftEmoji, weekLabel } from './time.js';
 
 const { h, avatar } = ui;
 
@@ -49,3 +49,5 @@ export function toNames(D, rows, max = 4) {
   const n = shortNames(D), l = rows.map(r => 'ל' + (n[r.e.id] || r.e.name));
   return l.length > max ? `${l.slice(0, max - 1).join(', ')} ועוד ${l.length - max + 1}` : andList(l);
 }
+// the sign of a kind of shift, as a line icon (its emoji is for WhatsApp messages)
+export const shiftIcon = st => ui.glyph(shiftEmoji(st), 'sh-ic');

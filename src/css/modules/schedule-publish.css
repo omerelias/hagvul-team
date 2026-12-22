@@ -1,24 +1,24 @@
 /* Publishing a week, its picture, printing it, and the "more" menu (see src/js/modules/schedule: publish, group, print, week-actions) */
 .m-schedule .pub-line{margin:2px 0 12px;font-size:16px;line-height:1.5}
 .m-schedule .pub-hint{margin-top:10px}
-.m-schedule .pub-stat{margin-top:-8px;display:flex;align-items:center;flex-wrap:wrap;gap:0 6px;min-height:44px;font-weight:700;font-size:16px;color:var(--brown)}
+.m-schedule .pub-stat{margin-top:-8px;display:flex;align-items:center;flex-wrap:wrap;gap:0 6px;min-height:44px;font-weight:600;font-size:16px;color:var(--brown)}
 .m-schedule .pub-full{color:var(--ok)}
-.m-schedule .pub-miss{min-height:44px;padding:0 2px;font-weight:800;color:var(--warn);text-decoration:underline;text-decoration-thickness:1.5px;text-underline-offset:4px}
+.m-schedule .pub-miss{min-height:44px;padding:0 2px;font-weight:700;color:var(--warn);text-decoration:underline;text-decoration-thickness:1.5px;text-underline-offset:4px}
 .m-schedule .pub-miss span{display:inline-block;margin-inline-start:4px;font-size:12px}
 .m-schedule .pub-holes{margin:0 0 12px;padding:4px 12px;border-radius:14px;background:var(--paper);border:1px solid var(--line)}
-.m-schedule .pub-hole-day{display:flex;align-items:flex-start;gap:10px;padding:8px 0;border-bottom:1px dashed var(--line)}
+.m-schedule .pub-hole-day{display:flex;align-items:flex-start;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
 .m-schedule .pub-hole-day:last-child{border-bottom:none}
-.m-schedule .pub-hole-d{flex:none;width:50px;padding-top:4px;font:700 14px/1.3 var(--sans);color:var(--brown-2)}
-.m-schedule .pub-hole-d .num{display:block;text-align:right;font-weight:600;font-size:12.5px;color:var(--muted)}
+.m-schedule .pub-hole-d{flex:none;width:50px;padding-top:4px;font:600 14px/1.3 var(--sans);color:var(--brown-2)}
+.m-schedule .pub-hole-d .num{display:block;text-align:right;font-weight:500;font-size:12.5px;color:var(--muted)}
 .m-schedule .pub-hole-s{flex:1;min-width:0;display:flex;flex-wrap:wrap;gap:6px}
-.m-schedule .pub-hole{display:inline-flex;align-items:center;gap:5px;min-height:42px;max-width:100%;padding:0 9px;border-radius:12px;font-weight:600;font-size:14px;background:color-mix(in srgb,var(--c) 14%,var(--card));border:1px solid color-mix(in srgb,var(--c) 40%,transparent)}
+.m-schedule .pub-hole{display:inline-flex;align-items:center;gap:5px;min-height:42px;max-width:100%;padding:0 9px;border-radius:12px;font-weight:500;font-size:14px;background:color-mix(in srgb,var(--c) 14%,var(--card));border:1px solid color-mix(in srgb,var(--c) 40%,transparent)}
 .m-schedule .pub-hole b{direction:rtl;font-size:13px;color:var(--warn);white-space:nowrap}
 .m-schedule .pub-hole:active{transform:scale(.97)}
-.m-schedule .pub-news{margin:0 0 12px;padding:10px 13px;border-radius:12px;background:var(--warn-bg);color:var(--warn);font-weight:700;font-size:15px}
+.m-schedule .pub-news{margin:0 0 12px;padding:10px 13px;border-radius:12px;background:var(--warn-bg);color:var(--warn);font-weight:600;font-size:15px}
 .m-schedule .pub-news.ok{background:var(--ok-bg);color:var(--ok)}
 .m-schedule .pub-news.soft{background:var(--line);color:var(--brown-2)}
 .m-schedule .pub-note textarea{resize:none;min-height:48px}
-.m-schedule .pub-q{margin:18px 0 8px;font:700 18px/1.2 var(--serif);color:var(--brown)}
+.m-schedule .pub-q{margin:18px 0 8px;font:600 18px/1.2 var(--serif);color:var(--brown)}
 .m-schedule .pub-opts{display:flex;flex-direction:column;gap:8px}
 .m-schedule .pub-opt{display:flex;align-items:center;gap:12px;width:100%;min-height:66px;padding:10px 14px;border-radius:16px;border:1.5px solid var(--line-2);background:var(--card);text-align:start;transition:border-color .15s,background .15s}
 .m-schedule .pub-opt.on{border-color:var(--gold);background:color-mix(in srgb,var(--gold) 13%,var(--card));box-shadow:inset 0 0 0 1px var(--gold)}
@@ -26,7 +26,7 @@
 .m-schedule .pub-opt-m{flex:1;min-width:0}
 .m-schedule .pub-opt-m b{display:block;font-size:16px;line-height:1.3}
 .m-schedule .pub-opt-m small{display:block;margin-top:1px;font-size:13.5px;line-height:1.35;color:var(--muted)}
-.m-schedule .pub-tag{display:inline-block;margin-inline-start:7px;padding:2px 8px;border-radius:99px;font:700 11.5px/1.4 var(--sans);vertical-align:1px;background:var(--ok-bg);color:var(--ok)}
+.m-schedule .pub-tag{display:inline-block;margin-inline-start:7px;padding:2px 8px;border-radius:99px;font:600 11.5px/1.4 var(--sans);vertical-align:1px;background:var(--ok-bg);color:var(--ok)}
 .m-schedule .pub-dot{flex:none;width:22px;height:22px;border-radius:50%;border:2px solid var(--line-2)}
 .m-schedule .pub-opt.on .pub-dot{border:7px solid var(--gold)}
 .m-schedule .pub-go{flex:none;font-size:22px;color:var(--muted)}
@@ -35,13 +35,13 @@
 .m-schedule .pub-pic.wide{min-height:0;aspect-ratio:1444/996;background:#fff}
 .m-schedule .pub-pic img{display:block;width:100%;height:auto}
 .m-schedule .pub-pic.wide img{padding:6px}
-.m-schedule .pub-pic-wait{padding:20px;font-weight:600;color:#7d5f43}
+.m-schedule .pub-pic-wait{padding:20px;font-weight:500;color:#7d5f43}
 .m-schedule .pub-pic.on .pub-pic-wait{display:none}
-.m-schedule .pub-link{min-height:44px;margin-top:4px;padding:0 12px;font-weight:700;font-size:14.5px;color:var(--gold-d);text-decoration:underline;text-underline-offset:4px}
+.m-schedule .pub-link{min-height:44px;margin-top:4px;padding:0 12px;font-weight:600;font-size:14.5px;color:var(--gold-d);text-decoration:underline;text-underline-offset:4px}
 .m-schedule .pub-ask{padding:26px 8px 20px;text-align:center}
 .m-schedule .pub-ask-e{font-size:42px;line-height:1.2}
-.m-schedule .pub-ask b{display:block;margin:6px 0;font:700 21px/1.3 var(--serif);color:var(--brown)}
-.m-schedule .pub-sec{margin:14px 2px 2px;font:700 13.5px/1.3 var(--sans);color:var(--gold-d)}
+.m-schedule .pub-ask b{display:block;margin:6px 0;font:600 21px/1.3 var(--serif);color:var(--brown)}
+.m-schedule .pub-sec{margin:14px 2px 2px;font:600 13.5px/1.3 var(--sans);color:var(--gold-d)}
 .m-schedule .pub-sec:first-child{margin-top:2px}
 .m-schedule .pub-menu .li-title,.m-schedule .pub-menu .li-sub{display:block}
 .m-schedule .pub-menu .li-sub{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

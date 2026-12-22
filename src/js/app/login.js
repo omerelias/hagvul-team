@@ -79,7 +79,6 @@ export function loginScreen(view, onIn, { code = '', go = false, to = '' } = {})
 let fresh = null; // the code of the sign-in that just happened (only until the page is reloaded)
 export function welcome(person, code) {
   fresh = code ? { id: person.id, code } : null;
-  toast(`שלום ${person.name.split(' ')[0]} 👋`, { kind: 'ok' });
 }
 const LS_OFF = 'hg2:install:off';
 const safari = () => isIOS() && /safari/i.test(navigator.userAgent) && !/crios|fxios|edgios|opt\/|gsa\/|fban|fbav|instagram/i.test(navigator.userAgent);

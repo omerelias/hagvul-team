@@ -2,17 +2,17 @@
 import store from '../core/store.js';
 import * as ui from '../ui/index.js';
 import { MODULE_IDS, modules, me, isManager, employees } from './context.js';
-import { NAV, wheat } from './shell.js';
+import { NAV } from './shell.js';
 import { addTeam } from './team-add.js';
 const { h, mount, avatar, empty } = ui;
 
-// One look tells the story of the shift: a warm hero (who is in the bakery right now, what is waiting),
+// One look tells the story of the shift: who is in the bakery right now, what is waiting,
 // big shortcuts, then the modules' cards - urgent first, the calm ones folded away when it gets busy.
 const PULSE = {
-  orders: { emoji: '🧺', label: 'ברשימה' },
-  safety: { emoji: '🧼', label: 'לטיפול' },
-  board: { emoji: '💬', label: 'חדשות' },
-  schedule: { emoji: '🔁', label: 'החלפות' },
+  orders: { icon: 'basket', label: 'ברשימה' },
+  safety: { icon: 'shield', label: 'לטיפול' },
+  board: { icon: 'chat', label: 'חדשות' },
+  schedule: { icon: 'swap', label: 'החלפות' },
 };
 const URGENT_ORDER = 10, CALM_ORDER = 40, CALM_FOLD_AT = 6;
 let homeFoldOpen = false;
@@ -51,7 +51,7 @@ function startCard(ctx) {
     { t: 'לשבץ ולשלוח את השבוע הראשון', s: planned.length ? `${ui.plural(planned.length, 'שיבוץ אחד מוכן', 'שיבוצים מוכנים')}, נשאר לשלוח` : 'השיבוץ האוטומטי עושה את רוב העבודה', done: false, b: planned.length ? 'לשלוח' : 'לשבץ', go: toWeek },
   ];
   const next = steps.find(x => !x.done);
-  return { order: 9, el: h('div', { class: 'card framed m-team tm-start' },
+  return { order: 9, el: h('div', { class: 'card m-team tm-start' },
     h('div', { class: 'card-head' }, h('h3', 'מתחילים לעבוד עם הסידור'), h('span', { class: 'muted num' }, `${steps.filter(x => x.done).length}/4`)),
     h('div', { class: 'tm-steps' }, steps.map((x, i) => h(x === next ? 'div' : 'button', { class: 'tm-step' + (x.done ? ' done' : '') + (x === next ? ' next' : ''), onClick: x === next ? null : x.go },
       h('span', { class: 'tm-tick', 'aria-label': x.done ? 'בוצע' : null }, x.done ? '✓' : String(i + 1)),
@@ -68,9 +68,8 @@ export function renderHome(el, ctx) {
 
   const paintHero = () => {
     const m = me(); if (!m) return;
-    const d = new Date(), hr = d.getHours();
+    const d = new Date();
     const heb = (() => { try { return d.toLocaleDateString('he-IL-u-ca-hebrew', { day: 'numeric', month: 'long' }); } catch { return ''; } })();
-    const icon = hr >= 5 && hr < 12 ? '☀️' : hr >= 12 && hr < 18 ? '🌤️' : '🌙';
     const ns = nowShift(ctx);
     const pulse = [];
     for (const n of NAV) {
@@ -78,16 +77,13 @@ export function renderHome(el, ctx) {
       if (!mod || !mod.badge || !p) continue;
       let v = null;
       try { v = mod.badge(ctx); } catch (e) { console.error(e); }
-      if (v) pulse.push(h('button', { class: 'hero-chip', onClick: () => ctx.nav(n.id) }, h('span', { 'aria-hidden': 'true' }, p.emoji), h('b', { class: 'num' }, String(v)), p.label));
+      if (v) pulse.push(h('button', { class: 'hero-chip', onClick: () => ctx.nav(n.id) }, ui.icon(p.icon), h('b', { class: 'num' }, String(v)), p.label));
     }
     const left = ns ? Math.round((ns.end - Date.now()) / 60000) : 0;
     mount(hero,
-      h('div', { class: 'hero-deco', 'aria-hidden': 'true' }, wheat()),
       h('div', { class: 'hero-top' },
-        h('div', { class: 'grow' },
           h('div', { class: 'hero-hi' }, `${ui.greeting()}, ${m.name.split(' ')[0]}`),
           h('div', { class: 'hero-date' }, `יום ${ui.DAYS[d.getDay()]} · ${d.toLocaleDateString('he-IL', { day: 'numeric', month: 'long' })}${heb ? ' · ' + heb : ''}`)),
-        h('span', { class: 'hero-icon', 'aria-hidden': 'true' }, icon)),
       ns && h('button', { class: 'hero-now', onClick: () => ctx.nav('schedule') },
         h('span', { class: 'hero-live', 'aria-hidden': 'true' }),
         h('div', { class: 'grow' },
@@ -95,7 +91,7 @@ export function renderHome(el, ctx) {
           h('div', { class: 'hero-now-s' }, ns.emps.slice(0, 4).map(e => e.name.split(' ')[0]).join(', ') + (ns.emps.length > 4 ? ` ועוד ${ns.emps.length - 4}` : ''),
             left > 0 && left <= 90 ? ` · נגמרת בעוד ${left} דק׳` : '')),
         h('span', { class: 'hero-stack' }, ns.emps.slice(0, 4).map(e => avatar(e.name, e.color)))),
-      h('div', { class: 'hero-pulse' }, pulse.length ? pulse : MODULE_IDS.every(id => modules[id]) ? h('span', { class: 'hero-chip calm' }, '☕ אין התראות חדשות') : null));
+      h('div', { class: 'hero-pulse' }, pulse));
   };
 
   const paintQuick = () => {
@@ -105,7 +101,7 @@ export function renderHome(el, ctx) {
       if (mod && mod.quick) { try { acts.push(...mod.quick(ctx)); } catch (e) { console.error(e); } }
     }
     quick.classList.toggle('n4', acts.length <= 4);
-    mount(quick, acts.slice(0, 8).map(a => h('button', { class: 'quick-btn', onClick: () => { ui.haptic(8); a.run(ctx); } }, h('span', { class: 'quick-emoji', 'aria-hidden': 'true' }, a.emoji), h('span', { class: 'quick-label' }, a.label))));
+    mount(quick, acts.slice(0, 8).map(a => h('button', { class: 'quick-btn', onClick: () => { ui.haptic(8); a.run(ctx); } }, h('span', { class: 'quick-emoji', 'aria-hidden': 'true' }, ui.glyph(a.emoji)), h('span', { class: 'quick-label' }, a.label))));
   };
   const paintWidgets = () => {
     const list = [];
@@ -124,7 +120,7 @@ export function renderHome(el, ctx) {
     mount(urgent, top.map(w => w.el));
     list.splice(0, top.length);
     const loading = MODULE_IDS.some(id => !modules[id]);
-    if (!list.length) { mount(widgets, loading || top.length ? null : empty('🥐', 'הכול שקט. יום טוב במאפייה!')); return; }
+    if (!list.length) { mount(widgets, loading || top.length ? null : empty('coffee', 'הכול שקט. יום טוב במאפייה!')); return; }
     // when the page gets long, the calm cards wait behind one button
     let fold = list.length > CALM_FOLD_AT ? list.filter(w => w.order >= CALM_ORDER) : [];
     if (fold.length < 2) fold = [];

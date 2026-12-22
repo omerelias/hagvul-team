@@ -1,9 +1,9 @@
 // One day of the week: a strip of days, and a card for every shift.
 import * as ui from '../../ui/index.js';
 import { S, needOf } from './data.js';
-import { hrsEl, smAvatar, withC } from './parts.js';
+import { hrsEl, shiftIcon, smAvatar, withC } from './parts.js';
 import { openPicker, openShiftSheet } from './shift-sheets.js';
-import { at, dm, durH, fmtH, interval, shiftEmoji } from './time.js';
+import { at, dm, durH, fmtH, interval } from './time.js';
 import { holes, missText, popIn } from './week-grid.js';
 
 const { h, empty } = ui;
@@ -64,7 +64,7 @@ function shiftCard(ctx, D, date, st0) {
     role: 'button', tabindex: '0', onClick: open, onKeydown: ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); open(); } },
   },
   h('div', { class: 'sch-shift-top' },
-    h('div', { class: 'sch-emoji' }, shiftEmoji(st)),
+    h('div', { class: 'sch-emoji' }, shiftIcon(st)),
     h('div', { class: 'grow' },
       h('div', { class: 'sch-shift-name' }, st.name, live ? h('span', { class: 'sch-live' }, 'עכשיו') : null, mine ? h('span', { class: 'sch-mine-tag' }, 'המשמרת שלך') : null),
       h('div', { class: 'sch-shift-sub' }, hrsEl(st), h('span', { class: 'muted' }, ` · ${fmtH(durH(st))} שע׳`))),

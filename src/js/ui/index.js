@@ -1,3 +1,5 @@
+import { glyph, iconed, noIcon } from './icons.js';
+export { glyph, hasIcon, icon, iconed, noIcon } from './icons.js';
 // UI kit shared by every module. Everything that comes from data is set as text, never as HTML.
 
 // h('div', {class:'x', onClick: fn, style:{...}, dataset:{...}}, 'text', child, [children])
@@ -94,6 +96,7 @@ export async function shareText(text, title) {
 let toastWrap;
 export function toast(msg, { action, onAction, ms = 3200, kind = '' } = {}) {
   if (!toastWrap) { toastWrap = h('div', { class: 'toasts', 'aria-live': 'polite' }); document.body.appendChild(toastWrap); }
+  msg = noIcon(msg);
   const t = h('div', { class: 'toast ' + kind }, h('span', msg),
     action && h('button', { class: 'toast-act', onClick: () => { onAction && onAction(); t.remove(); } }, action));
   // the same words twice in a row replace each other, and at most three stay on screen
@@ -188,12 +191,12 @@ export function modal({ title, body, actions = [], sheet = true, wide = false, o
   window.addEventListener('hashchange', onRoute);
   const box = h('div', { class: 'modal' + (sheet ? ' sheet' : '') + (wide ? ' wide' : ''), role: 'dialog', 'aria-modal': 'true' },
     h('div', { class: 'modal-grip' }),
-    title && h('div', { class: 'modal-head' }, h('h3', title), h('button', { class: 'icon-btn', 'aria-label': 'סגירה', onClick: () => close() }, '✕')),
+    title && h('div', { class: 'modal-head' }, h('h3', iconed(title)), h('button', { class: 'icon-btn', 'aria-label': 'סגירה', onClick: () => close() }, glyph('x'))),
     h('div', { class: 'modal-body' }, body),
     actions.length ? h('div', { class: 'modal-actions' }, actions.map(a => h('button', {
       class: 'btn ' + (a.kind || ''), disabled: a.disabled,
       onClick: async () => { const r = a.onClick ? await a.onClick(close) : undefined; if (r !== false) close(); },
-    }, a.label))) : null,
+    }, iconed(a.label)))) : null,
   );
   const back = h('div', { class: 'modal-back', onClick: e => { if (e.target === back) close(); } }, box);
   document.body.appendChild(back);
@@ -313,14 +316,14 @@ export function stepper(value, onChange, { step = 1, min = 0, unit = '' } = {}) 
 }
 export const fmtQty = n => (Math.round(Number(n) * 100) / 100).toLocaleString('he-IL');
 
-export function empty(emoji, text, action) {
-  return h('div', { class: 'empty' }, h('div', { class: 'empty-emoji' }, emoji), h('p', text), action || null);
+export function empty(sign, text, action) {
+  return h('div', { class: 'empty' }, h('div', { class: 'empty-emoji' }, glyph(sign)), h('p', text), action || null);
 }
 export function tabs(items, active, onPick) {
   const el = h('div', { class: 'tabs', role: 'tablist' }, items.map(t => h('button', {
     class: 'tab' + (t.id === active ? ' on' : ''), role: 'tab', 'aria-selected': t.id === active ? 'true' : 'false',
     onClick: () => onPick(t.id),
-  }, t.label, t.badge ? h('span', { class: 'badge' }, t.badge) : null)));
+  }, iconed(t.label), t.badge ? h('span', { class: 'badge' }, t.badge) : null)));
   // the open tab is always in sight, also on a narrow phone
   requestAnimationFrame(() => {
     const on = el.querySelector('.tab.on'); if (!on || !el.isConnected) return;
@@ -332,13 +335,13 @@ export function tabs(items, active, onPick) {
 // "פריט אחד" / "3 פריטים"
 export const plural = (n, one, many) => (n === 1 ? one : `${n} ${many}`);
 export function section(title, ...children) {
-  return h('section', { class: 'sec' }, h('h2', { class: 'sec-title' }, h('span', { class: 'dia' }), title, h('span', { class: 'ln' })), ...children);
+  return h('section', { class: 'sec' }, h('h2', { class: 'sec-title' }, iconed(title)), ...children);
 }
 export function card(...children) { return h('div', { class: 'card' }, ...children); }
-export function pill(text, kind = '') { return h('span', { class: 'pill ' + kind }, text); }
+export function pill(text, kind = '') { return h('span', { class: 'pill ' + kind }, iconed(text)); }
 export function avatar(name, color) {
   const initials = String(name || '?').trim().split(/\s+/).map(w => w[0]).slice(0, 2).join('');
-  return h('span', { class: 'avatar', style: { background: color || colorFor(name) } }, initials);
+  return h('span', { class: 'avatar', style: `--av:${/^#[0-9a-f]{3,8}$/i.test(color || '') ? color : colorFor(name)}` }, initials);
 }
 const PALETTE = ['#8f6a24', '#5a3417', '#a2542c', '#6b7a3a', '#3f6a75', '#8a3b52', '#b07a2a', '#4e5a8a', '#7a4a22', '#2f7a5a'];
 export function colorFor(s) { let x = 0; for (const c of String(s)) x = (x * 31 + c.charCodeAt(0)) >>> 0; return PALETTE[x % PALETTE.length]; }
@@ -346,7 +349,7 @@ export function colorFor(s) { let x = 0; for (const c of String(s)) x = (x * 31 
 // progress ring: pct 0..1
 export function ring(pct, label, size = 64) {
   const r = 26, c = 2 * Math.PI * r, p = Math.max(0, Math.min(1, pct));
-  const svg = `<svg viewBox="0 0 64 64" width="${size}" height="${size}" aria-hidden="true"><circle cx="32" cy="32" r="${r}" fill="none" stroke="rgba(90,52,23,.12)" stroke-width="7"/><circle cx="32" cy="32" r="${r}" fill="none" stroke="${p >= 1 ? '#3d7a4a' : '#b8913a'}" stroke-width="7" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - p)}" transform="rotate(-90 32 32)"/></svg>`;
+  const svg = `<svg viewBox="0 0 64 64" width="${size}" height="${size}" aria-hidden="true"><circle cx="32" cy="32" r="${r}" fill="none" stroke="var(--line)" stroke-width="5"/><circle cx="32" cy="32" r="${r}" fill="none" stroke="${p >= 1 ? 'var(--ok)' : 'var(--gold)'}" stroke-width="5" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - p)}" transform="rotate(-90 32 32)"/></svg>`;
   const wrap = h('div', { class: 'ring', style: { width: size + 'px', height: size + 'px' } });
   wrap.innerHTML = svg; // static markup, no data inside
   wrap.appendChild(h('span', { class: 'ring-label' }, label));
