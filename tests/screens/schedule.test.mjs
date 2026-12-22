@@ -88,7 +88,7 @@ test('a week from empty to published: staff see nothing until then, and no wish 
 test('"changed since publishing" appears only after a real change, whatever the clocks say', async () => {
   await b.server.sql("update public.hagvul_docs set updated_at = now() + interval '1 hour', rev = nextval('public.hagvul_rev') where col = 'assign' and data ->> 'date' >= $1 and data ->> 'date' <= $2", [W[1], add(W[1], 6)]);
   await dana.sync(); await week(dana, 1, 3); await nap(100); assert.equal(await dana.page.locator('.sch-banner.warn').count(), 0);
-  await card(dana, 'לילה').click(); await dana.page.locator('.sch-cand', { hasNotText: 'דנה' }).first().click(); await closeSheet(dana);
+  await card(dana, 'לילה').click(); await dana.page.locator('.ch-row .sch-cand', { hasNotText: 'דנה' }).first().click(); await closeSheet(dana);
   await dana.page.locator('.sch-banner.warn', { hasText: 'היו שינויים' }).waitFor();
 });
 
@@ -97,9 +97,9 @@ test('the manager picks people by hand, and is asked before going against a wish
   await dana.sync(); await week(dana, 4, 1); await card(dana, 'בוקר').click();
   const who = n => dana.page.locator('.sch-cand', { hasText: n }), d = add(W[4], 1);
   await who('יוסי').click(); await until(() => b.row('assign', key(d, 'morning', 'yossi')), 'yossi');
-  await who('מאיה').click(); await dana.page.locator('.modal-actions .ghost').last().click(); await nap(300); assert.equal(await who('מאיה').getAttribute('class'), 'sch-cand blocked');
+  await who('מאיה').click(); await dana.page.locator('.modal-actions .ghost').last().click(); await nap(300); assert.equal(await b.row('assign', key(d, 'morning', 'maya')), null);
   await who('מאיה').click(); await dana.page.click('.modal-actions >> text=לשבץ בכל זאת'); await until(() => b.row('assign', key(d, 'morning', 'maya')), 'maya');
-  await who('יוסי').click(); await until(async () => !(await b.row('assign', key(d, 'morning', 'yossi'))), 'yossi off again');
+  await who('יוסי').click(); await dana.page.click('.ch-big >> text=להוריד'); await until(async () => !(await b.row('assign', key(d, 'morning', 'yossi'))), 'yossi off again');
   await closeSheet(dana);
 });
 

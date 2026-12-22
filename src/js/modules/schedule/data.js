@@ -88,12 +88,12 @@ export function evalCand(D, e, date, st) {
   return { e, assigned, hours, shifts, max, mark, submitted: !!(av && av.submittedAt), issues, ok: !issues.length };
 }
 
-export function assign(ctx, date, st, e) {
+export function assign(ctx, date, st, e, extra) { // extra: {grp, if}, for a shift that moves (docs/ARCHITECTURE.md)
   const id = assignKey(date, st.id, e.id);
   const doc = { id, date, shiftId: st.id, empId: e.id };
   const job = st.jobs && st.jobs.length ? (e.jobs || []).find(j => st.jobs.includes(j)) : null;
   if (job) doc.job = job;
-  ctx.store.put('assign', doc);
+  ctx.store.put('assign', doc, extra);
   S.recent.set(id, Date.now());
   return doc;
 }
