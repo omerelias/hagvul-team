@@ -49,7 +49,7 @@ test('"sent" by mistake for someone who has no shifts any more can be taken back
   await dana.page.locator('.toast', { hasText: 'סומן שנשלח לאבי' }).locator('.toast-act').click(); await dana.page.locator('.send-card[data-emp="emp-avi"] .send-go').waitFor(); await shut(dana);
 });
 test('called off after somebody took it: the way to tell them is right there', async () => {
-  await open(yossi, 1); await yossi.page.getByText('לבטל את הבקשה').click(); await yossi.page.getByText('לספר למאיה').click(); assert.match(await say(yossi), /המשמרת נשארת אצלי/); await shut(yossi);
+  await open(yossi, 1); await yossi.page.getByText('לבטל את הבקשה').click(); await yossi.page.getByText('לספר למאיה').click(); assert.match(await say(yossi), /המשמרת נשארת אצלי/); await until(async () => (await b.row('swaps', 'sw-taken')).status === 'cancelled', 'called off'); await shut(yossi);
 });
 test('approved: she counts as told only after "yes, sent"; whoever gives back can tell', async () => {
   const told = async () => (await b.row('weeks', W[3]))['told_emp-maya'] || '';
