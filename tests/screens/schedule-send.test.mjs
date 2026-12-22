@@ -60,7 +60,7 @@ test('new hours for a kind of shift: from here on. Past weeks keep theirs, and w
   await person('avi').getByText('שליחה', { exact: true }).click(); assert.match(await last(), /פתיחה 05:30-15:00/); await done();
 });
 test('from a shift straight to its hours', async () => {
-  await nextWeek(); await dana.page.locator('.sch-shift', { hasText: 'ערב' }).first().click(); await dana.page.click('text=שעות ופרטים של ערב'); await dana.page.waitForSelector('.sch-type-form'); assert.equal(await dana.page.inputValue('#f_start'), '14:00'); await dana.page.locator('.modal-head .icon-btn').last().click();
+  await nextWeek(); await dana.page.locator('.sch-shift', { hasText: 'ערב' }).first().click(); await dana.page.click('.ch-edit'); await dana.page.waitForSelector('.sch-type-form'); assert.equal(await dana.page.inputValue('#f_start'), '14:00'); await dana.page.locator('.modal-head .icon-btn').last().click();
 });
 test('a narrow phone: nothing wider than the screen', async () => {
   const x = await b.phone('dana', { width: 360, height: 740, reducedMotion: 'reduce' }); await x.go('schedule'); await x.page.click('.sch-arrow[aria-label="שבוע הבא"]'); await x.page.click('.sch-more'); await x.page.click('text=לשלוח לכל אחד'); await x.page.waitForSelector('.sch-each-p');
