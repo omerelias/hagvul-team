@@ -210,13 +210,13 @@ test('copying last week, a note, and taking a published week back', async () => 
 
 test('kinds of shifts: a new one, its days, its place; and removing it with what was planned on it', async () => {
   await dana.go('schedule/types'); await dana.page.click('text=+ משמרת חדשה');
-  await dana.page.fill('#f_name', 'בצקים'); await dana.page.fill('#f_start', '03:00'); await dana.page.fill('#f_end', '09:00'); await dana.page.locator('.sch-need-in').nth(1).fill('1'); await dana.page.locator('.modal-actions .primary').click();
-  const t = await until(async () => (await b.rows('shiftTypes')).find(x => x.name === 'בצקים'), 'the new kind'); assert.deepEqual([t.start, t.end, t.need[1], t.order], ['03:00', '09:00', 1, 4]);
-  const box = dana.page.locator('.sch-type', { hasText: 'בצקים' }); await box.locator('[aria-label="למעלה"]').click(); await until(async () => (await b.row('shiftTypes', t.id)).order === 3 && (await b.row('shiftTypes', 'sht-night')).order === 4, 'the new order');
-  await box.getByText('עריכה').click(); await dana.page.fill('#f_name', 'בצק'); await dana.page.locator('.modal-actions .primary').click();
-  await until(async () => (await b.row('shiftTypes', t.id)).name === 'בצק', 'the new name'); assert.equal((await b.row('shiftTypes', t.id)).order, 3);
+  await dana.page.fill('#f_name', 'בצקים'); await dana.page.fill('#f_start', '03:00'); await dana.page.fill('#f_end', '09:00'); await dana.page.locator('.kinds-form [aria-label^="יום שני, צריך"]').click(); await dana.page.locator('.kinds-open [aria-label="פחות"]').click(); await dana.page.locator('.modal-actions .primary').click();
+  const t = await until(async () => (await b.rows('shiftTypes')).find(x => x.name === 'בצקים' && x.order === 1), 'the new kind, first in the day'); assert.deepEqual([t.start, t.end, t.need[1], t.need[2]], ['03:00', '09:00', 1, 2]);
+  const box = dana.page.locator('.sch-type', { hasText: 'בצקים' }); await until(async () => (await b.row('shiftTypes', 'sht-night')).order === 4, 'the order of the day');
+  await box.getByText('עריכה').click(); await dana.page.click('.kinds-more summary'); await dana.page.fill('#f_name', 'בצק'); await dana.page.locator('.modal-actions .primary').click();
+  await until(async () => (await b.row('shiftTypes', t.id)).name === 'בצק', 'the new name'); assert.equal((await b.row('shiftTypes', t.id)).order, 1);
   await b.server.seed([{ col: 'assign', id: `${add(W[4], 3)}_${t.id}_emp-avi`, data: { date: add(W[4], 3), shiftId: t.id, empId: 'emp-avi' } }]); await dana.sync();
-  await dana.page.locator('.sch-type', { hasText: 'בצק' }).getByText('עריכה').click(); await dana.page.click('.modal-actions >> text=מחיקה'); await dana.page.click('.modal-actions .danger:not(.ghost)');
+  await dana.page.locator('.sch-type', { hasText: 'בצק' }).getByText('עריכה').click(); await dana.page.click('.kinds-more summary'); await dana.page.click('.kinds-del'); await dana.page.click('.modal-actions .danger:not(.ghost)');
   await until(async () => !(await b.row('shiftTypes', t.id)) && !(await b.row('assign', `${add(W[4], 3)}_${t.id}_emp-avi`)), 'both gone');
 });
 

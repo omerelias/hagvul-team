@@ -48,12 +48,13 @@ test('a change: whoever it touches comes first and hears that it is a change; al
   await person('tal').getByText('שליחה', { exact: true }).click(); assert.match(await last(), /עדכון בסידור שלך\*[\s\S]*היי טל/); await dana.page.waitForSelector('text=כולם קיבלו'); await done();
   await dana.page.locator('.sch-banner.warn').waitFor({ state: 'detached' });
 });
+const later = () => dana.page.locator('.modal-actions').getByText('אחר כך').click(); // "tell them now?"
 test('new hours for a kind of shift: from here on. Past weeks keep theirs, and whoever was told hears again', async () => {
   const hours = () => dana.app((hg, d) => hg.modules.schedule.shiftsOn(hg.ctx, d).find(x => x.shift.id === 'sht-morning').shift.start, add(LAST, 1));
   await nextWeek(); await dana.page.click('.sch-more'); await dana.page.click('text=סוגי המשמרות והשעות'); const box = dana.page.locator('.sch-type', { hasText: 'בוקר' }); await box.getByText('עריכה').click();
-  await dana.page.fill('#f_name', 'פתיחה'); await dana.page.fill('#f_start', '05:00'); await dana.page.fill('#f_end', '15:00'); await dana.page.locator('.modal-actions .primary').click();
+  await dana.page.click('.kinds-more summary'); await dana.page.fill('#f_name', 'פתיחה'); await dana.page.fill('#f_start', '05:00'); await dana.page.fill('#f_end', '15:00'); await dana.page.locator('.modal-actions .primary').click(); await later();
   const t = await until(async () => { const x = await b.row('shiftTypes', 'sht-morning'); return x.start === '05:00' && x; }, 'the new hours'); assert.equal(t.name, 'פתיחה'); assert.equal(t.was.length, 1); assert.equal(t.was[0].start, '06:00'); assert.equal(await hours(), '06:00');
-  await dana.page.locator('.sch-type', { hasText: 'פתיחה' }).getByText('עריכה').click(); await dana.page.fill('#f_start', '05:30'); await dana.page.locator('.modal-actions .primary').click();
+  await dana.page.locator('.sch-type', { hasText: 'פתיחה' }).getByText('עריכה').click(); await dana.page.fill('#f_start', '05:30'); await dana.page.locator('.modal-actions .primary').click(); await later();
   await until(async () => (await b.row('shiftTypes', 'sht-morning')).start === '05:30', 'corrected'); assert.equal((await b.row('shiftTypes', 'sht-morning')).was.length, 1); assert.equal(await hours(), '06:00');
   await dana.go('schedule/hours'); await dana.page.click('.sch-arrow[aria-label="שבוע קודם"]'); assert.match(await dana.page.locator('.sch-h-li', { hasText: 'אבי' }).innerText(), /16/, 'two shifts of eight hours, as they were');
   await nextWeek(); await dana.page.locator('.sch-banner.warn').waitFor(); await dana.page.click('.sch-more'); await dana.page.click('text=לשלוח לכל אחד את המשמרות שלו'); await person('avi').getByText('השתנה מאז').waitFor();

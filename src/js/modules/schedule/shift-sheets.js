@@ -67,7 +67,7 @@ export function openPicker(ctx, date, st) {
       !list.length ? empty('👥', 'עוד אין עובדים בצוות.') : null,
       h('div', { class: 'row wrap sch-pk-foot' },
         h('button', { class: 'btn ghost sm', onClick: () => ctx.editEmployee(null) }, '+ עובד/ת חדש/ה'),
-        D.tById[st.id] ? h('button', { class: 'btn ghost sm', onClick: () => { m.close(); editType(ctx, D.tById[st.id]); } }, `✏️ שעות ופרטים של ${cur.name}`) : null,
+        D.tById[st.id] ? h('button', { class: 'btn ghost sm', onClick: () => { m.close(); editType(ctx, D.tById[st.id], { date }); } }, `✏️ שעות ופרטים של ${cur.name}`) : null,
         myA && upcoming(date, cur) ? h('button', { class: 'btn ghost sm', onClick: () => { m.close(); openShiftSheet(ctx, date, cur); } }, '🔁 בקשת החלפה למשמרת שלי') : null));
   };
   const off = ctx.store.on(['assign', 'employees', 'avail', 'shiftTypes'], paint);
