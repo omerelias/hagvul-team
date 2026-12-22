@@ -19,7 +19,7 @@ the database (`settings/business`, the collections below). The built site is pub
 
 ## Data
 `store.list(col, {includeDeleted})`, `get(col,id)`, `put(col, doc)`, `update(col,id,patch)`, `remove(col,id)`, `on(cols, cb) -> off`,
-`touch(col)`, `changes(cols, {from,id,limit})` (async, who changed what), files: `uploadFile/fileUrl/fileBlob/deleteFile`.
+`touch(col)`, `changes(cols, {from,id,limit,fixes})` (async, `{changes, since}`: who changed what), files: `uploadFile/fileUrl/fileBlob/deleteFile`.
 Documents come with `id`, `_at`, `_by`.
 
 * Reads and writes are synchronous and work offline. Only changed fields are sent, so **keep one document per list item**
@@ -29,6 +29,7 @@ Documents come with `id`, `_at`, `_by`.
   `handledBy`, `submittedBy`...). Screens may set the same fields for instant display; the server's value wins.
 * The server may refuse a change. It then disappears from the screen and a toast explains. So a screen should not *offer*
   what the rules refuse: check `hagvul_rule` and mirror it in what is shown.
+* After an edit form send only what the person changed: `store.update(col, id, ui.changedFields(before, values))`.
 * Undo = `put` back the exact document that was removed (without `_at/_by`): the server recognises it and keeps the names.
 
 ## A module
@@ -52,8 +53,11 @@ Repaint with `ui.live(...)`, which never takes away a half-typed input.
 ## Collections
 - core: `employees {name, phone, role:'manager'|'staff', jobs[], color, active, maxShifts}`, `settings/business`
 - orders: `suppliers`, `products`, `cart` (doc id = productId, or generated for free text), `orders`
-- schedule: `shiftTypes`, `assign` (`<date>_<shiftTypeId>_<empId>`), `avail` (`<weekStart>_<empId>`), `weeks` (`<weekStart>`), `swaps`
-- safety: `checks`, `checkLogs` (`<period>_<checkId>`), `fridges`, `temps`, `pest`, `actions`
+  - free-text cart ids are made from the words (`t-...`). `sending_<supplierId>` `{kind:'sending', qty:0}` = someone has
+    WhatsApp open for that supplier; so only lines with `qty > 0` are on the list. Order lines carry `from` (their list line).
+  - two phones that add the same product without knowing of each other: one line, the larger amount.
+- schedule: `shiftTypes`, `assign` (`<date>_<shiftTypeId>_<empId>`), `avail` (`<weekStart>_<empId>`), `weeks` (`<weekStart>`; `sent` = who worked when at publishing, for the "changed since" banner), `swaps`
+- safety: `checks`, `checkLogs` (`<period>_<checkId>`), `fridges`, `temps`, `pest`, `actions`. `savedAt` on a mark or a reading = it reached the server more than an hour after its time
 - docs: `files` (metadata; the pages are in file storage), board: `posts`
 
 ## Cross-module hooks

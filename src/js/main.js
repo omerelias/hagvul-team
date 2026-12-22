@@ -64,7 +64,8 @@ function route() {
 
 const REFUSED = {
   forbidden: 'אין לך הרשאה לזה, אז השינוי לא נשמר', gone: 'מישהו אחר כבר מחק את זה', taken: 'מישהו אחר כבר לקח את המשמרת',
-  last_manager: 'חייב להישאר לפחות מנהל אחד', too_big: 'ארוך מדי, השינוי לא נשמר',
+  last_manager: 'חייב להישאר לפחות מנהל אחד', too_big: 'ארוך מדי, השינוי לא נשמר', name_taken: 'יש כבר מישהו בצוות עם השם הזה',
+  too_late: 'התקופה הזאת כבר נסגרה, ורק מנהל/ת יכול/ה לסמן בה',
 };
 
 async function boot() {
@@ -73,7 +74,7 @@ async function boot() {
   }));
   await store.open();
   if (store.mode === 'local') await demoData();
-  // leftovers of the first version of the app
+  // leftovers of the first version of the app (it was never handed out, so nothing real waits in them)
   try { for (const k of ['hg:cache:v1', 'hg:outbox:v1', 'hg:lastSync:v1', 'hg:teamKey']) localStorage.removeItem(k); } catch { /* private mode */ }
 
   let was = '';
@@ -90,7 +91,7 @@ async function boot() {
   watch(); started = true;
   if (!taken) route();
   window.addEventListener('hashchange', () => { if (/^#j=/.test(location.hash)) location.reload(); else route(); });
-  store.connect();
+  if (!taken) store.connect(); // (otherwise login() does, as the new person)
 
   await files;
   paintBadges();

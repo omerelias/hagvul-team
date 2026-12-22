@@ -51,7 +51,7 @@ function buildReport(ctx, days) {
         const days = [...new Set(list.map(t => wdOf(t.at)))];
         const cell = ts => ts.length ? ts.map((t, i) => {
           const bad = !inRange(f, t.value);
-          return h('span', { class: 'tv' + (bad ? ' bad' : '') }, i ? h('br') : null, h('b', { class: 'num' }, (bad ? '⚠ ' : '') + deg(t.value)), ' ', h('span', { class: 'num' }, ui.fmtTime(t.at)), ' · ', t.by || '');
+          return h('span', { class: 'tv' + (bad ? ' bad' : '') }, i ? h('br') : null, h('b', { class: 'num' }, (bad ? '⚠ ' : '') + deg(t.value)), ' ', h('span', { class: 'num' }, ui.fmtTime(t.at)), ' · ', t.by || '', t.savedAt ? h('span', { class: 'small' }, ' (נשמר ', num(ui.fmtDateTime(t.savedAt)), ')') : null);
         }) : '—';
         return h('div', { class: 'rf' },
           h('h3', `${f.name} `, h('small', '(תקין ', rangeEl(f), ` · ${list.length} רישומים${gone ? ' · הוסר מהרשימה' : ''})`)),

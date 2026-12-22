@@ -8,7 +8,7 @@ test('a personal link signs the phone in, once, and the code leaves the address'
   await x.page.reload(); await x.page.waitForSelector('.hero-hi'); await x.close();
 });
 test('without a link: the code by hand, with clear errors', async () => {
-  const x = await b.phone(); await x.page.fill('.code-in', 'AAAA-BBBB'); await x.page.click('.who-form button'); await x.page.waitForSelector('.who-msg:has-text("לא נכון")');
+  const x = await b.phone(); await x.page.fill('.code-in', 'AAAAA-BBBBB'); await x.page.click('.who-form button'); await x.page.waitForSelector('.who-msg:has-text("לא נכון")');
   const c = await b.server.code('emp-maya'); await x.page.fill('.code-in', c.toLowerCase()); await x.page.click('.who-form button'); await x.page.waitForSelector('.hero-hi:has-text("מאיה")'); await x.close();
 });
 test('the old shared link explains itself', async () => { const x = await b.phone('', { path: '#k=OLD' }); await x.page.waitForSelector('text=הקישור הישן'); await x.close(); });

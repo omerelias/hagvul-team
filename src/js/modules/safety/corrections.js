@@ -85,20 +85,20 @@ function load(ctx, from, sig) {
   const job = R.busy = (async () => {
     try {
       if (store.pending) await store.sync(); // what was just changed here belongs in the list too
-      const rows = await store.changes(['checkLogs', 'temps'], { from: start.toISOString(), limit: LIMIT });
+      const { changes: rows, since } = await store.changes(['checkLogs', 'temps'], { from: start.toISOString(), limit: LIMIT, fixes: true });
       if (R.sig !== sig) return; // a newer question is on its way
-      Object.assign(R, { state: 'ok', list: corrections(ctx, rows), note: gap(store, start, rows) });
+      Object.assign(R, { state: 'ok', list: corrections(ctx, rows), note: gap(store, start, rows, since) });
     } catch (e) { if (R.sig !== sig) return; console.warn('corrections not loaded', e); R.state = 'failed'; }
     fill();
   })().finally(() => { if (R.busy === job) R.busy = null; });
 }
 // The history may start later than the period (it wasn't always kept, and one answer has a limit): then say from when.
-function gap(store, start, rows) {
-  const oldest = rows.length ? Date.parse(rows[rows.length - 1].at) : Infinity;
-  if (rows.length >= LIMIT) return ['מוצגים התיקונים מ-', num(fullDate(ui.isoDate(oldest))), '. קודמים יותר שמורים בשרת.'];
+function gap(store, start, rows, since) {
+  if (rows.length >= LIMIT) return ['מוצגים התיקונים מ-', num(fullDate(ui.isoDate(Date.parse(rows[rows.length - 1].at)))), '. קודמים יותר שמורים בשרת.'];
   const first = Math.min(Infinity, ...['checkLogs', 'temps'].flatMap(c => store.list(c)).map(d => Date.parse(d.at)).filter(t => t >= start.getTime()));
-  if (first === Infinity || oldest - first < 864e5) return null;
-  return oldest === Infinity ? ['על הרישומים בתקופה הזאת לא נשמר יומן תיקונים.'] : ['יומן התיקונים נשמר מ-', num(fullDate(ui.isoDate(oldest))), '.'];
+  const from = since ? Date.parse(since) : Infinity;
+  if (first === Infinity || from - first < 864e5) return null;
+  return from === Infinity ? ['על הרישומים בתקופה הזאת לא נשמר יומן תיקונים.'] : ['יומן התיקונים נשמר מ-', num(fullDate(ui.isoDate(from))), '.'];
 }
 function fill() {
   if (!R.el) return;
@@ -119,7 +119,7 @@ function fill() {
 export function checkCorrections(ctx, id) {
   const el = h('div', { class: 'ck-hist' });
   if (ctx.store.mode === 'local') return el;
-  ctx.store.changes(['checkLogs'], { id, limit: 50 }).then(rows => {
+  ctx.store.changes(['checkLogs'], { id, limit: 50, fixes: true }).then(({ changes: rows }) => {
     const list = corrections(ctx, rows);
     if (list.length) mount(el, h('b', '🕓 תיקונים'), list.map(x => h('div', { class: 'ck-hist-li' }, clock(x.at), ' · ', x.who, ' · ', x.did, h('div', { class: 'muted' }, 'היה: ', x.was))));
   }, () => mount(el, h('span', { class: 'muted' }, 'אין חיבור, אז לא רואים כאן אם היו תיקונים.')));

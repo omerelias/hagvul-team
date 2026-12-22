@@ -262,6 +262,8 @@ body.signed-out{padding-bottom:24px;padding-inline-start:0}
   .btn.primary{background:#e8cf9f;color:#2a1a0c;border-color:#e8cf9f}
   .chip.on,.tab.on{background:#e8cf9f;color:#2a1a0c;border-color:#e8cf9f}
   .toast{background:#f0dcb6;color:#2a1a0c}
+  .toast.ok,.toast.warn{color:#fdf7ea}
+  .tab.on .badge{background:#2a1a0c;color:#e8cf9f}
   .fab{background:linear-gradient(180deg,#e8cf9f,#c9a86c);color:#2a1a0c}
 }
 
@@ -271,6 +273,8 @@ body:has(.modal-back,.dz-scan:not([hidden]),.dz-viewer) .toast{animation-name:to
 body:has(.modal-back,.dz-scan:not([hidden]),.dz-viewer) .toast.out{transform:translateY(-10px)}
 @keyframes toastInTop{from{opacity:0;transform:translateY(-16px) scale(.96)}}
 .toasts{z-index:300}
+/* and they stay above an action bar at the bottom */
+body:has(.dz-pbar):not(:has(.modal-back)) .toasts{bottom:calc(var(--nav-h) + env(safe-area-inset-bottom) + 84px)}
 
 /* ---------- desktop / tablet landscape: navigation becomes a side rail, content sits centered ---------- */
 @media (min-width:1000px){

@@ -35,10 +35,10 @@ test('no token, a wrong token: nothing', async () => {
 });
 test('codes: case and dashes do not matter, wrong ones slow down, expired ones fail', async () => {
   const c = await s.code('ann');
-  assert.ok((await s.rpc('login', { p_code: `${c.slice(0, 4)}-${c.slice(4)}`.toLowerCase() })).token);
+  assert.ok((await s.rpc('login', { p_code: `${c.slice(0, 5)}-${c.slice(5)}`.toLowerCase() })).token);
   await s.sql("update public.hagvul_codes set expires_at = now() - interval '1 minute' where emp_id = 'ann'");
   assert.equal((await s.rpc('login', { p_code: c })).error, 'bad_code');
-  for (let i = 0; i < 14; i++) await s.rpc('login', { p_code: 'WRONG' + i });
+  for (let i = 0; i < 39; i++) await s.rpc('login', { p_code: 'WRONG' + i });
   assert.equal((await s.rpc('login', { p_code: await s.code('ann') })).error, 'slow_down');
   await s.sql('delete from public.hagvul_attempts where true');
 });
@@ -141,21 +141,103 @@ test('swaps: ask for your own shift, first to take it gets it', async () => {
   assert.deepEqual(await push(ben, op('swaps', 's1', 'set', { set: { status: 'taken', toEmp: 'ben' } })), ['ok']);
   await push(boss, op('employees', 'cat', 'new', { set: { name: 'Cat', role: 'staff', active: true } }));
   assert.deepEqual(await push(await s.signIn('cat'), op('swaps', 's1', 'set', { set: { status: 'taken', toEmp: 'cat' } })), ['taken']);
+  assert.deepEqual(await push(boss, op('swaps', 's1', 'set', { set: { status: 'taken', toEmp: 'boss' } })), ['taken'], 'a manager a moment behind, too');
   assert.deepEqual(await push(ben, op('swaps', 's1', 'set', { set: { status: 'open', toEmp: null } })), ['ok']);
   assert.deepEqual(await push(ann, op('swaps', 's1', 'set', { set: { status: 'cancelled' } })), ['ok']);
 });
 test('availability is personal; documents belong to whoever added them', async () => {
   const a = { weekStart: '2027-01-03', empId: 'ann', marks: {} };
   assert.deepEqual(await push(ben, op('avail', '2027-01-03_ann', 'new', { set: a })), ['forbidden']); assert.deepEqual(await push(ann, op('avail', '2027-01-03_ann', 'new', { set: a })), ['ok']);
-  await s.asPhone({ 'x-team-token': ann }, tx => tx.query("insert into storage.objects (bucket_id, name) values ('hagvul-files','2027/a.jpg')"));
-  await push(ann, op('files', 'f1', 'new', { set: { title: 'דוח', pages: [{ path: '2027/a.jpg' }] } }));
-  assert.deepEqual(await push(ben, op('files', 'f1', 'set', { set: { title: 'x' } }), op('files', 'f1', 'del'), op('files', 'f1', 'set', { set: { replacedBy: 'f2' } })), ['forbidden', 'forbidden', 'ok']);
-  const del = t => s.asPhone({ 'x-team-token': t }, tx => tx.query("delete from storage.objects where name = '2027/a.jpg' returning 1")).then(r => r.rows.length);
+  await s.asPhone({ 'x-team-token': ann }, tx => tx.query("insert into storage.objects (bucket_id, name) values ('hagvul-files','ann/2027/a.jpg')"));
+  await push(ann, op('files', 'f1', 'new', { set: { title: 'דוח', pages: [{ path: 'ann/2027/a.jpg' }] } }));
+  assert.deepEqual(await push(ben, op('files', 'f1', 'set', { set: { title: 'x' } }), op('files', 'f1', 'del'), op('files', 'f1', 'set', { set: { replacedBy: 'ghost' } })), ['forbidden', 'forbidden', 'forbidden']);
+  assert.deepEqual(await push(ben, op('files', 'f2', 'new', { set: { title: 'חדש', pages: [] } }), op('files', 'f1', 'set', { set: { replacedBy: 'f2' } }), op('files', 'f1', 'set', { set: { replacedBy: '' } }), op('files', 'f2', 'del'), op('files', 'f1', 'set', { set: { replacedBy: '' } })), ['ok', 'ok', 'forbidden', 'ok', 'ok']);
+  const del = t => s.asPhone({ 'x-team-token': t }, tx => tx.query("delete from storage.objects where name = 'ann/2027/a.jpg' returning 1")).then(r => r.rows.length);
   assert.equal(await del(ben), 0); assert.equal(await del('nope'), 0); assert.equal(await del(ann), 1);
-  await assert.rejects(s.asPhone({}, tx => tx.query("insert into storage.objects (bucket_id, name) values ('hagvul-files','2027/b.jpg')")), /row-level security/);
+  await assert.rejects(s.asPhone({}, tx => tx.query("insert into storage.objects (bucket_id, name) values ('hagvul-files','ann/2027/b.jpg')")), /row-level security/);
 });
 test('pull: pages, and a fresh phone skips what it does not need', async () => {
   const seen = []; let since = 0, r; do { r = await s.rpc('pull', { p_since: since, p_limit: 7 }, boss); seen.push(...r.rows.map(x => x.r)); since = r.rev; } while (r.more);
   assert.equal(new Set(seen).size, seen.length); assert.equal(seen.length, (await s.sql('select count(*)::int n from public.hagvul_docs'))[0].n);
   const fresh = await s.rpc('pull', { p_fresh: true }, boss); assert.ok(fresh.rows.every(x => !x.x || ['checks', 'fridges', 'shiftTypes'].includes(x.c)));
 });
+
+// ---- attacks: someone with a valid token talking to the server without the app
+const past = d => new Date(Date.now() - d * 864e5).toISOString();
+const at0 = (c, i, at) => s.sql("update public.hagvul_docs set data = data || jsonb_build_object('at', $3::text) where col = $1 and id = $2", [c, i, at]);
+
+test('attack: rewriting, claiming or back-filling food-safety marks', async () => {
+  const id = `${today}_x1`, set = extra => ({ set: { period: today, checkId: 'x1', ok: false, note: 'חלודה', ...extra } });
+  await push(ann, op('checkLogs', id, 'new', set())); 
+  assert.deepEqual(await push(ben, op('checkLogs', id, 'set', { set: { at: new Date().toISOString() } })), ['forbidden']);
+  assert.equal((await doc('checkLogs', id)).data.byId, 'ann');
+  await push(ben, op('checkLogs', id, 'set', { set: { ok: true, note: 'תוקן' } })); // a real fix is signed by whoever made it, now
+  const d = (await doc('checkLogs', id)).data; assert.equal(d.byId, 'ben'); assert.ok(Date.now() - Date.parse(d.at) < 60000);
+  await at0('checkLogs', id, past(2));
+  assert.deepEqual(await push(ben, op('checkLogs', id, 'set', { set: { note: 'אחר' } }), op('checkLogs', id, 'set', { unset: ['period'] }), op('checkLogs', id, 'set', { set: { checkId: 'zz' } }), op('checkLogs', id, 'del')), ['forbidden', 'bad_id', 'bad_id', 'forbidden']);
+  const old = past(40).slice(0, 10);
+  assert.deepEqual(await push(ben, op('checkLogs', `${old}_x1`, 'new', { set: { period: old, checkId: 'x1', ok: true, at: past(40) } }), op('checkLogs', 'junk', 'new', { set: { ok: true } })), ['too_late', 'bad_id']);
+  await push(ben, op('temps', 'bd', 'new', { set: { fridgeId: 'f', value: 3, at: past(200) } }), op('temps', 'inf', 'new', { set: { fridgeId: 'f', value: 3, at: '-infinity' } }), op('temps', 'late', 'new', { set: { fridgeId: 'f', value: 3, at: past(1), savedAt: 'x' } }));
+  for (const i of ['bd', 'inf']) assert.ok(Date.now() - Date.parse((await doc('temps', i)).data.at) < 60000, i);
+  const late = (await doc('temps', 'late')).data; assert.equal(late.at.slice(0, 16), past(1).slice(0, 16)); assert.ok(late.savedAt, 'entered later is written on it');
+});
+test('two people mark the same check at once: the first keeps it, and it is no correction', async () => {
+  const id = `${today}_x2`, m = op('checkLogs', id, 'new', { set: { period: today, checkId: 'x2', ok: true, note: '' } });
+  assert.deepEqual([await push(ann, m), await push(ben, { ...m, op: m.op + 'b' })], [['ok'], ['ok']]); assert.equal((await doc('checkLogs', id)).data.byId, 'ann');
+  const all = (await s.rpc('changes', { p_cols: ['checkLogs'], p_id: id }, ann)).changes; assert.equal(all.length, 1);
+  assert.equal((await s.rpc('changes', { p_cols: ['checkLogs'], p_id: id, p_fixes: true }, ann)).changes.length, 0);
+});
+test('attack: signing in someone else\'s name', async () => {
+  await push(boss, op('actions', 'ac1', 'new', { set: { title: 'ידית', due: '2027-01-01', status: 'open' } }), op('pest', 'pe1', 'new', { set: { date: '2026-12-01', company: 'א', portal: false } }), op('orders', 'or1', 'new', { set: { supplierId: 'flour', lines: [], status: 'sent', receivedBy: 'Boss' } }), op('posts', 'po1', 'new', { set: { kind: 'missing', text: 'א', handled: true, handledBy: 'Boss' } }));
+  await push(ben, op('actions', 'ac1', 'set', { set: { doneBy: 'Boss' } }), op('pest', 'pe1', 'set', { set: { portalBy: 'Boss' } }), op('orders', 'or1', 'set', { set: { receivedBy: 'Boss' } }), op('posts', 'po1', 'set', { set: { handledBy: 'Boss' } }));
+  assert.equal((await doc('actions', 'ac1')).data.doneBy ?? null, null); assert.equal((await doc('pest', 'pe1')).data.portalBy ?? null, null); assert.equal((await doc('orders', 'or1')).data.receivedBy ?? null, null); assert.equal((await doc('posts', 'po1')).data.handledBy ?? null, null);
+  await push(ben, op('actions', 'ac1', 'set', { set: { status: 'done', doneAt: today, doneBy: 'Boss' } })); assert.equal((await doc('actions', 'ac1')).data.doneBy, 'Ben');
+  assert.deepEqual(await push(ben, op('actions', 'ac1', 'set', { set: { title: 'x' } }), op('actions', 'ac1', 'set', { set: { due: '2030-01-01' } }), op('pest', 'pe1', 'set', { set: { date: '2025-01-01' } }), op('pest', 'pe1', 'set', { set: { portal: true } })), ['forbidden', 'forbidden', 'forbidden', 'ok']);
+  assert.equal((await doc('pest', 'pe1')).data.portalBy, 'Ben');
+  assert.deepEqual(await push(ben, op('employees', 'ben', 'set', { set: { name: ' bo\u200bSS ' } }), op('employees', 'ben', 'set', { set: { name: 'Benny' } }), op('employees', 'ben', 'set', { set: { name: 'Ben' } })), ['name_taken', 'ok', 'ok']);
+  await push(ann, op('temps', 'ta', 'new', { set: { fridgeId: 'f', value: 9, action: 'נזרק' } })); assert.deepEqual(await push(ben, op('temps', 'ta', 'set', { set: { action: '' } }), op('temps', 'ta', 'set', { unset: ['action'] })), ['forbidden', 'forbidden']);
+});
+test('attack: missing fields that slip past a comparison', async () => {
+  await push(ann, op('avail', '2027-01-10_ann', 'new', { set: { weekStart: '2027-01-10', empId: 'ann', marks: { a: 'no' } } }));
+  assert.deepEqual(await push(ben, op('avail', '2027-01-10_ann', 'set', { set: { empId: 'ben' } }), op('avail', '2027-01-10_ann', 'set', { unset: ['weekStart'], set: { empId: 'ben' } }), op('avail', 'x', 'new', { set: { empId: 'ben' } }), { ...op('cart', 'zz', 'x'), act: undefined }), ['forbidden', 'forbidden', 'bad_id', 'bad_request']);
+  assert.deepEqual(await push(ann, op('swaps', 'sx', 'new', { set: { assignId: 'a1', fromEmp: 'ann' } }), op('swaps', 'sy', 'new', { set: { assignId: 'a1', fromEmp: 'ann', status: 'open', date: '1999-01-01' } })), ['bad_value', 'ok']);
+  assert.equal((await doc('swaps', 'sy')).data.date, '2027-01-01');
+});
+test('attack: malformed documents', async () => {
+  await push(ann, op('posts', 'pm', 'new', { set: { kind: 'note', text: 'x' } }));
+  assert.deepEqual(await push(ann, op('posts', 'pm', 'set', { set: { acks: 5 } }), op('posts', 'pm', 'set', { set: { acks: {} } }), op('posts', 'pm', 'set', { set: { text: { a: 1 } } }), op('posts', 'pm', 'set', { set: { pinned: 1 } }), op('cart', 'cm', 'new', { set: { name: 7, qty: 1 } }), op('cart', 'cm', 'new', { set: { name: 'x', qty: 'רב' } }), op('cart', 'cm', 'new', { set: [1] }), op('orders', 'om', 'new', { set: { lines: [null] } }), op('posts', 'pm', 'set', { add: { text: ['x'] } })),
+    ['bad_value', 'bad_value', 'bad_value', 'bad_value', 'bad_value', 'bad_value', 'bad_request', 'bad_value', 'bad_request']);
+});
+test('attack: huge changes', async () => {
+  const big = 'x'.repeat(61000); assert.deepEqual(await push(ben, op('cart', 'big', 'new', { set: { name: big } })), ['too_big']);
+  assert.equal((await s.rpc('push', { p_ops: Array.from({ length: 20 }, (_, i) => op('cart', 'big' + i, 'new', { set: { name: big } })) }, ben)).error, 'bad_request');
+  for (let k = 0; k < 4; k++) await push(ben, ...Array.from({ length: 16 }, (_, i) => op('cart', `fat${k}-${i}`, 'new', { set: { name: big.slice(0, 55000) } })));
+  let since = 0, r, n = 0; do { r = await s.rpc('pull', { p_since: since }, ann); assert.ok(JSON.stringify(r).length < 1200000); assert.ok(r.rows.length); n += r.rows.length; since = r.rev; } while (r.more);
+  assert.equal(n, (await s.sql('select count(*)::int n from public.hagvul_docs'))[0].n);
+  await s.sql("delete from public.hagvul_docs where id like 'fat%'");
+  await s.sql("insert into public.hagvul_history (op, emp_id, emp_name, col, id, act) select 'flood' || g, 'ben', 'Ben', 'cart', 'x', 'set' from generate_series(1, 3001) g");
+  assert.equal((await s.rpc('push', { p_ops: [op('cart', 'q', 'new', { set: { name: 'x' } })] }, ben)).error, 'busy'); assert.deepEqual(await push(ann, op('cart', 'q', 'new', { set: { name: 'x' } })), ['ok']);
+  await s.sql("delete from public.hagvul_history where op like 'flood%'");
+});
+test('attack: files of others, and pages of a deleted document', async () => {
+  const up = (t, name) => s.asPhone({ 'x-team-token': t }, tx => tx.query("insert into storage.objects (bucket_id, name) values ('hagvul-files', $1)", [name]));
+  const del = (t, name) => s.asPhone({ 'x-team-token': t }, tx => tx.query('delete from storage.objects where name = $1 returning 1', [name])).then(r => r.rows.length);
+  await assert.rejects(up(ben, 'ann/2027/z.jpg'), /row-level/); await up(ann, 'ann/2027/z.jpg'); assert.equal(await del(ben, 'ann/2027/z.jpg'), 0);
+  await push(ann, op('files', 'fz', 'new', { set: { title: 'ת', pages: [{ path: 'ann/2027/z.jpg' }] } }), op('files', 'fz', 'del'));
+  assert.deepEqual(await push(ben, op('files', 'fz', 'new', { set: { title: 'x', pages: [] } })), ['forbidden']); assert.equal(await del(boss, 'ann/2027/z.jpg'), 1);
+});
+test('someone who left: the live channel changes its name, and staff no longer see their number', async () => {
+  await push(boss, op('employees', 'tm2', 'new', { set: { name: 'Tm2', phone: '0509', role: 'staff', active: true } })); const was = (await s.rpc('pull', {}, ann)).topic;
+  await push(boss, op('employees', 'tm2', 'set', { set: { active: false } })); const r = await s.rpc('pull', { p_limit: 2000 }, ann);
+  assert.notEqual(r.topic, was); assert.equal(r.rows.find(x => x.i === 'tm2').d.phone, undefined); assert.equal((await s.rpc('pull', { p_limit: 2000 }, boss)).rows.find(x => x.i === 'tm2').d.phone, '0509');
+});
+test('the same product added by two phones that did not know of each other: one line, the larger amount, nothing lost', async () => {
+  await push(ann, op('cart', 'sum', 'new', { set: { name: 'סוכר', unit: 'ק״ג', qty: 10, note: 'חום', addedBy: 'Ann' } })); await push(ben, op('cart', 'sum', 'new', { set: { name: 'סוכר', unit: 'ק״ג', qty: 5, note: '', addedBy: 'Ben' } }));
+  const d = (await doc('cart', 'sum')).data; assert.equal(d.qty, 10); assert.equal(d.note, 'חום'); assert.equal(d.addedBy, 'Ann');
+});
+test('guessing codes: a whole IPv6 home counts as one', async () => {
+  const guess = ip => s.asPhone({ 'cf-connecting-ip': ip }, tx => tx.query("select public.hagvul_login('AAAAABBBBB') v")).then(r => r.rows[0].v.error);
+  for (let i = 0; i < 40; i++) assert.equal(await guess(`2a01:db8:1:2::${i}`), 'bad_code'); assert.equal(await guess('2a01:db8:1:2::ffff'), 'slow_down'); assert.equal(await guess('2a01:db8:1:3::1'), 'bad_code');
+  assert.match(await s.code('ann'), /^[2-9A-HJKMNP-TV-Z]{10}$/);
+});
+test('the schema can be run again over live data', async () => { const n = (await s.sql('select count(*)::int n from public.hagvul_docs'))[0].n; await s.exec(s.schema); assert.equal((await s.sql('select count(*)::int n from public.hagvul_docs'))[0].n, n); });

@@ -367,3 +367,15 @@ export function download(filename, text, type = 'text/plain') {
 }
 
 export function haptic(ms = 10) { if (navigator.vibrate) navigator.vibrate(ms); }
+
+// After a form: only what the person really changed. What someone else changed while it was open stays.
+export function changedFields(was, values) {
+  const flat = v => JSON.stringify(v === null || v === undefined || (Array.isArray(v) && !v.length) ? '' : v);
+  return Object.fromEntries(Object.entries(values).filter(([k, v]) => flat(v) !== flat(was[k])));
+}
+// Is the person in the middle of something that a reload would throw away?
+export function busy() {
+  if (document.querySelector('.modal-back, .dz-scan:not([hidden]), .dz-viewer')) return true;
+  const a = document.activeElement;
+  return !!a && /^(INPUT|TEXTAREA)$/.test(a.tagName) && !!a.value;
+}

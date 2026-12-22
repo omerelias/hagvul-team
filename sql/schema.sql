@@ -43,6 +43,7 @@ create table if not exists public.hagvul_codes (
 );
 create table if not exists public.hagvul_attempts (who bytea not null, at timestamptz not null default now());
 create index if not exists hagvul_attempts_who on public.hagvul_attempts (who, at);
+create index if not exists hagvul_attempts_at on public.hagvul_attempts (at);
 
 -- what was changed, by whom, from what to what. Only ever added to.
 create table if not exists public.hagvul_history (
@@ -58,6 +59,8 @@ create table if not exists public.hagvul_history (
   after    jsonb
 );
 create index if not exists hagvul_history_col on public.hagvul_history (col, at desc);
+create index if not exists hagvul_history_emp on public.hagvul_history (emp_id, at);
+create index if not exists hagvul_history_doc on public.hagvul_history (col, id, seq);
 
 create table if not exists public.hagvul_config (k text primary key, v text not null);
 -- the realtime channel's name is a secret too, handed out only to signed-in phones
@@ -80,7 +83,7 @@ $$;
 -- -> {sid, id, name, role} or null
 create or replace function public.hagvul_me() returns jsonb
 language sql stable security definer set search_path = '' as $$
-  select jsonb_build_object('sid', s.sid, 'id', d.id, 'name', d.data ->> 'name',
+  select jsonb_build_object('sid', s.sid, 'id', d.id, 'name', coalesce(d.data ->> 'name', ''),
                             'role', case when d.data ->> 'role' = 'manager' then 'manager' else 'staff' end)
   from public.hagvul_sessions s
   join public.hagvul_docs d on d.col = 'employees' and d.id = s.emp_id
@@ -89,42 +92,58 @@ language sql stable security definer set search_path = '' as $$
 $$;
 
 -- ---------------------------------------------------------------- signing in
--- 8 characters without look-alikes (no 0 O 1 I L U ...)
+-- 10 characters without look-alikes (no 0 O 1 I L U): 49 bits
 create or replace function public.hagvul_issue_code(p_emp text, p_by text, p_days int default 14) returns text
 language plpgsql security definer set search_path = '' as $$
-declare abc constant text := '23456789ABCDEFGHJKMNPQRSTVWXYZ34'; b bytea; c text := ''; i int;
+declare abc constant text := '23456789ABCDEFGHJKMNPQRSTVWXYZ'; b bytea; c text := ''; i int;
 begin
-  -- 32 letters, two of them doubled on purpose so every random byte maps evenly
-  b := uuid_send(gen_random_uuid());
-  foreach i in array array[0,1,2,3,4,5,10,11] loop c := c || substr(abc, get_byte(b, i) % 32 + 1, 1); end loop;
+  while length(c) < 10 loop
+    b := uuid_send(gen_random_uuid());
+    foreach i in array array[0,1,2,3,4,5,9,10,11,12,13,14,15] loop -- (6-8 are not fully random)
+      if get_byte(b, i) < 240 and length(c) < 10 then c := c || substr(abc, get_byte(b, i) % 30 + 1, 1); end if; -- 240 = 8 x 30: even odds
+    end loop;
+  end loop;
   insert into public.hagvul_codes (code_hash, emp_id, created_by, expires_at)
   values (sha256(convert_to(c, 'UTF8')), p_emp, p_by, now() + make_interval(days => p_days));
   return c;
 end $$;
 
+-- who is guessing: the address, and for IPv6 the whole /64 a home gets
+create or replace function public.hagvul_caller() returns bytea
+language plpgsql stable set search_path = '' as $$
+declare a text := left(coalesce(public.hagvul_header('cf-connecting-ip'), public.hagvul_header('x-real-ip'), public.hagvul_header('x-forwarded-for'), '?'), 100);
+begin
+  begin
+    if family(a::inet) = 6 then a := network(set_masklen(a::inet, 64))::text; end if;
+  exception when others then null; end;
+  return sha256(convert_to(a, 'UTF8'));
+end $$;
+
 create or replace function public.hagvul_login(p_code text, p_device text default '') returns jsonb
 language plpgsql volatile security definer set search_path = '' as $$
-declare
-  ip bytea := sha256(convert_to(coalesce(public.hagvul_header('cf-connecting-ip'), public.hagvul_header('x-real-ip'), public.hagvul_header('x-forwarded-for'), '?'), 'UTF8'));
-  c text := upper(regexp_replace(coalesce(p_code, ''), '[^A-Za-z0-9]', '', 'g'));
-  emp record; tok text;
+declare ip bytea; c text; emp record; tok text;
 begin
-  delete from public.hagvul_attempts where at < now() - interval '1 day';
-  if (select count(*) from public.hagvul_attempts a where a.who = ip and a.at > now() - interval '15 minutes') >= 15 then
+  if p_code is null or length(p_code) > 40 then return jsonb_build_object('error', 'bad_code'); end if;
+  ip := public.hagvul_caller();
+  -- everyone in the bakery shares one address, so the limit leaves room for a clumsy morning
+  if (select count(*) from public.hagvul_attempts a where a.who = ip and a.at > now() - interval '15 minutes') >= 40 then
     return jsonb_build_object('error', 'slow_down');
   end if;
+  c := upper(regexp_replace(p_code, '[^A-Za-z0-9]', '', 'g'));
   select d.id, d.data into emp from public.hagvul_codes k
     join public.hagvul_docs d on d.col = 'employees' and d.id = k.emp_id
     where k.code_hash = sha256(convert_to(c, 'UTF8')) and k.expires_at > now()
       and not d.deleted and coalesce(d.data ->> 'active', 'true') <> 'false';
   if not found then
     insert into public.hagvul_attempts (who) values (ip);
+    if random() < 0.02 then delete from public.hagvul_attempts where at < now() - interval '1 day'; end if;
     return jsonb_build_object('error', 'bad_code');
   end if;
   tok := replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '');
   insert into public.hagvul_sessions (token_hash, emp_id, device)
   values (sha256(convert_to(tok, 'UTF8')), emp.id, left(coalesce(p_device, ''), 60));
-  return jsonb_build_object('token', tok, 'me', jsonb_build_object('id', emp.id, 'name', emp.data ->> 'name', 'role', emp.data ->> 'role'));
+  return jsonb_build_object('token', tok, 'me', jsonb_build_object('id', emp.id, 'name', emp.data ->> 'name',
+    'role', case when emp.data ->> 'role' = 'manager' then 'manager' else 'staff' end));
 end $$;
 
 create or replace function public.hagvul_logout() returns jsonb
@@ -188,36 +207,48 @@ language sql immutable set search_path = '' as $$
 $$;
 
 -- p_since: the highest rev this phone has. p_fresh: a phone starting from nothing skips what it doesn't
--- need (most deleted rows, logs older than 13 months).
+-- need (most deleted rows, logs older than 13 months). An answer stays under about 1MB, whatever is in it.
+-- head: where the data ends right now. A phone that copies in several pages goes back to the head it saw at
+-- the start, so it also hears about what was deleted while it was copying.
 create or replace function public.hagvul_pull(p_since bigint default 0, p_fresh boolean default false, p_limit int default 1000) returns jsonb
 language plpgsql volatile security definer set search_path = '' as $$
-declare me jsonb := public.hagvul_me(); lim int := least(greatest(p_limit, 1), 2000); rs jsonb; n int; top bigint;
+declare me jsonb := public.hagvul_me(); lim int := least(greatest(coalesce(p_limit, 1000), 1), 2000); rs jsonb; n int; kept int; top bigint; head bigint; staff boolean;
 begin
   if me is null then return jsonb_build_object('error', 'signed_out'); end if;
+  staff := me ->> 'role' <> 'manager';
   update public.hagvul_sessions set last_seen = now() where sid = (me ->> 'sid')::uuid and last_seen < now() - interval '10 minutes';
-  select coalesce(jsonb_agg(public.hagvul_row(t.d) order by (t.d).rev), '[]'::jsonb), count(*), max((t.d).rev) into rs, n, top
-  from (select d from public.hagvul_docs d
-        where d.rev > p_since
-          and (not p_fresh or not d.deleted or d.col in ('checks','fridges','shiftTypes'))
-          and (not p_fresh or d.col not in ('checkLogs','temps') or d.updated_at > now() - interval '400 days')
-        order by d.rev limit lim) t;
-  return jsonb_build_object('me', me - 'sid', 'rows', rs, 'rev', coalesce(top, p_since), 'more', n = lim,
+  select coalesce(max(rev), 0) into head from public.hagvul_docs;
+  select coalesce(jsonb_agg(case when staff and (t.d).col = 'employees' and ((t.d).deleted or (t.d).data ->> 'active' = 'false')
+                                 then public.hagvul_row(t.d) #- '{d,phone}' -- the phone number of someone who left
+                                 else public.hagvul_row(t.d) end order by (t.d).rev) filter (where t.before < 900000), '[]'::jsonb),
+         count(*), count(*) filter (where t.before < 900000), max((t.d).rev) filter (where t.before < 900000)
+  into rs, n, kept, top
+  from (select d, coalesce(sum(octet_length((d).data::text) + 200) over (order by (d).rev rows between unbounded preceding and 1 preceding), 0) as before
+        from (select x as d from public.hagvul_docs x
+              where x.rev > coalesce(p_since, 0)
+                and (not p_fresh or not x.deleted or x.col in ('checks','fridges','shiftTypes'))
+                and (not p_fresh or x.col not in ('checkLogs','temps') or x.updated_at > now() - interval '400 days')
+              order by x.rev limit lim) q) t;
+  return jsonb_build_object('me', me - 'sid', 'rows', rs, 'rev', coalesce(top, p_since, 0), 'head', head, 'more', n = lim or kept < n,
                             'topic', (select v from public.hagvul_config where k = 'topic'));
 end $$;
 
 -- the change log. Food-safety entries are open to the whole team, the rest to managers.
-create or replace function public.hagvul_changes(p_cols text[], p_from timestamptz default null, p_id text default null, p_limit int default 200) returns jsonb
+-- p_fixes: only corrections - without first-time entries, unless they came after a deletion
+create or replace function public.hagvul_changes(p_cols text[], p_from timestamptz default null, p_id text default null, p_limit int default 200, p_fixes boolean default false) returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 declare me jsonb := public.hagvul_me();
 begin
   if me is null then return jsonb_build_object('error', 'signed_out'); end if;
-  if me ->> 'role' <> 'manager' and not p_cols <@ array['checkLogs','temps','pest','actions','checks','fridges'] then
+  if me ->> 'role' <> 'manager' and not coalesce(p_cols <@ array['checkLogs','temps','pest','actions','checks','fridges'], false) then
     return jsonb_build_object('error', 'forbidden');
   end if;
   return jsonb_build_object('changes', coalesce((select jsonb_agg(to_jsonb(h) order by h.seq desc) from (
-    select seq, at, emp_id, emp_name, col, id, act, before, after from public.hagvul_history
-    where col = any (p_cols) and (p_from is null or at >= p_from) and (p_id is null or id = p_id)
-    order by seq desc limit least(greatest(p_limit, 1), 2000)) h), '[]'::jsonb));
+    select c.seq, c.at, c.emp_id, c.emp_name, c.col, c.id, c.act, c.before, c.after from public.hagvul_history c
+    where c.col = any (p_cols) and (p_from is null or c.at >= p_from) and (p_id is null or c.id = p_id)
+      and (not p_fixes or c.act <> 'new' or exists (select 1 from public.hagvul_history e where e.col = c.col and e.id = c.id and e.seq < c.seq and e.act = 'del'))
+    order by c.seq desc limit least(greatest(coalesce(p_limit, 200), 1), 2000)) h), '[]'::jsonb),
+    'since', (select min(at) from public.hagvul_history)); -- the log exists from here on
 end $$;
 
 -- ---------------------------------------------------------------- the rules
@@ -234,9 +265,56 @@ language plpgsql stable set search_path = '' as $$
 declare t timestamptz;
 begin
   t := v::timestamptz;
-  if t is null or t > now() + interval '2 minutes' then t := now(); end if;
+  if t is null or not isfinite(t) or t > now() + interval '2 minutes' then t := now(); end if;
   return to_char(t at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"');
 exception when others then return to_char(now() at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"');
+end $$;
+
+-- food safety: a phone may have been offline for a day or two, but nobody writes last month's log today
+create or replace function public.hagvul_logtime(v text) returns text
+language sql stable set search_path = '' as $$
+  select case when public.hagvul_time(v)::timestamptz < now() - interval '72 hours' then public.hagvul_time(null) else public.hagvul_time(v) end
+$$;
+-- is it still time to mark this check for this period? ('2027-01-03' a day or a week that starts then, '2027-01' a month)
+create or replace function public.hagvul_period_open(p_period text, p_check text) returns boolean
+language plpgsql stable security definer set search_path = '' as $$
+declare d date; span int := 1;
+begin
+  if p_period ~ '^\d{4}-\d{2}$' then d := (p_period || '-01')::date; span := 31;
+  elsif p_period ~ '^\d{4}-\d{2}-\d{2}$' then
+    d := p_period::date;
+    if exists (select 1 from public.hagvul_docs where col = 'checks' and id = p_check and data ->> 'freq' = 'weekly') then span := 7; end if;
+  else return false; end if;
+  return now()::date between d - 1 and d + span + 3;
+exception when others then return false;
+end $$;
+-- `n` with these fields as they were in `o`: what a phone sends in fields that only the server fills is ignored
+create or replace function public.hagvul_keep(o jsonb, n jsonb, f text[]) returns jsonb
+language sql immutable set search_path = '' as $$
+  select (n - f) || coalesce((select jsonb_object_agg(key, value) from jsonb_each(o) where key = any (f)), '{}')
+$$;
+-- one malformed document must not break a screen on every phone
+-- (p_loose: a manager setting up shifts and the like may save lists we don't know by name)
+create or replace function public.hagvul_types(n jsonb, ch text[], p_loose boolean) returns void
+language plpgsql immutable set search_path = '' as $$
+declare k text; v jsonb; t text; want text;
+begin
+  foreach k in array ch loop
+    v := n -> k; t := jsonb_typeof(v);
+    if v is null or t = 'null' then continue; end if;
+    if k in ('acks','jobs','lines','pages','days','need') then
+      want := case when k in ('acks','jobs') then 'string' when k in ('days','need') then null else 'object' end;
+      if t <> 'array' or jsonb_array_length(v) > 300 or exists (select 1 from jsonb_array_elements(v) e where jsonb_typeof(e) in ('array','null') or jsonb_typeof(e) <> coalesce(want, jsonb_typeof(e))) then raise exception 'bad_value'; end if;
+    elsif k = 'marks' then if t <> 'object' then raise exception 'bad_value'; end if;
+    elsif k in ('pinned','ok','handled','active','portal','published') then if t <> 'boolean' then raise exception 'bad_value'; end if;
+    elsif k in ('qty','value','order','size') then if t <> 'number' then raise exception 'bad_value'; end if;
+    elsif k in ('date','due','docDate','expires','nextDate','weekStart','doneAt','shiftDate') then if t <> 'string' or v #>> '{}' !~ '^(\d{4}-\d{2}-\d{2}.*)?$' then raise exception 'bad_value'; end if;
+    elsif k in ('name','text','title','note','phone','item','role','kind','status','unit','category','emoji','color','company','findings','action','issues','period','checkId','fridgeId','empId','shiftId',
+                'assignId','fromEmp','toEmp','supplierId','productId','owner','ref','area','freq','thumb','replacedBy','address','licence')
+      or k like '%By' or k like '%ById' or k in ('by','byId','at') or k like '%At' then if t <> 'string' then raise exception 'bad_value'; end if;
+    elsif t in ('object','array') and not p_loose then raise exception 'bad_value';
+    end if;
+  end loop;
 end $$;
 
 -- May this person turn `o` (null = doesn't exist) into `n` (null = delete)? Raises 'forbidden' or a more
@@ -255,13 +333,21 @@ declare
   undo boolean := o is null and gone is not null and n = gone;
   cur jsonb := coalesce(o, gone);          -- the version ownership is judged by (delete, undo)
   ts text := public.hagvul_time(null);
+  x jsonb;
 begin
+  if not isdel and not undo then perform public.hagvul_types(n, ch, mgr); end if;
   if p_col in ('checks','fridges','shiftTypes','assign','weeks','settings') then
     if not mgr then raise exception 'forbidden'; end if;
 
   elsif p_col = 'employees' then
     if not mgr and (isnew or isdel or p_id <> uid or not ch <@ array['name','phone']) then raise exception 'forbidden'; end if;
     if not isdel and coalesce(btrim(n ->> 'name'), '') = '' then raise exception 'bad_name'; end if;
+    if not isdel and coalesce(n ->> 'role', 'staff') not in ('manager','staff') then raise exception 'bad_value'; end if;
+    -- the name is written on every record, so nobody may take a colleague's (spaces, case and invisible marks don't count)
+    if not mgr and 'name' = any (ch) and exists (select 1 from public.hagvul_docs where col = 'employees' and id <> p_id
+         and lower(regexp_replace(data ->> 'name', '[\s\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]', '', 'g')) = lower(regexp_replace(n ->> 'name', '[\s\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]', '', 'g'))) then
+      raise exception 'name_taken';
+    end if;
     -- the bakery always keeps at least one manager
     if not isnew and o ->> 'role' = 'manager' and (isdel or n ->> 'role' <> 'manager' or n ->> 'active' = 'false')
        and not exists (select 1 from public.hagvul_docs where col = 'employees' and id <> p_id and not deleted
@@ -283,10 +369,13 @@ begin
     if undo or isdel then
       if not mgr and cur ->> 'sentById' is distinct from uid then raise exception 'forbidden'; end if;
     elsif isnew then
-      n := n || jsonb_build_object('sentBy', uname, 'sentById', uid, 'sentAt', public.hagvul_time(n ->> 'sentAt'));
+      n := public.hagvul_keep(null, n, array['receivedBy','receivedById']) || jsonb_build_object('sentBy', uname, 'sentById', uid, 'sentAt', public.hagvul_time(n ->> 'sentAt'));
     else
+      n := public.hagvul_keep(o, n, array['receivedBy','receivedById']);
       if ch && array['sentBy','sentById','sentAt','supplierId'] then raise exception 'forbidden'; end if;
-      if 'status' = any (ch) and n ->> 'status' in ('received','partial') then n := n || jsonb_build_object('receivedBy', uname); end if;
+      if n ->> 'status' in ('received','partial') and ch && array['status','lines','receivedAt'] then
+        n := n || jsonb_build_object('receivedBy', uname, 'receivedById', uid, 'receivedAt', public.hagvul_time(n ->> 'receivedAt'));
+      end if;
     end if;
 
   elsif p_col = 'posts' then
@@ -294,61 +383,109 @@ begin
       if not mgr and cur ->> 'byId' is distinct from uid then raise exception 'forbidden'; end if;
     elsif isnew then
       if n ->> 'pinned' = 'true' and not mgr then raise exception 'forbidden'; end if;
-      n := n || jsonb_build_object('by', uname, 'byId', uid, 'at', public.hagvul_time(n ->> 'at'), 'acks', '[]'::jsonb);
+      n := public.hagvul_keep(null, n, array['handledBy','handledById','handledAt','missingOrderedAt','missingOrderedBy','editedAt','editedBy','editedById'])
+           || case when n ? 'handled' then '{"handled":false}'::jsonb else '{}' end
+           || jsonb_build_object('by', uname, 'byId', uid, 'at', public.hagvul_time(n ->> 'at'), 'acks', '[]'::jsonb);
     else
       if ch && array['by','byId','at'] then raise exception 'forbidden'; end if;
+      n := public.hagvul_keep(o, n, array['handledBy','handledById','missingOrderedBy','editedBy','editedById']);
       if 'acks' = any (ch) and exists ( -- only your own "ראיתי"
         select 1 from jsonb_array_elements_text(coalesce(o -> 'acks', '[]') || coalesce(n -> 'acks', '[]')) a(v)
         where v <> uid and (coalesce(o -> 'acks', '[]') ? v) <> (coalesce(n -> 'acks', '[]') ? v)) then raise exception 'forbidden'; end if;
       if 'pinned' = any (ch) and not mgr then raise exception 'forbidden'; end if;
       if not mgr and o ->> 'byId' is distinct from uid
-         and not ch <@ (array['acks','handled','handledBy','handledById','handledAt','missingOrderedAt','missingOrderedBy']
+         and not ch <@ (array['acks','handled','handledBy','handledById','handledAt','missingOrderedAt','missingOrderedBy','editedAt','editedBy','editedById']
                         || case when o ->> 'kind' = 'missing' then array['note','text'] else '{}'::text[] end) then raise exception 'forbidden'; end if;
-      if 'handled' = any (ch) and n ->> 'handled' = 'true' then n := n || jsonb_build_object('handledBy', uname, 'handledById', uid); end if;
+      if 'handled' = any (ch) then
+        n := n || case when n ->> 'handled' = 'true' then jsonb_build_object('handledBy', uname, 'handledById', uid, 'handledAt', public.hagvul_time(n ->> 'handledAt'))
+                       else '{"handledBy":null,"handledById":null,"handledAt":null}' end;
+      elsif 'handledAt' = any (ch) then n := public.hagvul_keep(o, n, array['handledAt']);
+      end if;
+      if 'missingOrderedAt' = any (ch) then
+        n := n || case when n ->> 'missingOrderedAt' is null then '{"missingOrderedBy":null}' else jsonb_build_object('missingOrderedBy', uname, 'missingOrderedAt', public.hagvul_time(n ->> 'missingOrderedAt')) end;
+      end if;
+      n := public.hagvul_keep(o, n, array['editedAt']);
+      if 'editedAt' = any (ch) then n := n || jsonb_build_object('editedBy', uname, 'editedById', uid, 'editedAt', ts); end if;
     end if;
 
   elsif p_col = 'checkLogs' then
     if undo or isdel then -- your own mark, the same day. Older ones only a manager, and it stays in the history
-      if not mgr and (cur ->> 'byId' is distinct from uid or (cur ->> 'at')::timestamptz < now() - interval '24 hours') then raise exception 'forbidden'; end if;
+      if not mgr and (cur ->> 'byId' is distinct from uid or coalesce((cur ->> 'at')::timestamptz, '-infinity') < now() - interval '24 hours') then raise exception 'forbidden'; end if;
     else
-      if p_id <> (n ->> 'period') || '_' || (n ->> 'checkId') then raise exception 'bad_id'; end if;
-      if isnew or ch && array['ok','by','byId','at'] then
-        n := n || jsonb_build_object('by', uname, 'byId', uid, 'at', public.hagvul_time(n ->> 'at'));
-      elsif not mgr and o ->> 'byId' is distinct from uid then raise exception 'forbidden';
+      if p_id is distinct from (n ->> 'period') || '_' || (n ->> 'checkId') then raise exception 'bad_id'; end if;
+      n := public.hagvul_keep(o, n, array['savedAt']);
+      if isnew or 'ok' = any (ch) then
+        -- a mark, or a different answer on the same check (someone fixed it): whoever does it signs it, now
+        if jsonb_typeof(n -> 'ok') is distinct from 'boolean' then raise exception 'bad_value'; end if;
+        if not mgr and not public.hagvul_period_open(n ->> 'period', n ->> 'checkId') then raise exception 'too_late'; end if;
+        x := to_jsonb(case when isnew or 'at' = any (ch) then public.hagvul_logtime(n ->> 'at') else ts end);
+        if not isnew and (x #>> '{}')::timestamptz < coalesce((o ->> 'at')::timestamptz, '-infinity') then x := to_jsonb(ts); end if;
+        n := n || jsonb_build_object('by', uname, 'byId', uid, 'at', x);
+        if (n ->> 'at')::timestamptz < now() - interval '1 hour' then n := n || jsonb_build_object('savedAt', ts); else n := n - 'savedAt'; end if;
+      else -- only words changed: the names and the time stay
+        n := public.hagvul_keep(o, n, array['by','byId','at']);
+        if not mgr and (o ->> 'byId' is distinct from uid or coalesce((o ->> 'at')::timestamptz, '-infinity') < now() - interval '24 hours') then raise exception 'forbidden'; end if;
       end if;
     end if;
 
   elsif p_col = 'temps' then
     if undo or isdel then
-      if not mgr and (cur ->> 'byId' is distinct from uid or (cur ->> 'at')::timestamptz < now() - interval '6 hours') then raise exception 'forbidden'; end if;
+      if not mgr and (cur ->> 'byId' is distinct from uid or coalesce((cur ->> 'at')::timestamptz, '-infinity') < now() - interval '6 hours') then raise exception 'forbidden'; end if;
     elsif isnew then
       if jsonb_typeof(n -> 'value') is distinct from 'number' then raise exception 'bad_value'; end if;
-      n := n || jsonb_build_object('by', uname, 'byId', uid, 'at', public.hagvul_time(n ->> 'at'));
-    elsif not ch <@ array['action'] then raise exception 'forbidden'; -- a reading never changes, only what was done about it
+      n := public.hagvul_keep(null, n, array['savedAt','actionBy','actionById','actionAt']) || jsonb_build_object('by', uname, 'byId', uid, 'at', public.hagvul_logtime(n ->> 'at'));
+      if (n ->> 'at')::timestamptz < now() - interval '1 hour' then n := n || jsonb_build_object('savedAt', ts); end if;
+      if coalesce(n ->> 'action', '') <> '' then n := n || jsonb_build_object('actionBy', uname, 'actionById', uid, 'actionAt', ts); end if;
+    else -- a reading never changes, only what was done about it
+      n := public.hagvul_keep(o, n, array['savedAt','actionBy','actionById','actionAt','by','byId','at']);
+      ch := public.hagvul_changed(o, n);
+      if not ch <@ array['action'] then raise exception 'forbidden'; end if;
+      if not mgr and coalesce(o ->> 'action', '') <> ''
+         and (o ->> 'actionById' is distinct from uid or coalesce((o ->> 'actionAt')::timestamptz, '-infinity') < now() - interval '24 hours') then raise exception 'forbidden'; end if;
+      n := n || jsonb_build_object('actionBy', uname, 'actionById', uid, 'actionAt', ts);
     end if;
 
   elsif p_col = 'pest' then
     if isdel or undo then if not mgr then raise exception 'forbidden'; end if;
-    elsif isnew then n := n || jsonb_build_object('by', uname, 'byId', uid);
-    elsif ch && array['by','byId'] then raise exception 'forbidden';
-    elsif 'portal' = any (ch) and n ->> 'portal' = 'true' then n := n || jsonb_build_object('portalBy', uname, 'portalAt', ts);
+    else
+      -- the visit belongs to whoever wrote it; that the report went up to the portal, anyone may mark
+      n := public.hagvul_keep(o, n, array['by','byId','portalBy','portalAt']);
+      if isnew then n := n || jsonb_build_object('by', uname, 'byId', uid);
+      elsif not mgr and o ->> 'byId' is distinct from uid and not public.hagvul_changed(o, n) <@ array['portal'] then raise exception 'forbidden'; end if;
+      if 'portal' = any (ch) then
+        n := n || case when n ->> 'portal' = 'true' then jsonb_build_object('portalBy', uname, 'portalAt', ts) else '{"portalBy":null,"portalAt":null}' end;
+      end if;
     end if;
 
   elsif p_col = 'actions' then
     if isdel or undo then if not mgr then raise exception 'forbidden'; end if;
-    elsif 'status' = any (ch) and n ->> 'status' = 'done' then n := n || jsonb_build_object('doneBy', uname, 'doneById', uid);
+    else
+      -- what has to be done and by when: whoever opened it, or a manager. Taking it on, closing, notes: anyone
+      n := public.hagvul_keep(o, n, array['by','byId','doneBy','doneById']);
+      if isnew then n := n || jsonb_build_object('by', uname, 'byId', uid);
+      elsif not mgr and o ->> 'byId' is distinct from uid and not public.hagvul_changed(o, n) <@ array['status','doneAt','note','owner'] then raise exception 'forbidden'; end if;
+      if 'status' = any (ch) then
+        n := n || case when n ->> 'status' = 'done' then jsonb_build_object('doneBy', uname, 'doneById', uid) else '{"doneBy":null,"doneById":null,"doneAt":null}' end;
+      end if;
     end if;
 
   elsif p_col = 'swaps' then
+    if isdel and not mgr then raise exception 'forbidden'; end if;
+    if not isdel and coalesce(n ->> 'status', '') not in ('open','taken','approved','cancelled') then raise exception 'bad_value'; end if;
+    if isnew and not undo then -- the day and the shift are those of the assignment itself
+      select data into x from public.hagvul_docs where col = 'assign' and id = n ->> 'assignId' and not deleted;
+      if x is null then raise exception 'gone'; end if;
+      n := n || jsonb_build_object('date', x -> 'date', 'shiftId', x -> 'shiftId', 'fromEmp', x -> 'empId');
+    end if;
+    -- first to take it gets it, managers included (a manager may still put back what was there before)
+    if not isnew and not isdel and n ->> 'status' = 'taken' and ch && array['status','toEmp'] and
+       (case when mgr then o ->> 'status' in ('taken','approved') and n ->> 'toEmp' is distinct from o ->> 'toEmp' else o ->> 'status' is distinct from 'open' end) then raise exception 'taken'; end if;
     if mgr then null;
-    elsif isdel then raise exception 'forbidden';
     elsif isnew then
-      if n ->> 'fromEmp' is distinct from uid or n ->> 'status' <> 'open' or n ->> 'toEmp' is not null
-         or not exists (select 1 from public.hagvul_docs where col = 'assign' and id = n ->> 'assignId' and not deleted and data ->> 'empId' = uid) then raise exception 'forbidden'; end if;
+      if undo or n ->> 'fromEmp' is distinct from uid or n ->> 'status' <> 'open' or n ->> 'toEmp' is not null then raise exception 'forbidden'; end if;
     elsif not ch <@ array['status','toEmp','takenAt','note'] then raise exception 'forbidden';
     elsif n ->> 'status' = 'taken' then
-      if o ->> 'status' <> 'open' then raise exception 'taken'; end if;
-      if n ->> 'toEmp' is distinct from uid or o ->> 'fromEmp' = uid then raise exception 'forbidden'; end if;
+      if n ->> 'toEmp' is distinct from uid or o ->> 'fromEmp' is not distinct from uid then raise exception 'forbidden'; end if;
     elsif n ->> 'status' = 'open' then
       if not (o ->> 'status' = 'open' or (o ->> 'status' = 'taken' and o ->> 'toEmp' = uid)) or n ->> 'toEmp' is not null then raise exception 'forbidden'; end if;
       if 'note' = any (ch) and o ->> 'fromEmp' <> uid then raise exception 'forbidden'; end if;
@@ -359,17 +496,23 @@ begin
     end if;
 
   elsif p_col = 'avail' then
-    if not mgr and coalesce(n, cur) ->> 'empId' is distinct from uid then raise exception 'forbidden'; end if;
+    if not mgr and (cur is not null and cur ->> 'empId' is distinct from uid or n is not null and n ->> 'empId' is distinct from uid) then raise exception 'forbidden'; end if;
     if not isdel then
-      if p_id <> (n ->> 'weekStart') || '_' || (n ->> 'empId') then raise exception 'bad_id'; end if;
+      if p_id is distinct from (n ->> 'weekStart') || '_' || (n ->> 'empId') then raise exception 'bad_id'; end if;
       n := n || jsonb_build_object('submittedBy', uname);
     end if;
 
   elsif p_col = 'files' then
     if isdel or undo then if not mgr and cur ->> 'addedById' is distinct from uid then raise exception 'forbidden'; end if;
-    elsif isnew then n := n || jsonb_build_object('addedBy', uname, 'addedById', uid);
-    elsif ch && array['addedBy','addedById','addedAt','pages'] then raise exception 'forbidden';
-    elsif not mgr and o ->> 'addedById' is distinct from uid and not ch <@ array['replacedBy'] then raise exception 'forbidden';
+    elsif isnew then
+      if not mgr and gone is not null and gone ->> 'addedById' is distinct from uid then raise exception 'forbidden'; end if; -- (its pages can still be brought back)
+      n := n || jsonb_build_object('addedBy', uname, 'addedById', uid, 'addedAt', public.hagvul_time(n ->> 'addedAt'));
+    elsif ch && array['addedBy','addedById','addedAt','pages','thumb'] then raise exception 'forbidden';
+    elsif not mgr and o ->> 'addedById' is distinct from uid then
+      -- someone else's document: only "there is a newer one", pointing at a real document of mine, or undoing that when the newer one is gone
+      if not ch <@ array['replacedBy'] then raise exception 'forbidden'; end if;
+      if exists (select 1 from public.hagvul_docs where col = 'files' and id = o ->> 'replacedBy' and not deleted) then raise exception 'forbidden'; end if;
+      if coalesce(n ->> 'replacedBy', '') <> '' and not exists (select 1 from public.hagvul_docs where col = 'files' and id = n ->> 'replacedBy' and id <> p_id and not deleted and data ->> 'addedById' = uid) then raise exception 'forbidden'; end if;
     end if;
 
   else raise exception 'bad_col';
@@ -379,10 +522,12 @@ end $$;
 
 -- ---------------------------------------------------------------- writing
 -- p_ops: [{op, c, i, act:'new'|'set'|'del', set:{}, unset:[], add:{field:[..]}, rem:{field:[..]}}]
---   new  creates the document (or merges into it when someone else created it meanwhile)
+--   new  creates the document (or merges into it when someone else created it meanwhile: on the shared list the
+--        larger amount stays, and a check that two people marked at once keeps the first name)
 --   set  changes only the named fields; fails with 'gone' when the document was deleted
 --   add/rem  put values into / take them out of a list field, so two people never overwrite each other
--- One refused change never holds up the others. -> {results:[{op, ok}|{op, error}], rows:[...], me}
+-- One refused change never holds up the others.
+-- {error:'busy'} = nothing was done, try again soon. -> {results:[{op, ok}|{op, error}], rows:[...], me}
 create or replace function public.hagvul_push(p_ops jsonb) returns jsonb
 language plpgsql volatile security definer set search_path = '' as $$
 declare
@@ -391,16 +536,26 @@ declare
   res jsonb := '[]'; touched jsonb := '{}'; oid text; c text; i text; act text; err text;
 begin
   if me is null then return jsonb_build_object('error', 'signed_out'); end if;
-  if jsonb_typeof(p_ops) is distinct from 'array' or jsonb_array_length(p_ops) > 500 then return jsonb_build_object('error', 'bad_request'); end if;
+  if jsonb_typeof(p_ops) is distinct from 'array' or octet_length(p_ops::text) > 1000000 or jsonb_array_length(p_ops) > 500 then return jsonb_build_object('error', 'bad_request'); end if;
+  -- far more than a whole team does in a busy hour; keeps one phone gone wild from filling the disk
+  if (select count(*) > 3000 or coalesce(sum(pg_column_size(h.after)), 0) > 20000000 from public.hagvul_history h where h.emp_id = me ->> 'id' and h.at > now() - interval '1 hour') then
+    return jsonb_build_object('error', 'busy');
+  end if;
   -- one push at a time: revs become visible in order, so a pull can never skip one
-  perform pg_advisory_xact_lock(726941);
+  begin
+    perform set_config('lock_timeout', '1500', true);
+    perform pg_advisory_xact_lock(726941);
+  exception when lock_not_available then return jsonb_build_object('error', 'busy');
+  end;
   me := public.hagvul_me(); -- may have changed while waiting
   if me is null then return jsonb_build_object('error', 'signed_out'); end if;
 
   for x in select value from jsonb_array_elements(p_ops) loop
     oid := x ->> 'op'; c := x ->> 'c'; i := x ->> 'i'; act := x ->> 'act';
     begin
-      if oid is null or length(oid) not between 8 and 80 or c is null or i is null or length(i) not between 1 and 160 or act not in ('new','set','del') then raise exception 'bad_request'; end if;
+      if oid is null or length(oid) not between 8 and 80 or c is null or i is null or length(i) not between 1 and 160 or act is null or act not in ('new','set','del') then raise exception 'bad_request'; end if;
+      if jsonb_typeof(coalesce(x -> 'set', '{}')) <> 'object' or jsonb_typeof(coalesce(x -> 'unset', '[]')) <> 'array'
+         or jsonb_typeof(coalesce(x -> 'add', '{}')) <> 'object' or jsonb_typeof(coalesce(x -> 'rem', '{}')) <> 'object' then raise exception 'bad_request'; end if;
       if exists (select 1 from public.hagvul_history h where h.op = oid) then
         touched := touched || jsonb_build_object(c || '/' || i, jsonb_build_array(c, i));
         res := res || jsonb_build_object('op', oid, 'ok', true);
@@ -417,7 +572,20 @@ begin
       else
         if act = 'set' and o is null then raise exception 'gone'; end if;
         n := coalesce(o, '{}') || coalesce(x -> 'set', '{}');
+        if act = 'new' and o is not null then
+          if c = 'checkLogs' and o -> 'ok' = 'true' and n -> 'ok' = 'true' and coalesce(x #>> '{set,note}', '') = '' then
+            res := res || jsonb_build_object('op', oid, 'ok', true); continue;
+          elsif c = 'cart' and jsonb_typeof(o -> 'qty') = 'number' and jsonb_typeof(x #> '{set,qty}') = 'number' and coalesce(o ->> 'unit', '') = coalesce(x #>> '{set,unit}', '') then
+            n := n || jsonb_build_object('qty', greatest((o ->> 'qty')::numeric, (x #>> '{set,qty}')::numeric));
+            if coalesce(x #>> '{set,note}', '') = '' and o ? 'note' then n := n || jsonb_build_object('note', o -> 'note'); end if;
+            if (o ->> 'qty')::numeric > 0 then n := public.hagvul_keep(o, n, array['addedBy','addedById','addedAt']); end if;
+          end if;
+        end if;
         for k in select jsonb_array_elements_text(coalesce(x -> 'unset', '[]')) loop n := n - k; end loop;
+        for k, vals in select * from jsonb_each(coalesce(x -> 'add', '{}') || coalesce(x -> 'rem', '{}')) loop
+          if (c, k) not in (('posts','acks'), ('employees','jobs')) or jsonb_typeof(vals) <> 'array' or jsonb_array_length(vals) > 100
+             or jsonb_typeof(n -> k) = 'array' and jsonb_array_length(n -> k) > 300 then raise exception 'bad_request'; end if;
+        end loop;
         for k, vals in select * from jsonb_each(coalesce(x -> 'add', '{}')) loop
           n := jsonb_set(n, array[k], (select coalesce(jsonb_agg(v order by p), '[]') from (
             select v, min(p) p from jsonb_array_elements(case when jsonb_typeof(n -> k) = 'array' then n -> k else '[]' end || vals) with ordinality e(v, p) group by v) q));
@@ -426,7 +594,9 @@ begin
           n := jsonb_set(n, array[k], (select coalesce(jsonb_agg(v order by p), '[]') from
             jsonb_array_elements(case when jsonb_typeof(n -> k) = 'array' then n -> k else '[]' end) with ordinality e(v, p) where not vals @> jsonb_build_array(v)));
         end loop;
-        if length(n::text) > 100000 then raise exception 'too_big'; end if;
+        if octet_length(n::text) > 60000 then raise exception 'too_big'; end if;
+        -- undoing the deletion of a post that got one more "ראיתי" at the last moment is still an undo
+        if c = 'posts' and o is null and gone is not null and n - 'acks' = gone - 'acks' then n := gone; end if;
         if o is not null and n = o then res := res || jsonb_build_object('op', oid, 'ok', true); continue; end if;
       end if;
 
@@ -447,6 +617,7 @@ begin
       if c = 'employees' and (n is null or n ->> 'active' = 'false') then
         delete from public.hagvul_sessions where emp_id = i;
         delete from public.hagvul_codes where emp_id = i;
+        update public.hagvul_config set v = 'hg-' || replace(gen_random_uuid()::text, '-', '') where hagvul_config.k = 'topic'; -- and they stop hearing the live channel
       end if;
       res := res || jsonb_build_object('op', oid, 'ok', true);
     exception when others then
@@ -474,13 +645,17 @@ on conflict (id) do nothing;
 
 create or replace function public.hagvul_signed_in() returns boolean
 language sql stable security definer set search_path = '' as $$ select public.hagvul_me() is not null $$;
--- a page of a saved document can be deleted by a manager or by whoever added that document
+-- every page sits in a folder named after whoever uploaded it
+create or replace function public.hagvul_may_add_file(p_name text) returns boolean
+language sql stable security definer set search_path = '' as $$ select coalesce(split_part(p_name, '/', 1) = public.hagvul_me() ->> 'id', false) $$;
+-- and can be deleted by them or by a manager, as long as no document of someone else shows it
 create or replace function public.hagvul_may_delete_file(p_name text) returns boolean
 language plpgsql stable security definer set search_path = '' as $$
 declare me jsonb := public.hagvul_me();
 begin
   if me is null then return false; end if;
   if me ->> 'role' = 'manager' then return true; end if;
+  if split_part(p_name, '/', 1) is distinct from me ->> 'id' then return false; end if;
   return not exists (select 1 from public.hagvul_docs where col = 'files' and data ->> 'addedById' is distinct from me ->> 'id'
                      and (data ->> 'thumb' = p_name or data -> 'pages' @> jsonb_build_array(jsonb_build_object('path', p_name))));
 end $$;
@@ -490,7 +665,7 @@ drop policy if exists hagvul_files_insert on storage.objects;
 drop policy if exists hagvul_files_update on storage.objects;
 drop policy if exists hagvul_files_delete on storage.objects;
 create policy hagvul_files_select on storage.objects for select to anon using (bucket_id = 'hagvul-files' and (select public.hagvul_signed_in()));
-create policy hagvul_files_insert on storage.objects for insert to anon with check (bucket_id = 'hagvul-files' and (select public.hagvul_signed_in()));
+create policy hagvul_files_insert on storage.objects for insert to anon with check (bucket_id = 'hagvul-files' and public.hagvul_may_add_file(name));
 create policy hagvul_files_delete on storage.objects for delete to anon using (bucket_id = 'hagvul-files' and public.hagvul_may_delete_file(name));
 
 -- ---------------------------------------------------------------- who may call what
@@ -500,5 +675,5 @@ do $$ declare f regprocedure; begin
   end loop;
 end $$;
 grant execute on function public.hagvul_login(text, text), public.hagvul_logout(), public.hagvul_invite(text), public.hagvul_devices(),
-  public.hagvul_revoke(uuid, text), public.hagvul_pull(bigint, boolean, int), public.hagvul_changes(text[], timestamptz, text, int),
-  public.hagvul_push(jsonb), public.hagvul_signed_in(), public.hagvul_may_delete_file(text) to anon;
+  public.hagvul_revoke(uuid, text), public.hagvul_pull(bigint, boolean, int), public.hagvul_changes(text[], timestamptz, text, int, boolean),
+  public.hagvul_push(jsonb), public.hagvul_signed_in(), public.hagvul_may_add_file(text), public.hagvul_may_delete_file(text) to anon;

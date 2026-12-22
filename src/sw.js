@@ -15,9 +15,12 @@ self.addEventListener('activate', e => e.waitUntil((async () => {
   for (const k of await caches.keys()) if (k.startsWith('hagvul-') && k !== CACHE && k !== FONTS) await caches.delete(k);
   await self.clients.claim();
 })()));
-self.addEventListener('message', e => { if (e.data === 'take-over') self.skipWaiting(); });
-
 const base = new URL('./', self.location).href;
+self.addEventListener('message', e => {
+  if (e.data === 'take-over') self.skipWaiting();
+  else if (e.data && e.data.have) e.ports[0].postMessage(e.data.have.every(u => FILES.includes(u.slice(base.length)))); // a page asks: is my version yours?
+});
+
 self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;

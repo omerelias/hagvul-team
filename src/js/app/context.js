@@ -25,7 +25,7 @@ export function me() {
     const id = localStorage.getItem(LS_DEMO_ME), e = id && store.get('employees', id);
     return e && e.active !== false ? e : null;
   }
-  if (!store.me || store.status === 'signed-out') return null;
+  if (!store.me || !store.signedIn) return null;
   return store.get('employees', store.me.id) || { ...store.me, jobs: [] };
 }
 // Only decides what is shown. What is allowed is decided by the server.

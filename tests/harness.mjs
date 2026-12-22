@@ -50,7 +50,7 @@ export async function bakery({ rows = [] } = {}) {
       close: () => context.close(),
     };
     ph.page = await tab(who ? `#j=${await server.code('emp-' + who)}&e=emp-${who}` : path);
-    if (who) { await ph.page.waitForSelector('.hero-hi'); await ph.page.waitForFunction(() => window.hg.store.synced && Object.keys(window.hg.modules).length === 5); if (path) await ph.go(path.replace(/^#\//, '')); }
+    if (who) { await ph.page.waitForSelector('.hero-hi'); await ph.page.waitForFunction(() => window.hg && window.hg.store.synced && Object.keys(window.hg.modules).length === 5); if (path) await ph.go(path.replace(/^#\//, '')); }
     phones.push(ph);
     return ph;
   }

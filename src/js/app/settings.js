@@ -63,7 +63,7 @@ export function renderSettings(el, { setTitle }) {
           h('div', { class: 'row wrap' },
             mgr && h('button', { class: 'btn ghost', onClick: () => { ui.download(`hagvul-backup-${ui.todayISO()}.json`, JSON.stringify(store.dump(), null, 1), 'application/json'); toast('קובץ הגיבוי ירד למכשיר', { kind: 'ok' }); } }, '💾 גיבוי לקובץ'),
             live && h('button', { class: 'btn ghost', onClick: async () => { toast('מסנכרן…'); await store.sync(); toast(statusText()[0], { kind: statusText()[1] === 'ok' ? 'ok' : 'warn' }); } }, 'סנכרון עכשיו')))),
-      h('p', { class: 'set-foot muted' }, `${CONFIG.BAKERY} · יפת 262, יפו · נאפה באהבה 🥖`),
+      h('p', { class: 'set-foot muted' }, [CONFIG.BAKERY, ctx.business().address, 'נאפה באהבה 🥖'].filter(Boolean).join(' · ')),
     );
   };
   const off = [ui.live(store, ['employees', 'settings'], el, paint), store.on('status', paint), installPrompt.on(paint)];
@@ -82,5 +82,8 @@ async function editBusiness() {
     { key: 'inspectionDate', label: 'תאריך הביקורת האחרונה', type: 'date', value: b.inspectionDate, half: true },
     { key: 'inspectionOffice', label: 'הלשכה המפקחת', value: b.inspectionOffice, half: true },
   ]);
-  if (v) { store.put('settings', { ...b, ...v, id: 'business' }); toast('נשמר', { kind: 'ok' }); }
+  if (!v) return;
+  const patch = ui.changedFields(b, v);
+  if (!store.update('settings', 'business', patch)) store.put('settings', { ...v, id: 'business' });
+  toast('נשמר', { kind: 'ok' });
 }

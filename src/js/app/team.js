@@ -30,14 +30,14 @@ export async function editEmployee(e, { self = false } = {}) {
   if (!v) return null;
   // the last manager can't take away their own keys
   if (full && mine && v.role !== 'manager' && !employees().some(x => x.id !== e.id && x.role === 'manager')) { v.role = 'manager'; toast('נשאר/ת מנהל/ת: חייב להיות לפחות מנהל אחד', { kind: 'warn' }); }
-  const saved = e ? store.update('employees', e.id, v) : store.put('employees', { active: true, color: ui.colorFor(v.name), role: 'staff', jobs: [], ...v });
+  const saved = e ? store.update('employees', e.id, ui.changedFields(e, v)) : store.put('employees', { active: true, color: ui.colorFor(v.name), role: 'staff', jobs: [], ...v });
   if (!saved) { toast('העובד/ת כבר לא ברשימה', { kind: 'warn' }); return null; }
   toast(e ? 'נשמר' : `${saved.name} נוסף/ה לצוות 🎉`, { kind: 'ok' });
   if (!e && store.mode !== 'local') setTimeout(() => inviteSheet(saved), 250); // the natural next step
   return saved;
 }
 
-export const pretty = code => String(code).replace(/(.{4})(?=.)/g, '$1-');
+export const pretty = code => { const c = String(code), n = Math.ceil(c.length / 2); return c.length > 5 ? `${c.slice(0, n)}-${c.slice(n)}` : c; };
 const joinUrl = (code, id) => `${location.origin}${location.pathname}#j=${code}&e=${encodeURIComponent(id)}`;
 
 // A personal link for one person. Opening it signs that phone in as them.

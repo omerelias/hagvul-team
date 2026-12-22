@@ -1,6 +1,6 @@
 // "ליקויים": what an inspection (or we) found, who takes care of it and until when.
 import * as ui from '../../ui/index.js';
-import { fullDate, looseDate, myName, actionsAll, change, saveEdit } from './common.js';
+import { fullDate, looseDate, myName, actionsAll, canEdit, change, saveEdit } from './common.js';
 import { countdown } from './status.js';
 import { pill, num, closeSheetOf, delButton, confetti } from './dom.js';
 const { h, mount, toast } = ui;
@@ -8,13 +8,14 @@ const { h, mount, toast } = ui;
 async function editAction(ctx, a) {
   const store = ctx.store;
   const emps = ctx.employees();
-  const v = await ui.formDialog(a ? 'עריכת ליקוי' : 'ליקוי / משימה חדשה', [
-    { key: 'title', label: 'מה צריך לעשות', value: a && a.title, required: true, autofocus: !a, placeholder: 'להחליף ידית במקרר' },
-    { key: 'ref', label: 'סעיף', value: a && a.ref, half: true, dir: 'ltr', placeholder: '2.3' },
-    { key: 'due', label: 'עד תאריך', type: 'date', value: a ? a.due : ui.addDays(ui.todayISO(), 14), half: true },
+  const all = !a || canEdit(ctx, a); // someone else's: only who takes care of it, and notes
+  const v = await ui.formDialog(!a ? 'ליקוי / משימה חדשה' : all ? 'עריכת ליקוי' : a.title, [
+    all && { key: 'title', label: 'מה צריך לעשות', value: a && a.title, required: true, autofocus: !a, placeholder: 'להחליף ידית במקרר' },
+    all && { key: 'ref', label: 'סעיף', value: a && a.ref, half: true, dir: 'ltr', placeholder: '2.3' },
+    all && { key: 'due', label: 'עד תאריך', type: 'date', value: a ? a.due : ui.addDays(ui.todayISO(), 14), half: true },
     { key: 'owner', label: 'אחראי/ת', type: 'select', value: a ? a.owner || '' : '', options: [{ value: '', label: '— בלי —' }, ...emps.map(e => ({ value: e.id, label: e.name }))] },
     { key: 'note', label: 'הערות', type: 'textarea', rows: 2, value: a && a.note },
-  ], { extra: a && ctx.isManager() ? delButton('מחיקה', `למחוק את "${a.title}"?`, () => store.remove('actions', a.id)) : null });
+  ].filter(Boolean), { extra: a && ctx.isManager() ? delButton('מחיקה', `למחוק את "${a.title}"?`, () => store.remove('actions', a.id)) : null });
   if (!v) return;
   const vals = { ...v, owner: v.owner || null };
   if (a) { if (!saveEdit(store, 'actions', a, vals)) return; }

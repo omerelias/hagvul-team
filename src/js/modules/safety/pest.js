@@ -1,6 +1,6 @@
 // "הדברה": the exterminator's visits, their scanned reports, and the monthly upload to the ministry's portal.
 import * as ui from '../../ui/index.js';
-import { wdOf, fullDate, nowISO, myName, pestAll, change, saveEdit, placeText } from './common.js';
+import { wdOf, fullDate, nowISO, myName, pestAll, canEdit, change, saveEdit, placeText } from './common.js';
 import { pestStatus } from './status.js';
 import { pill, num, delButton, docsLink } from './dom.js';
 const { h, mount, toast } = ui;
@@ -62,7 +62,7 @@ export function renderPest(el, ctx) {
       h('div', { class: 'v-date' }, h('b', { class: 'num' }, ui.fmtDate(v.date)), h('small', ui.DAYS[ui.dayOfWeek(v.date)])),
       h('div', { class: 'grow' }, h('b', v.company || 'מדביר'), h('div', { class: 'muted' }, v.findings || 'ללא ממצאים מיוחדים'),
         v.nextDate ? h('div', { class: 'muted' }, 'הבא: ', num(fullDate(v.nextDate))) : null),
-      h('button', { class: 'icon-btn', 'aria-label': 'עריכה', onClick: () => editVisit(ctx, v) }, '✎')),
+      canEdit(ctx, v) ? h('button', { class: 'icon-btn', 'aria-label': 'עריכה', onClick: () => editVisit(ctx, v) }, '✎') : null),
     h('button', { class: 'portal-tg' + (v.portal ? ' on' : ''), onClick: () => {
       const ok = change(store, 'pest', v.id, v.portal ? { portal: false, portalAt: null, portalBy: null } : { portal: true, portalAt: nowISO(), portalBy: myName(ctx) });
       if (ok && !v.portal) toast('📤 סומן: הועלה לפורטל', { kind: 'ok' });

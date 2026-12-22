@@ -1,6 +1,6 @@
 // Changes as small steps. Screens still say store.put('cart', wholeDocument); here it is compared with what
-// they started from, and only the fields that really changed are sent. So when Lidor changes a quantity and
-// Arik writes a note on the same line, both survive.
+// they started from, and only the fields that really changed are sent. So when Dana changes a quantity and
+// Yossi writes a note on the same line, both survive.
 
 // List fields where people add and remove themselves: sent as "add me" / "take me out", never as a whole list.
 const SETS = { posts: ['acks'], employees: ['jobs'] };
@@ -12,9 +12,23 @@ function same(a, b) {
   const ka = Object.keys(a).filter(k => a[k] !== undefined), kb = Object.keys(b).filter(k => b[k] !== undefined);
   return ka.length === kb.length && ka.every(k => same(a[k], b[k]));
 }
+// Half an emoji (a text cut in the middle of one) and the zero character can't be stored in the database.
+const BROKEN = /\u0000|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(^|[^\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+function text(s) {
+  if (!BROKEN.test(s)) return s;
+  let out = '';
+  for (const ch of s) { const c = ch.codePointAt(0); if (c && !(c >= 0xD800 && c <= 0xDFFF)) out += ch; }
+  return out;
+}
+function clean(v) {
+  if (typeof v === 'string') return text(v);
+  if (Array.isArray(v)) return v.map(clean);
+  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).filter(([, x]) => x !== undefined).map(([k, x]) => [text(k), clean(x)]));
+  return typeof v === 'number' && !Number.isFinite(v) ? null : v;
+}
 export function strip(doc) {
   const d = {};
-  for (const k in doc) if (k !== 'id' && k !== '_at' && k !== '_by' && doc[k] !== undefined) d[k] = doc[k];
+  for (const k in doc) if (k !== 'id' && k !== '_at' && k !== '_by' && doc[k] !== undefined) d[k] = clean(doc[k]);
   return d;
 }
 
@@ -52,6 +66,7 @@ export function apply(state, op) {
 // Returns the joined change, or null when they can't be joined.
 export function join(a, b) {
   if (a.c !== b.c || a.i !== b.i || a.act === 'del' || b.act !== 'set') return null;
+  if (a.act === 'new' && b.set && 'status' in b.set) return null; // asked for and taken back: two events, each with its own rules
   if ([a.add, a.rem, b.add, b.rem].some(x => x && Object.keys(x).length)) return null;
   const set = { ...(a.set || {}), ...(b.set || {}) };
   for (const k of b.unset || []) delete set[k];

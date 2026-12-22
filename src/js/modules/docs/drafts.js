@@ -31,7 +31,7 @@ let drafts = [];
 const unsaved = new Set(); // drafts this phone had no room to keep: they live only as long as the app is open
 const dropped = new Set(); // deleted by the person while going up
 const uploading = new Map(); // draft id -> the upload that is running
-const signedIn = () => store.mode === 'local' || (!!store.me && store.status !== 'signed-out');
+const signedIn = () => store.mode === 'local' || (!!store.me && store.signedIn);
 // someone else's scans on a shared phone wait until that person is back (older ones don't say whose they are)
 export const waiting = () => drafts.filter(d => !d.byId || (store.me && d.byId === store.me.id));
 export const emitDrafts = () => store.touch(COL);

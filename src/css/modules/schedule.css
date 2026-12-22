@@ -274,3 +274,25 @@
 @media (min-width:1000px){.m-schedule.view{max-width:1180px}.m-schedule .sch-tab-week>.sch-daywrap,.m-schedule .sch-tab-avail,.m-schedule .sch-tab-hours,.m-schedule .sch-tab-swaps,.m-schedule .sch-tab-types{max-width:760px;margin-inline:auto}}
 @media print{.m-schedule .sch-actions,.m-schedule .sch-arrow,.m-schedule .sch-seg,.m-schedule .sch-banner,.m-schedule .sch-hint,.m-schedule .sch-mine{display:none!important}.m-schedule .sch-grid-wrap{overflow:visible;margin:0}.m-schedule .sch-grid{min-width:0}.m-schedule .sch-grid td,.m-schedule .sch-gst{border:1px solid #999}}
 @media (prefers-reduced-motion:reduce){.m-schedule *{animation:none!important;transition:none!important}}
+
+/* iPhones before iOS 16.2 don't know color-mix(): plain colours instead of nothing */
+@supports not (background:color-mix(in srgb,red,blue)){
+  .m-schedule .sch-banner.note{background:var(--warn-bg)}
+  .m-schedule .sch-day.today{box-shadow:0 0 0 1.5px var(--gold)}
+  .m-schedule .sch-shift{background:var(--paper)}
+  .m-schedule .sch-shift.live{box-shadow:0 0 0 1.5px var(--ok)}
+  .m-schedule .sch-shift.mine:not(.past){outline:1.5px solid var(--gold)}
+  .m-schedule .sch-emoji{background:var(--paper)}
+  .m-schedule .sch-chip.me{background:var(--warn-bg)}
+  .m-schedule .sch-gst{background:var(--paper)}
+  .m-schedule .sch-gname{background:var(--paper)}
+  .m-schedule .sch-cand.on{background:var(--ok-bg)}
+  .m-schedule .sch-av-cell.no{border-color:var(--bad)}
+  .m-schedule .sch-av-cell.prefer{border-color:var(--ok)}
+  .m-schedule .sch-type-nd{background:var(--paper)}
+  .m-schedule.sch-next{border-color:var(--c);background:var(--paper)}
+  .m-schedule.sch-next::after{background:none}
+  .m-schedule .sch-count{background:var(--warn-bg)}
+  .m-schedule .sch-tw-row{background:var(--paper)}
+  .m-schedule .sch-tw-row.live{background:var(--ok-bg);box-shadow:0 0 0 1.5px var(--ok)}
+}

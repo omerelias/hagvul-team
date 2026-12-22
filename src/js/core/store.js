@@ -9,6 +9,10 @@
 // dropped, the screen goes back to the truth and a 'refused' event tells the person why.
 // Several tabs of the same phone share one database: one of them syncs at a time (Web Locks), and they
 // keep each other up to date through a BroadcastChannel.
+//
+// Two things may change under a sync that is waiting for the network: the person (signed out, someone else
+// signed in) and the saved copy (another tab moved on). `_gen` catches the first, the checks inside
+// db.commit() catch both: a late answer is thrown away, never mixed in.
 import CONFIG from '../config.js';
 import { openDb, memoryDb } from './db.js';
 import { rpc, files, listen, session, ApiError } from './api.js';
@@ -16,9 +20,14 @@ import { diff, apply, join, strip } from './ops.js';
 
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const LS_ME = 'hg2:me';
-const JOIN_MS = 4000, SEND_AFTER = 350;
+const JOIN_MS = 2500, SEND_AFTER = 350;
+const LOCK_MS = 12000;               // another tab holds the sync longer than this: it is frozen, take over
+const PING_MS = 2000;                // the live channel causes at most one sync in this time
+const BATCH_OPS = 100, BATCH_CHARS = 250000;
 const STALE_MS = 45 * 86400e3;       // away longer than this: start from a clean copy
 const KEEP_LOGS_MS = 400 * 86400e3;  // logs older than 13 months leave the phone (the server keeps them)
+
+class Moved extends Error {}         // what this sync started from is no longer true: stop, touch nothing
 
 class Store {
   constructor() {
@@ -33,6 +42,8 @@ class Store {
     this.me = null;          // {id, name, role} of the person signed in on this phone
     this._emitCols = new Set();
     this._seq = 0;
+    this._gen = 0;           // goes up whenever the person on this phone changes
+    this._copy = null;       // a first copy that is still arriving, page by page
   }
 
   // ---------- opening ----------
@@ -40,7 +51,7 @@ class Store {
   async open() {
     try { this.db = await openDb(); } catch (e) { console.warn('no database on this phone, working from memory', e); this.db = memoryDb(); }
     let saved = { rows: [], ops: [], cursor: null };
-    try { saved = await this.db.load(); } catch (e) { console.warn('could not read the saved copy', e); this.db = memoryDb(); }
+    try { saved = await this.db.load(); this.epoch = saved.epoch; } catch (e) { console.warn('could not read the saved copy', e); this.db = memoryDb(); }
     try { this.me = JSON.parse(localStorage.getItem(LS_ME) || 'null'); } catch { this.me = null; }
     const old = Date.now() - KEEP_LOGS_MS, dead = [];
     for (const r of saved.rows) {
@@ -64,18 +75,21 @@ class Store {
     const go = () => { if (!document.hidden) this.sync(); };
     this._poll = setInterval(go, CONFIG.POLL_MS);
     window.addEventListener('online', go);
-    window.addEventListener('offline', () => this._setStatus('offline'));
+    window.addEventListener('offline', () => { if (session.token) this._setStatus('offline'); });
     document.addEventListener('visibilitychange', go);
     this.sync();
   }
   get pending() { return this.ops.length; }
+  get signedIn() { return this.mode === 'local' || !!session.token; }
 
   // ---------- signing in ----------
   // -> {ok:true, me} | {error:'bad_code'|'slow_down'}; throws ApiError when there is no connection
   async login(code, device) {
-    const r = await rpc('login', { p_code: code, p_device: device });
+    const r = await rpc('login', { p_code: code, p_device: device }, 15000, '');
     if (r.error) return r;
-    if (!this.me || this.me.id !== r.me.id) { await this.db.wipe({ ops: true }).catch(() => {}); this.rows.clear(); this.ops = []; this.cursor = null; this.synced = false; this._rebuild(); }
+    const other = !this.me || this.me.id !== r.me.id;
+    this._gen++; // from here on, answers that are still on their way to the previous person are ignored
+    await this._clear({ ops: other });
     session.token = r.token;
     this._setMe(r.me);
     this._setStatus('starting');
@@ -91,13 +105,18 @@ class Store {
   // This phone is not signed in any more. The team's data leaves it; changes that never got out wait for the
   // same person to come back.
   async _forget({ ops = false } = {}) {
+    this._gen++;
     session.token = '';
-    this.rows.clear(); this.cursor = null; this.synced = false;
-    if (ops) { this.ops = []; this._setMe(null); }
-    await this.db.wipe({ ops }).catch(() => {});
-    this._rebuild();
+    if (ops) this._setMe(null);
+    await this._clear({ ops });
     this._tell({ t: 'reload' });
     this._setStatus('signed-out');
+  }
+  async _clear({ ops }) {
+    this.rows.clear(); this.cursor = null; this._copy = null; this.synced = false; this._hole = false;
+    if (ops) this.ops = [];
+    this._rebuild();
+    try { this.epoch = await this.db.wipe({ ops }); } catch (e) { console.warn('could not clear the saved copy', e); this.db = memoryDb(); }
   }
   _setMe(me) {
     const next = me ? { id: me.id, name: me.name || '', role: me.role || 'staff' } : null;
@@ -109,10 +128,11 @@ class Store {
   invite(empId) { return this._ask('invite', { p_emp: empId }); }         // -> {code, days}
   devices() { return this._ask('devices'); }                             // -> {devices:[{sid, emp, device, since, seen, current}]}
   revoke({ sid = null, emp = null }) { return this._ask('revoke', { p_sid: sid, p_emp: emp }); }
-  // who changed what: [{seq, at, emp_id, emp_name, col, id, act:'new'|'set'|'del', before, after}] newest first
-  async changes(cols, { from = null, id = null, limit = 200 } = {}) {
-    if (this.mode === 'local') return [];
-    return (await this._ask('changes', { p_cols: cols, p_from: from, p_id: id, p_limit: limit })).changes;
+  // who changed what -> {changes: [{seq, at, emp_id, emp_name, col, id, act:'new'|'set'|'del', before, after}] newest first, since}
+  // fixes: only corrections, without first-time entries. since: the day the log starts.
+  async changes(cols, { from = null, id = null, limit = 200, fixes = false } = {}) {
+    if (this.mode === 'local') return { changes: [], since: null };
+    return this._ask('changes', { p_cols: cols, p_from: from, p_id: id, p_limit: limit, p_fixes: fixes });
   }
   async _ask(fn, args) {
     if (this.mode === 'local') throw new ApiError('server', 'במצב הדגמה אין שרת');
@@ -159,12 +179,12 @@ class Store {
   }
 
   _write(part) {
-    const op = { ...part, op: uid() + uid(), at: new Date().toISOString(), by: this.me ? this.me.name : '', seq: 0 };
+    const op = { ...part, op: uid() + uid(), at: new Date().toISOString(), by: this.me ? this.me.name : '', who: this.me ? this.me.id : '', seq: 0 };
     if (this.mode === 'local') { // demo: this browser is the server
       const s = apply(this._state(op.c, op.i), op);
       const row = { c: op.c, i: op.i, d: s.d, x: !!s.x, r: ++this._seq, a: op.at, b: op.by };
       this._setRow(row); this._queueEmit(op.c);
-      this._save(this.db.commit({ rows: [row] }));
+      this.db.commit({ rows: [row], epoch: this.epoch }).then(() => this._saved(null), e => this._saved(e));
       this._tell({ t: 'rows', rows: [row], drop: [] });
       return;
     }
@@ -179,30 +199,40 @@ class Store {
     }
     this._overlay(op.c, op.i);
     this._queueEmit(op.c);
-    const { mine, sent, t0, ...rec } = saved;
-    const writing = this._save(this.db.putOp(rec));
-    this._writes = Promise.all([this._writes, writing]).then(() => {});
-    this._tell({ t: 'op', op: rec });
+    this._writes = Promise.all([this._writes, this._keepOp(saved)]).then(() => {});
+    this._tell({ t: 'op', op: bare(saved) });
     clearTimeout(this._sendT);
     this._sendT = setTimeout(() => this.sync(), SEND_AFTER);
     if (this.status === 'online') this._setStatus('sending');
   }
-  // One failed save means the saved copy has a hole, so the next one writes everything again.
+  // ---------- keeping it on the phone ----------
+  // The phone's storage may be full or blocked. Then the app says so and goes on from memory, and what
+  // couldn't be saved is saved again together with the next thing that works.
+  async _keepOp(op) {
+    try { await this.db.putOp(bare(op)); op.loose = false; } catch (e) { op.loose = true; this._saved(e); return; }
+    await this._keepLoose();
+  }
+  async _keepLoose() {
+    try { for (const o of this.ops) if (o.loose) { await this.db.putOp(bare(o)); o.loose = false; } } catch (e) { this._saved(e); return; }
+    this._saved(null);
+  }
+  _saved(e) {
+    if (e) console.error('saving on this phone failed', e);
+    const bad = !!e || !!this._hole || this.ops.some(o => o.loose);
+    if (bad !== !!this.storageError) { this.storageError = bad; this._emit('status', this.status); }
+  }
+  // One failed commit means the saved copy has a hole, so the next one writes everything again.
   async _commit(step) {
     if (this._hole) {
-      const rows = []; for (const c of this.rows.values()) rows.push(...c.values());
-      step = { ...step, rows: [...rows, ...step.rows], clear: true, cursor: step.cursor || this.cursor };
+      const rows = new Map(); for (const c of this.rows.values()) for (const r of c.values()) rows.set(r.c + '/' + r.i, r);
+      for (const r of step.rows) { const k = r.c + '/' + r.i, cur = rows.get(k); if (!cur || cur.r < r.r) rows.set(k, r); }
+      step = { ...step, rows: [...rows.values()], clear: true, cursor: step.cursor || this.cursor, was: undefined };
     }
-    let ok = false;
-    await this._save(this.db.commit(step).then(() => { ok = true; }));
-    this._hole = !ok;
-  }
-  // the phone's storage is full or blocked: say so instead of losing things quietly
-  _save(p) {
-    return p.then(() => { this.storageError = false; }, e => {
-      console.error('saving on this phone failed', e);
-      if (!this.storageError) { this.storageError = true; this._emit('status', this.status); }
-    });
+    let ok;
+    try { ok = await this.db.commit({ ...step, epoch: this.epoch }); } catch (e) { this._hole = true; this._saved(e); return; }
+    if (!ok) throw new Moved(); // another tab, or another person, changed the saved copy meanwhile
+    this._hole = false;
+    await this._keepLoose();
   }
 
   // ---------- syncing ----------
@@ -211,14 +241,15 @@ class Store {
     if (this.mode === 'local' || !session.token) return Promise.resolve();
     if (this._syncing) { this._again = true; return this._syncing; }
     const run = async () => {
+      let retried = false;
       do {
         this._again = false;
-        const round = () => this._round();
-        if (!navigator.locks) { await round(); continue; }
-        const giveUp = new AbortController(), timer = setTimeout(() => giveUp.abort(), 45000); // a frozen tab may be holding it
-        try { await navigator.locks.request('hg-sync', { signal: giveUp.signal }, () => { clearTimeout(timer); return round(); }); }
-        catch (e) { throw e && e.name === 'AbortError' ? new ApiError('offline', 'busy') : e; }
-        finally { clearTimeout(timer); }
+        try { await this._locked(() => this._round()); } catch (e) {
+          if (e instanceof Moved) { await this._reload(); if (retried) break; retried = this._again = true; continue; }
+          // the network came back while an old request was still hanging: use it now, not at the next poll
+          if (e.kind === 'offline' && this._again && !retried) { retried = true; continue; }
+          throw e;
+        }
       } while (this._again && session.token);
     };
     this._syncing = run().then(() => {
@@ -229,61 +260,152 @@ class Store {
     }).finally(() => { this._syncing = null; });
     return this._syncing;
   }
+  // One tab at a time. A tab that the phone froze in the middle would hold the others forever, so after a
+  // while the lock is taken from it; if it wakes up, db.commit() won't let it write.
+  async _locked(fn) {
+    if (!navigator.locks) return fn();
+    const stop = new AbortController(), timer = setTimeout(() => stop.abort(), LOCK_MS);
+    try { return await navigator.locks.request('hg-sync', { signal: stop.signal }, () => { clearTimeout(timer); return fn(); }); }
+    catch (e) {
+      if (e && e.name === 'AbortError') { // waited too long, or our own lock was taken by another tab
+        if (stop.signal.aborted) return navigator.locks.request('hg-sync', { steal: true }, fn);
+        throw new Moved();
+      }
+      throw e;
+    } finally { clearTimeout(timer); }
+  }
+  // memory := what is saved on the phone (another tab is ahead of this one)
+  async _reload() {
+    if (!session.token) return;
+    let s; try { s = await this.db.load(); } catch { return; }
+    if (this.epoch !== s.epoch) { location.reload(); return; } // someone else signed in on this phone
+    this.rows.clear(); s.rows.forEach(r => this._setRow(r));
+    this.cursor = s.cursor || null; if (s.cursor) this.synced = true;
+    const have = new Set(s.ops.map(o => o.seq));
+    this.ops = this.ops.filter(o => have.has(o.seq) || o.mine).concat(s.ops.filter(o => !this.ops.some(x => x.seq === o.seq))).sort((a, b) => a.seq - b.seq);
+    this._rebuild();
+  }
+
   async _round() {
-    await this._writes;
-    // --- send
+    const gen = this._gen, token = session.token;
+    if (!token) return;
+    const still = v => { if (this._gen !== gen) throw new Moved(); return v; };
+    const ask = async (fn, args, ms) => {
+      const r = still(await rpc(fn, args, ms, token));
+      if (r.error === 'signed_out') { await this._forget(); throw new Moved(); }
+      if (r.error === 'busy') throw new ApiError('offline', 'busy');
+      if (r.error) throw new ApiError('server', r.error);
+      return r;
+    };
+    await this._writes; still();
+    let failed = null;
+    try { await this._send(ask, still); } catch (e) { if (e.kind !== 'server') throw e; failed = e; } // a refusal to take is no reason not to receive
+    await this._receive(ask, still);
+    if (failed) throw failed;
+  }
+
+  async _send(ask, still) {
+    let one = false; // the server couldn't read a batch: go one by one and find the change it chokes on
     for (;;) {
       const all = new Map();
-      try { for (const o of await this.db.ops()) all.set(o.seq, o); } catch (e) { console.warn(e); }
-      for (const o of this.ops) if (o.mine) all.set(o.seq, o); // this tab's own version wins (and is there even if saving failed)
-      const missed = this.ops.filter(o => !all.has(o.seq)); // another tab already sent these
-      if (missed.length) this._settle([], missed);
-      const waiting = [...all.values()].sort((a, b) => a.seq - b.seq).slice(0, 100);
-      if (!waiting.length) break;
+      let known = true;
+      try { for (const o of await this.db.ops()) all.set(o.seq, o); } catch (e) { console.warn(e); known = false; }
+      still();
+      for (const o of this.ops) if (o.mine || !known) all.set(o.seq, o); // this tab's own version wins (and is there even if saving failed)
+      if (known) { const missed = this.ops.filter(o => !all.has(o.seq)); if (missed.length) this._settle([], missed); } // another tab already sent these
+      const waiting = [], strange = []; let size = 0;
+      for (const o of [...all.values()].sort((a, b) => a.seq - b.seq)) {
+        if (o.who && this.me && o.who !== this.me.id) { strange.push({ seq: o.seq, op: o.op }); continue; } // written by whoever used the phone before
+        if (!o.mine && Date.now() - Date.parse(o.at) < JOIN_MS + 500 && Date.parse(o.at) <= Date.now() && !this._alone()) { // its own tab may still be adding to it
+          clearTimeout(this._sendT); this._sendT = setTimeout(() => this.sync(), JOIN_MS + 600); break;
+        }
+        const len = JSON.stringify(o).length;
+        if (waiting.length && (one || waiting.length >= BATCH_OPS || size + len > BATCH_CHARS)) break;
+        waiting.push(o); size += len;
+      }
+      if (strange.length) { await this._commit({ rows: [], drop: strange }); still(); this._settle([], strange); }
+      if (!waiting.length) return;
       const ids = new Set(waiting.map(o => o.op));
       for (const o of this.ops) if (ids.has(o.op)) o.sent = true; // from here on it isn't joined with newer ones
-      const r = await rpc('push', { p_ops: waiting.map(({ op, c, i, act, set, unset, add, rem }) => ({ op, c, i, act, set, unset, add, rem })) }, 30000);
-      if (r.error === 'signed_out') { await this._forget(); return; }
-      if (r.error) throw new ApiError('server', r.error);
+      let r;
+      try {
+        r = await ask('push', { p_ops: waiting.map(({ op, c, i, act, set, unset, add, rem }) => ({ op, c, i, act, set, unset, add, rem })) }, 30000);
+      } catch (e) {
+        const unreadable = e.kind === 'server' && (e.status === 400 || e.status === 413 || e.status === 422 || e.message === 'bad_request');
+        if (!unreadable) throw e;
+        if (waiting.length > 1) { one = true; continue; }
+        r = { results: [{ op: waiting[0].op, error: 'bad_request' }], rows: [] }; // this very change can never go: let it go, so the rest can
+      }
       const byId = new Map(waiting.map(o => [o.op, o]));
       const drop = r.results.map(x => byId.get(x.op)).filter(Boolean).map(o => ({ seq: o.seq, op: o.op }));
-      await this._commit({ rows: r.rows, drop });
+      if (!drop.length) throw new ApiError('server', 'push made no progress');
+      await this._commit({ rows: r.rows, drop }); still();
       this._settle(r.rows, drop);
       this._tell({ t: 'rows', rows: r.rows, drop });
-      const refused = r.results.filter(x => x.error).map(x => ({ ...byId.get(x.op), error: x.error }));
+      const refused = [], bad = new Set();
+      for (const x of r.results) if (x.error) {
+        const o = byId.get(x.op); if (!o) continue;
+        const k = o.c + '/' + o.i;
+        if (!(x.error === 'gone' && bad.has(k))) refused.push({ ...o, error: x.error }); // (a change to something that was itself refused: said once)
+        bad.add(k);
+      }
       if (refused.length) this._emit('refused', refused);
-      this._setMe(r.me);
+      if (r.me) this._setMe(r.me);
       if (this._line) this._line.ping();
-      if (!drop.length) throw new ApiError('server', 'push made no progress');
     }
-    // --- receive
+  }
+
+  async _receive(ask, still) {
     const stale = this.cursor && Date.now() - this.cursor.at > STALE_MS;
-    let fresh = !this.cursor || stale, since = fresh ? 0 : this.cursor.rev, first = true;
+    if (!this.cursor || stale) await this._fullCopy(ask, still);
     for (;;) {
-      const r = await rpc('pull', { p_since: since, p_fresh: fresh });
-      if (r.error === 'signed_out') { await this._forget(); return; }
-      if (r.error) throw new ApiError('server', r.error);
-      const clear = fresh && first;
-      if (clear) this.rows.clear();
-      since = r.rev;
-      // while a first copy is still arriving in parts, the cursor isn't saved: if it stops midway it starts over
-      const cursor = fresh && r.more ? null : { rev: r.rev, at: Date.now() };
+      const was = this.cursor.rev;
+      const r = await ask('pull', { p_since: was, p_fresh: false });
+      const cursor = { rev: r.rev, at: Date.now() };
+      await this._commit({ rows: r.rows, cursor, was }); still();
+      this.cursor = cursor;
       this._settle(r.rows, []);
-      if (clear) this._rebuild();
-      if (cursor) this.cursor = cursor;
-      await this._commit({ rows: r.rows, cursor, clear });
-      if (r.rows.length || clear) this._tell(clear ? { t: 'refresh' } : { t: 'rows', rows: r.rows, drop: [] });
+      if (r.rows.length) this._tell({ t: 'rows', rows: r.rows, drop: [], cursor, was });
       this._setMe(r.me);
       this._topic(r.topic);
-      first = false;
       if (!r.more) break;
     }
     if (!this.synced) { this.synced = true; this._queueEmit('*'); }
   }
+  // Everything from the beginning: a new phone, or one that was away for long. The pages gather on the side
+  // and go in together with the last one, so the screen never shows half a copy, and nothing is saved before
+  // it is whole. A page that fails is asked for again next time, without starting over.
+  async _fullCopy(ask, still) {
+    const old = this.cursor ? this.cursor.rev : null;
+    if (!this._copy || this._copy.gen !== this._gen) this._copy = { gen: this._gen, rows: new Map(), since: 0, head: null };
+    const copy = this._copy;
+    for (;;) {
+      const r = await ask('pull', { p_since: copy.since, p_fresh: true });
+      if (copy.head === null) copy.head = r.head;
+      for (const x of r.rows) copy.rows.set(x.c + '/' + x.i, x);
+      copy.since = r.rev;
+      this._setMe(r.me);
+      if (!r.more) break;
+    }
+    const rows = [...copy.rows.values()], cursor = { rev: copy.head, at: Date.now() };
+    this._hole = false;
+    await this._commit({ rows, cursor, clear: true, was: old }); still();
+    this._copy = null;
+    this.rows.clear(); rows.forEach(r => this._setRow(r));
+    this.cursor = cursor;
+    this._rebuild();
+    this._tell({ t: 'refresh' });
+  }
   _topic(topic) {
-    if (!topic || this._line || this._lineBusy) return;
+    if (!topic || this._lineBusy || (this._line && this._lineOf === topic)) return;
+    if (this._line) { this._line.close(); this._line = null; } // the channel was renamed: someone left the team
     this._lineBusy = true;
-    listen(topic, () => this.sync()).then(l => { this._line = l; }, e => console.warn('no live channel, polling only', e)).finally(() => { this._lineBusy = false; });
+    listen(topic, () => this._pinged()).then(l => { this._line = l; this._lineOf = topic; }, e => console.warn('no live channel, polling only', e)).finally(() => { this._lineBusy = false; });
+  }
+  _pinged() {
+    if (this._pingT || document.hidden) return;
+    const wait = Math.max(0, PING_MS - (Date.now() - (this._pingAt || 0)));
+    this._pingT = setTimeout(() => { this._pingT = null; this._pingAt = Date.now(); this.sync(); }, wait);
   }
   // confirmed rows in, finished changes out of memory, views rebuilt - in one go, so nothing flickers
   _settle(rows, drop) {
@@ -313,18 +435,26 @@ class Store {
   _tabs() {
     if (!('BroadcastChannel' in window)) return;
     this._bc = new BroadcastChannel('hg-tabs-v2');
+    this._tab = uid();
     this._bc.onmessage = async ({ data: m }) => {
       if (m.t === 'reload') { location.reload(); return; }
       if (m.t === 'op') {
         const i = this.ops.findIndex(o => o.seq === m.op.seq);
         if (i >= 0) this.ops[i] = m.op; else { this.ops.push(m.op); this.ops.sort((a, b) => a.seq - b.seq); }
         this._overlay(m.op.c, m.op.i); this._queueEmit(m.op.c);
-      } else if (m.t === 'rows') this._settle(m.rows, m.drop);
-      else if (m.t === 'refresh') {
-        try { const s = await this.db.load(); this.rows.clear(); s.rows.forEach(r => this._setRow(r)); this.cursor = s.cursor || this.cursor; this.synced = true; this._rebuild(); } catch { /* next sync */ }
+      } else if (m.t === 'rows') {
+        this._settle(m.rows, m.drop);
+        // this tab may move forward too, unless it missed something on the way
+        if (m.cursor) { if (this.cursor && this.cursor.rev === m.was) this.cursor = m.cursor; else await this._reload(); }
       }
+      else if (m.t === 'refresh') await this._reload();
+      else if (m.t === 'hi') { if (this._seen(m.id)) this._tell({ t: 'hi', id: this._tab }); }
     };
+    this._tell({ t: 'hi', id: this._tab });
   }
+  // is this the only open tab? (only a hint: it saves a short wait)
+  _seen(id) { const isNew = id !== this._tab && !(this._tabsSeen ||= new Set()).has(id); if (isNew) this._tabsSeen.add(id); return isNew; }
+  _alone() { return !this._bc || !(this._tabsSeen && this._tabsSeen.size); }
   _tell(m) { try { this._bc && this._bc.postMessage(m); } catch { /* closing */ } }
 
   // ---------- telling the screens ----------
@@ -354,7 +484,8 @@ class Store {
 
   // ---------- files (scanned documents) ----------
   async uploadFile(blob, ext = 'jpg') {
-    const path = `${new Date().toISOString().slice(0, 7)}/${uid()}${uid()}.${ext}`;
+    // the folder is the person's id: the server lets each one write only in theirs
+    const path = `${this.me ? this.me.id : 'demo'}/${new Date().toISOString().slice(0, 7)}/${uid()}${uid()}.${ext}`;
     if (this.mode === 'local') await demoFiles('put', path, blob); else await files.upload(path, blob);
     return path;
   }
@@ -386,6 +517,8 @@ function demoFiles(op, key, val) {
     };
   });
 }
+
+const bare = ({ mine, sent, t0, loose, ...op }) => op; // without this tab's own notes
 
 export const store = new Store();
 export default store;

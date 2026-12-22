@@ -6,9 +6,9 @@
   "scripts": {
     "dev": "node tools/build.mjs --dev",
     "build": "node tools/build.mjs",
-    "test": "node --test --test-reporter=spec \"tests/unit/*.test.mjs\" && node --test --test-reporter=spec --test-concurrency=4 \"tests/screens/*.test.mjs\"",
+    "test": "node --test --test-reporter=spec \"tests/unit/*.test.mjs\" && node --test --test-reporter=spec --test-concurrency=3 \"tests/screens/*.test.mjs\"",
     "test:unit": "node --test --test-reporter=spec \"tests/unit/*.test.mjs\"",
-    "test:screens": "node --test --test-reporter=spec --test-concurrency=4 \"tests/screens/*.test.mjs\"",
+    "test:screens": "node --test --test-reporter=spec --test-concurrency=3 \"tests/screens/*.test.mjs\"",
     "release": "node tools/release.mjs"
   },
   "dependencies": {

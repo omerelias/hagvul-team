@@ -142,6 +142,7 @@ test('corrective actions: staff add, take and close them; only a manager deletes
 
 test('an edit saves only what was changed; one deleted meanwhile is not brought back', async () => {
   await dana.page.locator('.act', { hasText: 'ידית' }).getByText('עריכה').click(); await yossi.page.locator('.act', { hasText: 'ידית' }).getByText('עריכה').click();
+  assert.equal(await sheet(yossi).locator('#f_title').count(), 0, 'the title and the date are for whoever opened it, or a manager');
   await sheet(dana).locator('#f_title').fill('להחליף ידית ומנעול'); await press(dana, 'שמירה'); await until(async () => /מנעול/.test((await b.row('actions', 'act-1')).title), 'the title');
   await yossi.sync(); await sheet(yossi).locator('textarea').fill('הוזמן חלק'); await press(yossi, 'שמירה');
   await until(async () => (await b.row('actions', 'act-1')).note === 'הוזמן חלק', 'the note'); assert.match((await b.row('actions', 'act-1')).title, /מנעול/);

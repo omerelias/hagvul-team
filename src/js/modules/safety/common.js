@@ -66,7 +66,9 @@ export const MARK_HOURS = 24, READING_HOURS = 6;
 // have a name but no byId, and for those the server listens only to a manager.
 export const isMine = (ctx, doc) => !!doc.byId && doc.byId === (ctx.me() || {}).id;
 export const canCancel = (ctx, doc, hours) => ctx.isManager() || (isMine(ctx, doc) && Date.now() - Date.parse(doc.at) < hours * HOUR);
-export const canEditNote = (ctx, log) => ctx.isManager() || isMine(ctx, log);
+export const canEditNote = (ctx, log) => canCancel(ctx, log, MARK_HOURS);
+// what has to be done, a visit's details: whoever wrote it, or a manager (closing, taking on, portal: anyone)
+export const canEdit = (ctx, doc) => ctx.isManager() || isMine(ctx, doc);
 
 // ---------- saving ----------
 // Changes some fields. Says so (and returns null) when someone deleted the document meanwhile.

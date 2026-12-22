@@ -18,7 +18,8 @@ const frame = (...kids) => h('div', { class: 'who' }, h('div', { class: 'who-log
 // the code in the address, if we came through a personal link. It leaves the address once it was used.
 export function linkCode() {
   const m = location.hash.match(/^#j=([^&]+)(?:&e=([^&]+))?/);
-  return m ? { code: decodeURIComponent(m[1]), emp: m[2] ? decodeURIComponent(m[2]) : '' } : null;
+  const plain = t => { try { return decodeURIComponent(t || ''); } catch { return t; } }; // (a link that was cut in the middle)
+  return m ? { code: plain(m[1]), emp: plain(m[2]) } : null;
 }
 export const oldLink = () => /[#?&]k=/.test(location.href);
 const cleanUrl = () => history.replaceState(null, '', location.pathname + '#/home');
@@ -38,12 +39,12 @@ export async function useLink(view, onIn) {
 
 export function loginScreen(view, onIn, { code = '', go = false } = {}) {
   document.body.classList.add('signed-out');
-  const input = h('input', { type: 'text', dir: 'ltr', class: 'code-in', value: pretty(code), placeholder: 'XXXX-XXXX', maxlength: 12, autocomplete: 'one-time-code', autocapitalize: 'characters', autocorrect: 'off', spellcheck: 'false', 'aria-label': 'קוד אישי', enterkeyhint: 'go' });
+  const input = h('input', { type: 'text', dir: 'ltr', class: 'code-in', value: pretty(code), placeholder: 'XXXXX-XXXXX', maxlength: 14, autocomplete: 'one-time-code', autocapitalize: 'characters', autocorrect: 'off', spellcheck: 'false', 'aria-label': 'קוד אישי', enterkeyhint: 'go' });
   const msg = h('p', { class: 'who-msg', role: 'alert' });
   const btn = h('button', { class: 'btn primary big', type: 'submit' }, 'כניסה');
   const submit = async () => {
     const c = input.value.replace(/[^a-z0-9]/gi, '').toUpperCase();
-    if (c.length < 8) { msg.textContent = 'בקוד יש 8 אותיות ומספרים.'; input.focus(); return; }
+    if (c.length < 10) { msg.textContent = 'בקוד יש 10 אותיות ומספרים.'; input.focus(); return; }
     btn.disabled = true; btn.textContent = 'רגע…'; msg.textContent = '';
     let r;
     try { r = await store.login(c, deviceName()); } catch (e) { r = { error: e.kind === 'offline' ? 'offline' : e.message }; }
@@ -53,7 +54,9 @@ export function loginScreen(view, onIn, { code = '', go = false } = {}) {
   };
   mount(view, frame(
     h('p', { class: 'who-q' }, oldLink() ? 'הקישור הישן כבר לא בשימוש. עכשיו לכל אחד יש קישור אישי - אפשר לבקש ממנהל.' : 'נכנסים עם הקוד האישי. הוא מופיע בהודעה עם הקישור ששלח לך מנהל.'),
-    h('form', { class: 'card who-form', onSubmit: e => { e.preventDefault(); submit(); } }, input, msg, btn)));
+    h('form', { class: 'card who-form', onSubmit: e => { e.preventDefault(); submit(); } }, input, msg, btn),
+    // came through a link while someone is already signed in here
+    me() && h('button', { class: 'btn ghost', onClick: () => { cleanUrl(); location.reload(); } }, `להישאר בתור ${me().name}`)));
   if (go) submit();
 }
 
