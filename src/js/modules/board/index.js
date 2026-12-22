@@ -10,7 +10,7 @@ export default {
   title: 'לוח צוות',
   render,
   widgets,
-  quick(ctx) { return [{ emoji: '🔄', label: 'מסירת משמרת', run: c => (c || ctx).nav('board/handoff') }]; },
+  quick(ctx) { return [{ emoji: 'clipboard', label: 'מסירת משמרת', run: c => (c || ctx).nav('board/handoff') }]; },
   badge(ctx) {
     const m = ctx.me(); if (!m || onBoard()) return null;
     const seen = getSeen(m.id), lim = Date.now() - 3 * DAY;

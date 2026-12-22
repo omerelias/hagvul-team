@@ -4,9 +4,9 @@ import { KINDS, KIND_ORDER, HANDOFF_FIELDS, COL, DAY, ts, posts, lines, norm, fi
 import { shiftsNow, myShiftNow } from './people.js';
 import { orders, findProduct, splitQty, markHandled } from './supply.js';
 import { newPost } from './actions.js';
-import { toast, burst, grow } from './feedback.js';
+import { toast, grow } from './feedback.js';
 
-const { h, mount, avatar, haptic } = ui;
+const { h, icon, mount, avatar, haptic } = ui;
 
 const draftKey = id => 'hg:board:draft:' + id;
 
@@ -23,9 +23,8 @@ export function createComposer(ctx, { onPosted } = {}) {
   const postBtn = h('button', { class: 'btn primary bd-post-btn', onClick: () => submit() });
   const clearBtn = h('button', { class: 'bd-clear', onClick: () => { resetKind(d.kind); paint(); focus(); } }, 'ניקוי');
   const el = h('div', { class: 'card bd-composer' },
-    h('div', { class: 'bd-chead' }, avatar(m.name, m.color), kindsEl),
-    bodyEl,
-    h('div', { class: 'bd-cfoot' }, clearBtn, h('span', { class: 'grow' }), postBtn));
+    kindsEl, bodyEl,
+    h('div', { class: 'bd-cfoot' }, postBtn, clearBtn));
 
   const hasDraft = () => d.kind === 'handoff' ? HANDOFF_FIELDS.some(f => lines(d[f.key])) : d.kind === 'missing' ? !!lines(d.item) : !!lines(d.text) || (d.kind === 'praise' && !!d.to);
   const resetKind = k => {
@@ -49,13 +48,7 @@ export function createComposer(ctx, { onPosted } = {}) {
     mount(kindsEl, KIND_ORDER.map(k => h('button', {
       class: 'bd-kind kk-' + k + (d.kind === k ? ' on' : ''), role: 'tab', 'aria-selected': d.kind === k ? 'true' : 'false',
       onClick: () => { if (d.kind !== k) { d.kind = k; save(); paint(); focus(); } },
-    }, h('span', { class: 'bd-kind-emo' }, KINDS[k].emoji), KINDS[k].label)));
-    requestAnimationFrame(() => {
-      const on = kindsEl.querySelector('.bd-kind.on');
-      if (!on) return;
-      const kr = kindsEl.getBoundingClientRect(), r = on.getBoundingClientRect();
-      if (r.left < kr.left + 8 || r.right > kr.right - 8) kindsEl.scrollBy({ left: (r.left + r.width / 2) - (kr.left + kr.width / 2), behavior: 'smooth' });
-    });
+    }, icon(KINDS[k].icon), h('span', KINDS[k].label))));
   }
 
   function paintBody() {
@@ -65,9 +58,9 @@ export function createComposer(ctx, { onPosted } = {}) {
       d.shiftName = cur ? cur.shift.name : '';
       const sugg = [...new Set(openMissing(ctx, 2).map(p => p.item).filter(Boolean))].slice(0, 8);
       mount(bodyEl,
-        h('div', { class: 'bd-hintline' }, h('b', cur ? `מסירת משמרת ${cur.shift.name}` : 'מסירת משמרת'), ' · חצי דקה, והמשמרת הבאה יודעת הכול'),
+        h('div', { class: 'bd-hintline' }, h('b', cur ? `מסירת משמרת ${cur.shift.name}` : 'מסירת משמרת'), '. ממלאים רק מה שצריך.'),
         HANDOFF_FIELDS.map(f => h('label', { class: 'bd-hfield s-' + f.key },
-          h('span', { class: 'bd-hflab' }, h('span', { class: 'bd-hemo' }, f.emoji), f.label),
+          h('span', { class: 'bd-hflab' }, f.label),
           ta(f.key, f.ph, 1),
           f.key === 'missing' && sugg.length ? h('div', { class: 'bd-sugg' }, h('span', { class: 'bd-sugg-lab' }, 'מהלוח:'), sugg.map(s => h('button', {
             type: 'button', class: 'chip bd-schip', onClick: e => {
@@ -111,12 +104,12 @@ export function createComposer(ctx, { onPosted } = {}) {
       };
       paintSugg();
       mount(bodyEl,
-        h('div', { class: 'bd-miss-in' }, h('span', { class: 'bd-miss-emo' }, '📦'), item),
+        item,
         suggEl,
         note,
         o ? h('button', { type: 'button', class: 'bd-toggle' + (d.addOrder ? ' on' : ''), 'aria-pressed': d.addOrder ? 'true' : 'false',
           onClick: e => { d.addOrder = !d.addOrder; save(); e.currentTarget.classList.toggle('on', d.addOrder); e.currentTarget.setAttribute('aria-pressed', String(d.addOrder)); } },
-        h('span', { class: 'bd-tbox' }, '✓'), 'גם להוסיף לרשימת ההזמנות 🧺') : null);
+        h('span', { class: 'bd-tbox' }, icon('check')), 'גם להוסיף לרשימת ההזמנות') : null);
     } else {
       const parts = [];
       if (k === 'praise') {
@@ -129,7 +122,7 @@ export function createComposer(ctx, { onPosted } = {}) {
         }, avatar(e.name, e.color), h('span', firstName(e.name)))))));
       }
       parts.push(ta('text', KINDS[k].ph, 2));
-      if (k === 'urgent') parts.push(h('div', { class: 'bd-hintline bad' }, 'יקפוץ לכולם בראש דף הבית עד שיסמנו "ראיתי"'));
+      if (k === 'urgent') parts.push(h('div', { class: 'bd-hintline bad' }, 'מופיע לכולם בראש דף הבית עד שמסמנים "ראיתי"'));
       mount(bodyEl, parts);
     }
     postBtn.textContent = KINDS[k].btn;
@@ -151,16 +144,16 @@ export function createComposer(ctx, { onPosted } = {}) {
       // the "what's missing" line can become real missing items (one tap, nothing typed twice)
       const open = new Set(openMissing(ctx).map(p => norm(p.item)));
       const items = splitList(v.missing).filter(x => !open.has(norm(x)));
-      if (items.length) toast('המסירה פורסמה 🙌', { kind: 'ok', ms: 7000, action: items.length === 1 ? `לרשום "${items[0]}" כחסר 📦` : `לרשום ${items.length} חסרים 📦`, onAction: () => {
+      if (items.length) toast('המסירה פורסמה', { kind: 'ok', ms: 7000, action: items.length === 1 ? `לרשום "${items[0]}" כחסר` : `לרשום ${items.length} חסרים`, onAction: () => {
         for (const it of items) {
           // "2 ארגזים עגבניות" -> item "עגבניות", note "2 ארגזים" (the amount travels to the order list)
           const q = splitQty(ctx, it), name = q.rest || it, note = q.rest ? lines(it.replace(q.rest, '')) : '';
           const pr = findProduct(ctx, name);
           newPost(ctx, { kind: 'missing', item: pr ? pr.name : name, note, productId: pr ? pr.id : null, supplierId: pr ? pr.supplierId || null : null, text: missingText(pr ? pr.name : name, note), handled: false, fromHandoff: doc.id });
         }
-        toast(items.length === 1 ? 'נרשם ברשימת החסרים 📦' : `${items.length} פריטים נרשמו כחסרים 📦`, { kind: 'ok' });
+        toast(items.length === 1 ? 'נרשם ברשימת החסרים' : `${items.length} פריטים נרשמו כחסרים`, { kind: 'ok' });
       } });
-      else toast('המסירה פורסמה 🙌 משמרת טובה!', { kind: 'ok' });
+      else toast('המסירה פורסמה', { kind: 'ok' });
     } else if (k === 'missing') {
       const prod = (d.productId && ctx.store.get('products', d.productId)) || findProduct(ctx, d.item);
       const item = lines(prod && norm(prod.name) === norm(d.item) ? prod.name : d.item);
@@ -170,20 +163,20 @@ export function createComposer(ctx, { onPosted } = {}) {
         if (lines(d.note) && lines(d.note) !== lines(dup.note)) ctx.store.update(COL, dup.id, { note: lines(d.note), text: missingText(dup.item, d.note) });
         doc = ctx.store.get(COL, dup.id);
         if (d.addOrder && orders(ctx)) markHandled(ctx, doc, true);
-        else toast(`${item} כבר ברשימת החסרים (${firstName(dup.by)}) 👍`, { kind: 'ok' });
+        else toast(`${item} כבר ברשימת החסרים (${firstName(dup.by)})`, { kind: 'ok' });
       } else {
         doc = newPost(ctx, { kind: 'missing', item, note: lines(d.note), productId: prod ? prod.id : null, supplierId: prod ? prod.supplierId || null : null, text: missingText(item, d.note), handled: false });
         if (d.addOrder && orders(ctx)) markHandled(ctx, doc, true);
-        else toast(`נרשם: ${item}. עוד משהו?`, { kind: 'ok' });
+        else toast(`נרשם: ${item}`, { kind: 'ok' });
       }
     } else {
       const to = k === 'praise' && d.to ? ctx.store.get('employees', d.to) : null;
       let text = lines(d.text);
       if (k === 'praise' && !text && to) text = `כל הכבוד ל${to.name}! 🌟`;
       doc = newPost(ctx, { kind: k, text, to: to ? to.id : null, toName: to ? to.name : null });
-      if (k === 'urgent') toast('נשלח לכולם 🚨', { kind: 'warn', action: 'גם לווצאפ', ms: 6000, onAction: () => ui.shareText(`🚨 דחוף - ${me.name}:\n${text}`, 'דחוף') });
-      else if (k === 'praise') { const r = postBtn.getBoundingClientRect(); burst(r.left + r.width / 2, r.top, 22); toast('איזה פרגון 💛', { kind: 'ok' }); }
-      else toast('פורסם בלוח ✓', { kind: 'ok' });
+      if (k === 'urgent') toast('נשלח לכולם', { kind: 'warn', action: 'גם לווצאפ', ms: 6000, onAction: () => ui.shareText(`🚨 דחוף - ${me.name}:\n${text}`, 'דחוף') });
+      else if (k === 'praise') toast('הפרגון פורסם', { kind: 'ok' });
+      else toast('פורסם בלוח', { kind: 'ok' });
     }
     haptic(16);
     resetKind(k);

@@ -6,12 +6,13 @@ const { todayISO, addDays } = ui;
 
 export const COL = 'posts';
 export const DAY = 86400000;
+// (the emoji are for messages that leave the app; on screen a kind is an icon)
 export const KINDS = {
-  note:    { emoji: '📝', label: 'הודעה',       short: 'הודעה',  pill: '',     btn: 'לפרסם',            ph: 'מה חשוב שכולם יידעו?' },
-  handoff: { emoji: '🔄', label: 'מסירת משמרת', short: 'מסירה',  pill: 'info', btn: 'למסור משמרת ✓' },
-  urgent:  { emoji: '🚨', label: 'דחוף',        short: 'דחוף',   pill: 'bad',  btn: 'לשלוח לכולם 🚨',   ph: 'מה קרה? מה צריך לעשות עכשיו?' },
-  missing: { emoji: '📦', label: 'נגמר / חסר',  short: 'חסר',    pill: 'warn', btn: 'לרשום שחסר' },
-  praise:  { emoji: '🌟', label: 'כל הכבוד',    short: 'כל הכבוד', pill: 'gold', btn: 'לפרגן 🌟',        ph: 'על מה? למשל: הבצק היום יצא מושלם' },
+  note:    { emoji: '📝', icon: 'message',   label: 'הודעה',       short: 'הודעה',    btn: 'לפרסם',        ph: 'מה חשוב שכולם יידעו?' },
+  handoff: { emoji: '🔄', icon: 'clipboard', label: 'מסירת משמרת', short: 'מסירה',    btn: 'למסור משמרת' },
+  urgent:  { emoji: '🚨', icon: 'siren',     label: 'דחוף',        short: 'דחוף',     btn: 'לשלוח לכולם',  ph: 'מה קרה? מה צריך לעשות עכשיו?' },
+  missing: { emoji: '📦', icon: 'package',   label: 'נגמר / חסר',  short: 'חסר',      btn: 'לרשום שחסר' },
+  praise:  { emoji: '🌟', icon: 'star',      label: 'כל הכבוד',    short: 'כל הכבוד', btn: 'לפרגן',        ph: 'על מה? למשל: הבצק היום יצא מושלם' },
 };
 export const KIND_ORDER = ['note', 'handoff', 'urgent', 'missing', 'praise'];
 export const HANDOFF_FIELDS = [
@@ -22,10 +23,10 @@ export const HANDOFF_FIELDS = [
 ];
 export const FILTERS = [
   { id: 'all', label: 'הכול' },
-  { id: 'handoff', label: '🔄 מסירות' },
-  { id: 'urgent', label: '🚨 דחוף' },
-  { id: 'missing', label: '📦 חסרים' },
-  { id: 'mine', label: '🙋 שלי' },
+  { id: 'handoff', label: 'מסירות' },
+  { id: 'urgent', label: 'דחוף' },
+  { id: 'missing', label: 'חסרים' },
+  { id: 'mine', label: 'שלי' },
 ];
 
 export const ts = p => Date.parse(p.at || p._at) || 0;

@@ -31,7 +31,7 @@ export function markHandled(ctx, p, addToOrder, { silent = false } = {}) {
   const m = ctx.me();
   p = ctx.store.get(COL, p.id);
   if (!p) { toast('ההודעה כבר נמחקה', { kind: 'warn' }); return; }
-  if (p.handled) { toast(`כבר טופל (${firstName(p.handledBy)}) 👍`); return; } // someone was faster: not twice on the list
+  if (p.handled) { toast(`כבר טופל (${firstName(p.handledBy)})`); return; } // someone was faster: not twice on the list
   if (addToOrder) {
     const o = orders(ctx);
     const prod = (p.productId && ctx.store.get('products', p.productId)) || findProduct(ctx, p.item);
@@ -50,7 +50,7 @@ export function markHandled(ctx, p, addToOrder, { silent = false } = {}) {
   }
   ctx.store.update(COL, p.id, { handled: true, handledBy: m.name, handledById: m.id, handledAt: new Date().toISOString() });
   haptic(14);
-  if (!addToOrder) toast(`סומן: ${p.item || 'טופל'} ✓`, { kind: 'ok' });
+  if (!addToOrder) toast(`סומן: ${p.item || 'טופל'}`, { kind: 'ok' });
 }
 export function unHandle(ctx, p) {
   if (ctx.store.update(COL, p.id, NOT_HANDLED)) toast('חזר לרשימת החסרים');
@@ -77,5 +77,5 @@ export function orderHandoffMissing(ctx, p, items) {
   if (!n) { toast('לא הצלחתי להוסיף להזמנה', { kind: 'warn' }); return; }
   ctx.store.update(COL, p.id, { missingOrderedAt: new Date().toISOString(), missingOrderedBy: m.name });
   haptic(16);
-  toast(n === 1 ? 'נוסף לרשימת ההזמנות 🧺' : `${n} פריטים נוספו לרשימת ההזמנות 🧺`, { kind: 'ok', action: 'לרשימה', onAction: () => ctx.nav('orders') });
+  toast(n === 1 ? 'נוסף לרשימת ההזמנות' : `${n} פריטים נוספו לרשימת ההזמנות`, { kind: 'ok', action: 'לרשימה', onAction: () => ctx.nav('orders') });
 }
