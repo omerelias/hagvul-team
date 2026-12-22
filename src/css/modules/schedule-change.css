@@ -1,67 +1,70 @@
 /* One shift: who is in, replacing someone, and "it doesn't work for me" (picker.js, replace.js, one-shift.js). Everything here is ch-. */
-.m-schedule .ch-head{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:16px;background:var(--paper);background:color-mix(in srgb,var(--c) 13%,var(--card));margin-bottom:10px}
-.m-schedule .ch-head-t{flex:1;min-width:0}
-.m-schedule .ch-hrs .sch-hrs{font:700 25px/1.1 var(--sans);color:var(--brown)}
-.m-schedule .ch-hrs .sch-hrs sup{font-size:12px}
-.m-schedule .ch-dur{display:flex;align-items:center;gap:10px;margin-top:4px;font-size:14px;font-weight:500;color:var(--brown-2)}
-.m-schedule .ch-edit{flex:none;padding:0 14px;background:var(--card)}
-.m-schedule .ch-mine{flex:none;font-size:12.5px;padding:7px 11px;background:var(--gold-d);color:var(--card)}
-.m-schedule .ch-count{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;padding:0 4px;min-height:26px;font-size:16px;color:var(--brown)}
-.m-schedule .ch-state{margin-inline-start:auto;font-weight:600;font-size:14.5px}
+.m-schedule .ch-head{display:flex;align-items:center;gap:12px}
+.m-schedule .ch-head-t{flex:1;min-width:0;display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px}
+.m-schedule .ch-hrs .sch-hrs{font:600 20px/1.3 var(--sans);color:var(--brown)}
+.m-schedule .ch-hrs .sch-hrs sup{font-size:11px}
+.m-schedule .ch-dur{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--muted)}
+.m-schedule .ch-edit{flex:none;padding:0 13px;font-size:15px}
+.m-schedule .ch-edit .ic{color:var(--muted)}
+.m-schedule .ch-count{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 10px;margin-top:4px;font-size:15px;color:var(--brown)}
+.m-schedule .ch-count b{font-weight:500}
+.m-schedule .ch-state{font-weight:500}
 .m-schedule .ch-state.miss{color:var(--bad)}.m-schedule .ch-state.full{color:var(--ok)}
-.m-schedule .ch-past{padding:0 4px;font-size:14.5px;color:var(--brown-2)}
-.m-schedule .ch-sec{display:flex;align-items:center;justify-content:space-between;min-height:42px;margin:8px 2px 0;font-size:14px;letter-spacing:0;color:var(--brown-2)}
-.m-schedule .ch-fullb{min-height:42px;padding:0 8px;margin-inline-end:-8px;font-weight:600;font-size:13.5px;color:var(--gold-d)}
-.m-schedule .ch-none{padding:4px 2px 8px}
+.m-schedule .ch-past{margin-top:6px;font-size:14px;color:var(--muted)}
+.m-schedule .ch-sec{display:flex;align-items:center;justify-content:space-between;min-height:42px;margin:8px 0 0}
+.m-schedule .ch-fullb{min-height:42px;padding:0 8px;margin-inline-end:-8px;font-weight:500;font-size:14px;color:var(--gold-d)}
+.m-schedule .ch-none{padding:2px 0 8px;font-size:15px}
 .m-schedule .ch-fill{margin:0 0 6px}
-.m-schedule .ch-row,.m-schedule .ch-in{border-bottom:1px solid var(--line)}
+.m-schedule .ch-row{border-bottom:1px solid var(--line)}
 .m-schedule .ch-row:last-of-type{border-bottom:none}
-.m-schedule .ch-row .sch-cand,.m-schedule .ch-in .sch-cand{border-bottom:none}
-.m-schedule .ch-in .sch-cand{padding:10px 8px}
-.m-schedule .ch-in{border-bottom:none;margin-bottom:6px;border-radius:14px;overflow:hidden;background:var(--ok-bg)}
-.m-schedule .ch-in .sch-cand.on{background:none}
-.m-schedule .ch-chev{flex:none;width:34px;text-align:center;font:700 20px/1 var(--sans);color:var(--brown-2);transition:transform .15s}
+.m-schedule .ch-ins{border-radius:12px;background:var(--paper)}
+.m-schedule .ch-in{padding:0 12px}
+.m-schedule .ch-in+.ch-in{border-top:1px solid var(--line)}
+.m-schedule .ch-chev{flex:none;color:var(--muted);transition:transform .15s}
 .m-schedule .ch-in.open .ch-chev{transform:rotate(180deg)}
-.m-schedule .ch-in .pill{margin-top:4px}
-.m-schedule .ch-load{font-size:13.5px;color:var(--muted)}
-.m-schedule .ch-in .ch-load{color:var(--brown-2)}
-.m-schedule .ch-why{font-size:14px;font-weight:500;color:var(--brown-2)}
+.m-schedule .ch-load{font-size:13px;line-height:1.45;color:var(--muted)}
+.m-schedule .ch-why{font-size:14px;line-height:1.4;color:var(--brown-2)}
 .m-schedule .ch-why.bad{color:var(--warn)}.m-schedule .ch-why.good{color:var(--ok)}
-.m-schedule .ch-note{display:block;font-size:14px;color:var(--ink);overflow-wrap:anywhere}
-.m-schedule .ch-full{display:grid;gap:3px;padding:0 52px 12px 4px;font-size:13.5px;color:var(--brown-2)}
+.m-schedule .ch-note{display:block;font-size:14px;line-height:1.4;color:var(--brown-2);overflow-wrap:anywhere}
+.m-schedule .ch-note .ic{width:15px;height:15px;margin-inline-end:5px;vertical-align:-2px;color:var(--muted)}
+.m-schedule .ch-full{display:grid;gap:3px;padding:0 48px 12px 0;font-size:13px;color:var(--muted)}
 .m-schedule .ch-full .btn{justify-self:start;margin-top:6px;min-height:42px;font-size:14px}
-.m-schedule .ch-acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:2px 8px 10px}
-.m-schedule .ch-big{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:92px;padding:10px 6px;border-radius:14px;border:1.5px solid var(--line-2);background:var(--card);color:var(--brown);text-align:center;transition:transform .08s}
-.m-schedule .ch-big:active{transform:scale(.97)}
-.m-schedule .ch-big span{font-size:20px;line-height:1.1}
-.m-schedule .ch-big b{font-size:17px}
-.m-schedule .ch-big small{font-size:12.5px;color:var(--muted)}
+.m-schedule .ch-acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:0 0 12px}
+.m-schedule .ch-big{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-height:56px;padding:7px 6px;border-radius:12px;border:1px solid var(--line-2);background:var(--card);color:var(--brown);text-align:center}
+.m-schedule .ch-big:active{background:var(--paper-2)}
+.m-schedule .ch-big b{font-weight:600;font-size:15px;line-height:1.3}
+.m-schedule .ch-big small{font-size:12.5px;line-height:1.3;color:var(--muted)}
 .m-schedule .ch-acts .ch-link{grid-column:1/-1;margin:0}
-.m-schedule .ch-link{display:block;width:100%;min-height:44px;margin-top:8px;font-weight:600;font-size:15px;color:var(--gold-d);text-align:center}
+.m-schedule .ch-link{display:block;width:100%;min-height:44px;margin-top:8px;font-weight:500;font-size:15px;color:var(--gold-d);text-align:center}
 
-.m-schedule .ch-strip{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:2px 10px;padding:10px 12px;border-radius:12px;background:var(--paper);background:color-mix(in srgb,var(--c) 13%,var(--card));color:var(--brown)}
-.m-schedule .ch-asked{margin:10px 2px 0;font-weight:600;color:var(--warn)}
-.m-schedule .ch-asked .ch-note{font-weight:400}
-.m-schedule .ch-cant{display:flex;align-items:center;gap:12px;width:100%;min-height:60px;margin-top:10px;padding:9px 12px;border-radius:14px;border:1.5px solid var(--line-2);text-align:start}
+/* someone else instead */
+.m-schedule .ch-strip{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:2px 10px;padding-bottom:12px;border-bottom:1px solid var(--line);font-size:15px;color:var(--brown-2)}
+.m-schedule .ch-strip b,.m-schedule .ch-strip .sch-hrs{font-weight:500}
+.m-schedule .ch-asked{margin-top:12px;font-size:15px;color:var(--warn)}
+.m-schedule .ch-cant{display:flex;align-items:center;gap:12px;width:100%;min-height:64px;padding:10px 0;border-bottom:1px solid var(--line);text-align:start}
 .m-schedule .ch-cant b,.m-schedule .ch-cant small{display:block}
-.m-schedule .ch-cant b{color:var(--brown)}
+.m-schedule .ch-cant b{font-weight:500;color:var(--brown)}
 .m-schedule .ch-cant small{font-size:13px;color:var(--muted)}
-.m-schedule .ch-sw{flex:none;position:relative;width:50px;height:30px;border-radius:15px;background:var(--line-2);transition:background .15s}
-.m-schedule .ch-sw::after{content:"";position:absolute;top:3px;inset-inline-start:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.35);transition:inset-inline-start .15s}
-.m-schedule .ch-cant[aria-checked=true] .ch-sw{background:#3d7a4a}
-.m-schedule .ch-cant[aria-checked=true] .ch-sw::after{inset-inline-start:23px}
-.m-schedule .ch-c{padding:12px;margin-top:8px;border:1px solid var(--line);border-radius:16px;background:var(--paper)}
+.m-schedule .ch-sw{flex:none;position:relative;width:44px;height:26px;border-radius:13px;background:var(--line-2);transition:background .15s}
+.m-schedule .ch-sw::after{content:"";position:absolute;top:3px;inset-inline-start:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:inset-inline-start .15s}
+.m-schedule .ch-cant[aria-checked=true] .ch-sw{background:var(--ok)}
+.m-schedule .ch-cant[aria-checked=true] .ch-sw::after{inset-inline-start:21px}
+.m-schedule .ch-c{padding:12px 0;border-bottom:1px solid var(--line)}
 .m-schedule .ch-c-top{display:flex;gap:12px}
-.m-schedule .ch-c .li-title{font-size:17px}
-.m-schedule .ch-c-acts{display:flex;gap:8px;margin-top:10px}
+.m-schedule .ch-c-acts{display:flex;gap:8px;margin-top:10px;padding-inline-start:48px}
 .m-schedule .ch-c-acts .btn{flex:1;min-width:0;padding:0 8px;font-size:15px}
 .m-schedule .ch-more{margin-top:12px}
-.m-schedule .ch-rep .sch-pk-sec,.m-schedule.ch-rep .sch-pk-sec,.m-schedule.ch-one .sch-pk-sec{font-size:14px;letter-spacing:0;color:var(--brown-2);margin:18px 2px 6px}
 
-.m-schedule .ch-mate .avatar{width:44px;height:44px;font-size:16px}
-.m-schedule .ch-mate .li-title{font-size:18px}
+/* what the person who works it sees */
+.m-schedule .ch-mine{flex:none}
+.m-schedule .ch-weeknote{margin-top:12px;padding:10px 12px;border-radius:12px;background:var(--paper);font-size:15px;color:var(--ink);overflow-wrap:anywhere;white-space:pre-line}
+.m-schedule .ch-weeknote b{font-weight:500;font-size:13px;color:var(--muted)}
 .m-schedule .ch-mate .btn{flex:none;min-height:42px;padding:0 14px;font-size:15px}
-.m-schedule .ch-weeknote{padding:10px 14px;border-radius:14px;background:var(--warn-bg);color:var(--ink);overflow-wrap:anywhere;white-space:pre-line}
-.m-schedule .ch-weeknote b{font-size:13px;color:var(--brown-2)}
-.m-schedule .ch-cal{margin-top:12px}
-@media (prefers-reduced-motion:reduce){.m-schedule .ch-big:active{transform:none}}
+.m-schedule .ch-mate .li-title{white-space:normal}
+.m-schedule .ch-cal{margin-top:8px}
+.m-schedule .ch-cal .ic{color:var(--muted)}
+.m-schedule .sch-swap-box{display:flex;flex-direction:column;gap:8px;margin-top:18px;padding-top:16px;border-top:1px solid var(--line)}
+.m-schedule .sch-swap-box>b{font-weight:600;font-size:16px;color:var(--brown)}
+.m-schedule .sch-swap-box>b.open{color:var(--warn)}
+.m-schedule .sch-swap-box>b.found{color:var(--ok)}
+.m-schedule .sch-swap-box>.muted{margin-top:-6px;font-size:14px}

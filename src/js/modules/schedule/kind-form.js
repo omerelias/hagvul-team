@@ -68,7 +68,7 @@ export function editType(ctx, st0, { date } = {}) {
     mount(pic, h('div', { class: 'kinds-pic-t' }, title), drawBar(day, { focus: id, mini: true }));
     // always two lines, so the buttons below don't move under the finger
     const line = l => l[0] + (l.length > 1 ? ` ועוד ${l.length === 2 ? 'אחת' : l.length - 1}` : ''), overs = day.overs.filter(o => o.a.id === id || o.b.id === id).map(overText);
-    mount(says, day.gaps.length ? h('b', line(day.gaps.map(gapText))) : h('span', '✓ אין שעות ריקות'), h('span', overs.length ? line(overs) : ''));
+    mount(says, day.gaps.length ? h('b', line(day.gaps.map(gapText))) : h('span', ui.icon('check'), 'אין שעות ריקות'), h('span', overs.length ? line(overs) : ''));
   };
 
   // ---------- hours ----------
@@ -172,24 +172,24 @@ export function editType(ctx, st0, { date } = {}) {
     if (!main.check() || (pair && mode === 'all' && !pair.check())) return false;
     d.name = nm;
     done = true;
-    if (isNew) { ctx.store.put('shiftTypes', { ...tidy(), order: getTypes(ctx).length + 1, since: new Date().toISOString() }); keepOrder(ctx); toast(`${nm} נוספה ✓`, { kind: 'ok' }); return undefined; }
+    if (isNew) { ctx.store.put('shiftTypes', { ...tidy(), order: getTypes(ctx).length + 1, since: new Date().toISOString() }); keepOrder(ctx); toast(`${nm} נוספה`, { kind: 'ok' }); return undefined; }
     const p = toSave(), start = weekly(p) && from && firstDay(now() || st) < from ? from : undefined, list = hits(ctx, id, p, { from: start });
     if (!Object.keys(p).length) return undefined;
     if (!saveKind(ctx, id, p, { from: start })) { toast('המשמרת הזו נמחקה בינתיים', { kind: 'warn' }); return undefined; }
     if (p.start) keepOrder(ctx);
     m.close();
-    afterSave(ctx, list, start ? `נשמר ✓ השעות החדשות מיום ראשון ${dm(start)}` : 'נשמר ✓');
+    afterSave(ctx, list, start ? `נשמר. השעות החדשות מיום ראשון ${dm(start)}` : 'נשמר');
     return undefined;
   };
 
   // ---------- putting it together ----------
-  const more = h('details', { class: 'kinds-more' }, h('summary', h('b', 'עוד'), h('span', { class: 'muted' }, isNew ? 'סמל, צבע ותפקידים' : 'שם, סמל, צבע ותפקידים')),
+  const more = h('details', { class: 'kinds-more' }, h('summary', h('b', 'עוד'), h('span', { class: 'muted' }, isNew ? 'סמל, צבע ותפקידים' : 'שם, סמל, צבע ותפקידים'), ui.icon('down')),
     isNew ? null : nameF, lk.el,
     isNew ? null : h('button', { type: 'button', class: 'btn danger ghost block kinds-del', onClick: async () => { if (await deleteType(ctx, now() || st)) { done = true; m.close(); } } }, 'מחיקת המשמרת הזו'));
   mount(rest, h('div', { class: 'kinds-f' }, h('span', { class: 'field-label' }, 'שעות אחרות בימים מסוימים'), hrsRow, hrsBox), single,
     h('div', { class: 'kinds-f' }, h('span', { class: 'field-label' }, 'כמה אנשים צריך'), everyBox, needRow, needBox), more);
   const body = h('div', { class: 'm-schedule sch-type-form kinds-form' + (oneDay ? ' has-day' : '') },
-    isNew ? h('div', { class: 'kinds-f' }, nameF, ideas.length ? h('div', { class: 'kinds-ideas' }, ideas.map(x => h('button', { type: 'button', class: 'chip', onClick: () => useIdea(x) }, x.emoji, ' ', x.name))) : null) : null,
+    isNew ? h('div', { class: 'kinds-f' }, nameF, ideas.length ? h('div', { class: 'kinds-ideas' }, ideas.map(x => h('button', { type: 'button', class: 'chip', onClick: () => useIdea(x) }, x.name))) : null) : null,
     pic, says, modes, main.el, onceBox, rest, bottom);
   if (mode === 'all' && wd != null && d['h' + wd]) hrsDay = wd;
   paintMode(); paintOnce(); paintHrs(); openHrs(); paintSingle(); paintEvery(); paintNeed(); changed();
@@ -209,7 +209,7 @@ export function editType(ctx, st0, { date } = {}) {
   const open = () => {
     off = ctx.store.on(['shiftTypes', 'assign', 'weeks', 'avail'], () => { if (!done) refresh(); });
     m = modal({
-      title: isNew ? 'משמרת חדשה' : `${shiftEmoji(st)} ${st.name}`, body,
+      title: isNew ? 'משמרת חדשה' : st.name, body,
       actions: [{ label: 'ביטול', kind: 'ghost' }, { label: 'שמירה', kind: 'primary', onClick: save }],
       onClose: () => { off(); if (!done && dirty()) setTimeout(ask, 0); },
     });

@@ -154,7 +154,7 @@ test('a manager who is a moment late does not move the shift', async () => {
 
 test('constraints that were not handed in yet survive closing the app', async () => {
   await maya.go('schedule/avail'); await maya.page.locator('.sch-av-cell:not([disabled])').last().click(); await maya.page.locator('.sch-av-note textarea').fill('עוד לא שלחתי'); await maya.page.reload(); await maya.page.waitForSelector('.sch-av-note textarea');
-  assert.equal(await maya.page.locator('.sch-av-note textarea').inputValue(), 'עוד לא שלחתי'); await maya.page.getByText('✏️').first().waitFor(); await maya.page.locator('.card .btn.primary.big').click(); await nap(200);
+  assert.equal(await maya.page.locator('.sch-av-note textarea').inputValue(), 'עוד לא שלחתי'); await maya.page.getByText('עוד לא נשלח').first().waitFor(); await maya.page.locator('.card .btn.primary.big').click(); await nap(200);
   assert.equal(await maya.page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('hg2:draft:')).length), 0);
 });
 

@@ -3,7 +3,7 @@ import * as ui from '../../ui/index.js';
 import { assign, assignKey, isPub, liveSwap, unassign, reassign } from './data.js';
 import { ask, dayName, ended, justOff, lineup } from './fit.js';
 import { weekStatus } from './knows.js';
-import { hrsEl, withC } from './parts.js';
+import { hrsEl } from './parts.js';
 import { openPersonal } from './personal.js';
 import { at, dm, firstName } from './time.js';
 
@@ -49,7 +49,7 @@ function putInstead(ctx, a, e) {
   store.remove('assign', a.id, { grp, if: { empId: a.empId } });
   assign(ctx, a.date, at(kind, a.date), e, { grp });
   justOff.add(a.id); justOff.delete(nid); ui.haptic(18);
-  toast(`${firstName(e.name)} במקום ${first(ctx, a.empId)} ✓`, { kind: 'ok', ms: 7000, action: 'ביטול', onAction: () => {
+  toast(`${firstName(e.name)} במקום ${first(ctx, a.empId)}`, { kind: 'ok', ms: 7000, action: 'ביטול', onAction: () => {
     if (!store.get('assign', nid) || store.get('assign', a.id)) { toast(CHANGED); return; }
     const back = { grp: grp + '-back' };
     store.remove('assign', nid, { ...back, if: { empId: e.id } }); store.put('assign', a, back);
@@ -82,20 +82,20 @@ export function openReplace(ctx, date, st0, a, { touched = new Set() } = {}) {
     const shown = all || past ? list : list.slice(0, 3);
     const cand = (c, i) => {
       const offered = sw && sw.toEmp === c.e.id, bad = !offered && !past && !!c.main;
-      const why = past ? '' : offered ? '🙌 יש כבר הסכמה להחליף' : c.main || (c.mark === 'prefer' ? '🟢 משמרת מועדפת' : `${dayName(date)} פנוי`);
+      const why = past ? '' : offered ? 'יש כבר הסכמה להחליף' : c.main || (c.mark === 'prefer' ? 'משמרת מועדפת' : `${dayName(date)} פנוי`);
       return h('div', { class: 'ch-c', dataset: { emp: c.e.id } },
         h('div', { class: 'ch-c-top' }, avatar(c.e.name, c.e.color), h('div', { class: 'li-main' },
           h('div', { class: 'li-title' }, c.e.name),
           why && h('div', { class: 'ch-why ' + (bad ? 'bad' : 'good') }, why),
           h('div', { class: 'ch-load' }, c.load),
-          c.note && h('div', { class: 'ch-note' }, '📝 ', c.note))),
+          c.note && h('div', { class: 'ch-note' }, ui.icon('note'), c.note))),
         h('div', { class: 'ch-c-acts' },
-          !past && h('button', { class: 'btn ghost', onClick: () => { ask(ctx, c.e, date, st); asked.add(c.e.id); paint(); } }, asked.has(c.e.id) ? '✓ לשאול שוב' : '💬 לשאול קודם'),
+          !past && h('button', { class: 'btn ghost', onClick: () => { ask(ctx, c.e, date, st); asked.add(c.e.id); paint(); } }, asked.has(c.e.id) ? 'לשאול שוב' : 'לשאול קודם'),
           h('button', { class: 'btn ' + (bad ? 'ghost' : i || past ? '' : 'primary'), onClick: () => choose(c) }, past ? 'לרשום במקום' : 'להחליף')));
     };
     mount(body,
-      withC(h('div', { class: 'ch-strip' }, h('b', null, `${st.name} · ${dayName(date)} ${dm(date)}`), hrsEl(st)), st.color),
-      sw && !past ? h('p', { class: 'ch-asked' }, '🔁 יש בקשת החלפה פתוחה למשמרת הזו', sw.note ? h('span', { class: 'ch-note' }, '📝 ', sw.note) : null) : null,
+      h('div', { class: 'ch-strip' }, h('b', null, `${st.name} · ${dayName(date)} ${dm(date)}`), hrsEl(st)),
+      sw && !past ? h('p', { class: 'ch-asked' }, 'יש בקשת החלפה פתוחה למשמרת הזו', sw.note ? h('span', { class: 'ch-note' }, ui.icon('note'), sw.note) : null) : null,
       past ? null : h('button', { class: 'ch-cant', role: 'switch', 'aria-checked': cant ? 'true' : 'false', onClick: () => { setMark(ctx, a, cant ? (before === 'no' ? '' : before) : 'no'); ui.haptic(); } },
         h('span', { class: 'grow' }, h('b', null, `ל${name} לא מסתדר לבוא`), h('small', null, 'נרשם באילוצים, ולא נציע שוב למשמרת הזו')), h('i', { class: 'ch-sw', 'aria-hidden': 'true' })),
       h('div', { class: 'sch-pk-sec' }, past ? `מי היה במקום ${name}?` : all ? 'כל הצוות' : 'הכי מתאימים'),
@@ -105,6 +105,6 @@ export function openReplace(ctx, date, st0, a, { touched = new Set() } = {}) {
   };
   const off = ctx.store.on(['assign', 'employees', 'avail', 'shiftTypes', 'swaps'], paint);
   paint();
-  if (!done) m = modal({ title: `🔁 במקום ${name}`, body, onClose: off }); else off();
+  if (!done) m = modal({ title: `במקום ${name}`, body, onClose: off }); else off();
 }
 const plural = n => ui.plural(n, 'אפשרות אחת', 'אפשרויות');

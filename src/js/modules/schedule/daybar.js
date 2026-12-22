@@ -2,8 +2,8 @@
 // shift, red where nobody is there, split in two where kinds overlap. Used by the list of kinds and, live, by their form.
 import * as ui from '../../ui/index.js';
 import { needOf } from './data.js';
-import { withC } from './parts.js';
-import { at, durH, shiftEmoji, toMin } from './time.js';
+import { shiftIcon, withC } from './parts.js';
+import { at, durH, toMin } from './time.js';
 
 const { h } = ui;
 
@@ -60,14 +60,14 @@ export function drawBar(day, { focus = '', mini = false } = {}) {
   const label = (st, p) => {
     if (named.get(st.id) !== p || (mini && p.on.length > 2)) return null;
     const w = px(p), slim = mini || p.on.length > 1, fits = w >= st.name.length * 7.5 + 8;
-    return [(!slim && w >= 24) || (!fits && w >= 20) ? h('span', { class: 'kinds-b-e' }, shiftEmoji(st)) : null, fits ? h('b', st.name) : null];
+    return [(!slim && w >= 24) || (!fits && w >= 20) ? h('span', { class: 'kinds-b-e' }, shiftIcon(st)) : null, fits ? h('b', st.name) : null];
   };
   return h('div', { class: 'kinds-bar' + (mini ? ' mini' : ''), role: 'img', 'aria-label': day.kinds.map(k => `${k.st.name} ${k.st.start}-${k.st.end}`).join(', ') },
     h('div', { class: 'kinds-line' }, day.parts.map(p => h('div', { class: 'kinds-part' + (p.on.length ? '' : ' gap'), style: { flexGrow: p.e - p.s } },
       p.on.map(k => withC(h('div', { class: 'kinds-b' + (focus && k.st.id !== focus ? ' dim' : '') }, label(k.st, p)), k.st.color))))),
     h('div', { class: 'kinds-ticks' }, ticks(day)));
 }
-export const gapText = g => `⚠️ ${clock(g.s)}-${clock(g.e)} בלי אף אחד`;
+export const gapText = g => `${clock(g.s)}-${clock(g.e)} בלי אף אחד`;
 export const overText = o => `חפיפה של ${longText(o.min)} בין ${o.a.name} ל${o.b.name}`;
 // The letters of the week, one of them open. look(d) -> {mark, on, sub, say}
 export function dayRow(look, open, onPick) {
