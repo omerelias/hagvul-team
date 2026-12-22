@@ -1,111 +1,58 @@
-// What a manager does with a whole week: publish it, send it to the group, copy, clear, note.
+// What a manager does with a whole week, besides building it: tell the team (publish.js), print, copy, note, clear, take back.
 import * as ui from '../../ui/index.js';
-import { S, assign, buildData, isPub, needOf, reassign, unassign, weekDoc } from './data.js';
-import { markPublished, saveNote } from './knows.js';
-import { appLink } from './parts.js';
+import { buildData, isPub, reassign, unassign, weekDoc } from './data.js';
+import { saveNote } from './knows.js';
 import { openPersonal } from './personal.js';
-import { dm, hoursText, shiftEmoji, upcoming, weekLabel } from './time.js';
+import { openPrint } from './print.js';
+import { openPublish } from './publish.js';
+import { upcoming } from './time.js';
+import { copyPrev } from './week-copy.js';
 
+export { openPublish };
 const { h, toast, modal, confirmDialog } = ui;
 
-function waText(ctx, ws, note) {
-  const D = buildData(ctx, ws);
-  const bakery = (ctx.CONFIG && ctx.CONFIG.BAKERY) || 'מאפיית הגבול';
-  const L = [`🥖 *${bakery} · סידור עבודה*`, `🗓️ ${weekLabel(ws) ? weekLabel(ws) + ' · ' : ''}${dm(ws)}-${dm(D.days[6])}`, ''];
-  if (note) L.push(`📝 ${note}`, '');
-  // hours once at the top, so every day line is just "shift: names" (reads cleanly right to left)
-  // (a plain hyphen keeps "06:00-14:00" in order inside Hebrew text, an en dash would flip it)
-  L.push('⏰ *השעות*', ...D.types.map(st => `${shiftEmoji(st)} ${st.name} ${hoursText(st, D.days)}`), '');
-  for (const d of D.days) {
-    const lines = [];
-    for (const st of D.types) {
-      const names = (D.cell[d + '|' + st.id] || []).map(a => D.eById[a.empId]?.name || '?');
-      if (!names.length && !needOf(st, d)) continue;
-      lines.push(`${shiftEmoji(st)} ${st.name}: ${names.length ? names.join(', ') : '—'}`);
-    }
-    if (!lines.length) continue;
-    L.push(`*יום ${ui.DAYS[ui.dayOfWeek(d)]} ${dm(d)}*`, ...lines, '');
-  }
-  L.push('🔁 צריכים החלפה? מבקשים באפליקציה:', appLink('schedule/week/' + ws));
-  return L.join('\n');
-}
-
-export function openPublish(ctx, ws) {
-  const wk = weekDoc(ctx, ws) || {};
-  const D = buildData(ctx, ws);
-  const today = ui.todayISO();
-  let miss = 0;
-  for (const d of D.days) if (d >= today) for (const st of D.types) if (upcoming(d, st)) miss += Math.max(0, needOf(st, d) - (D.cell[d + '|' + st.id] || []).length);
-  const note = h('textarea', { rows: 2, placeholder: 'הודעה לצוות (לא חובה) · למשל: מוצ״ש עמוס, באים רעבים 🥟' });
-  note.value = wk.note || '';
-  const pre = h('pre', { class: 'sch-wa', dir: 'rtl' });
-  const upd = () => { pre.textContent = waText(ctx, ws, note.value.trim()); };
-  note.addEventListener('input', upd); upd();
-  const save = group => markPublished(ctx, ws, { group, note: note.value.trim() });
-  const m = modal({
-    title: wk.published ? '📲 שליחת הסידור' : '📣 פרסום הסידור',
-    body: h('div', { class: 'm-schedule sch-pub' },
-      miss ? h('div', { class: 'card warn sch-pub-warn' }, `⚠️ ${miss === 1 ? 'עוד מקום אחד חסר' : `עוד ${miss} מקומות חסרים`} בסידור. אפשר לפרסם עכשיו ולהשלים אחר כך.`) : h('div', { class: 'card good sch-pub-warn' }, '✓ כל המשמרות מאוישות. כל הכבוד!'),
-      h('label', { class: 'field' }, h('span', { class: 'field-label' }, 'הודעה לצוות'), note),
-      h('button', { class: 'li sch-menu-li sch-pub-each', onClick: () => { // the note goes into everyone's message; publishing waits for the first one sent
-        if (note.value.trim() !== (wk.note || '')) saveNote(ctx, ws, note.value.trim());
-        m.close(); openPersonal(ctx, ws);
-      } }, h('span', { class: 'li-emoji' }, '👤'), h('span', { class: 'li-main' }, h('span', { class: 'li-title' }, 'לשלוח לכל אחד את המשמרות שלו'), h('span', { class: 'li-sub' }, 'הודעה אישית בווצאפ, אחד אחד')), h('span', { 'aria-hidden': 'true' }, '‹')),
-      h('div', { class: 'sch-wa-k' }, 'או הסידור המלא לקבוצה. כך זה ייראה:'), pre),
-    actions: [
-      { label: wk.published ? 'עדכון בלבד' : 'פרסום', kind: 'primary', onClick: () => { save(false); ui.haptic(20); toast(wk.published ? 'עודכן ✓' : 'הסידור פורסם 🎉 כל הצוות רואה אותו', { kind: 'ok' }); } },
-      { label: 'שליחה לקבוצה בווצאפ', kind: 'wa', onClick: () => { save(true); ui.openWhatsApp('', pre.textContent); toast('הסידור פורסם ונשלח 🎉', { kind: 'ok' }); } },
-    ],
-  });
-}
-
-export function openMore(ctx, ws, paint) {
-  const pub = isPub(ctx, ws);
-  const items = [
-    ['👤', 'לשלוח לכל אחד את המשמרות שלו', 'הודעה אישית בווצאפ', () => openPersonal(ctx, ws)],
-    ['🕰️', 'סוגי המשמרות והשעות', 'שינוי שם ושעות, הוספה, מחיקה, כמה אנשים בכל יום', () => ctx.nav('schedule/types')],
-    ['📋', 'העתקה מהשבוע הקודם', 'אותם אנשים באותן משמרות (רק איפה שפנוי)', () => copyPrev(ctx, ws)],
-    ['📝', 'הערה לשבוע', 'מופיעה בראש הסידור ובהודעה לקבוצה', () => editNote(ctx, ws)],
-    ['🖨️', 'הדפסה לתלייה במטבח', '', () => { S.view = 'grid'; paint(); setTimeout(() => window.print(), 200); }],
-    ['🧹', 'ניקוי השבוע', 'מוחק את השיבוצים שעוד לא התחילו', () => clearWeek(ctx, ws)],
-    pub ? ['🙈', 'ביטול הפרסום', 'השבוע יחזור להיות טיוטה', () => { ctx.store.update('weeks', ws, { published: false }); toast('הסידור חזר לטיוטה'); }] : null,
-  ].filter(Boolean);
+export function openMore(ctx, ws) {
+  const D = buildData(ctx, ws), full = D.week.length > 0;
+  const groups = [
+    ['לספר לצוות', [
+      ['💬', 'לשלוח לכל אחד את המשמרות שלו', 'הודעה אישית בווצאפ', () => openPersonal(ctx, ws)],
+      full && ['🖼️', 'תמונה של השבוע לקבוצה', 'כל הסידור בתמונה אחת', () => openPublish(ctx, ws, { how: 'group' })],
+      full && ['🖨️', 'הדפסה לתלייה במטבח', 'דף אחד, גדול וברור', () => openPrint(ctx, ws)],
+      ['📝', 'הודעה לצוות על השבוע', (weekDoc(ctx, ws) || {}).note || 'מופיעה בראש הסידור ובכל מה ששולחים', () => editNote(ctx, ws)],
+    ]],
+    ['לבנות את השבוע', [
+      ['📋', 'העתקה מהשבוע הקודם', 'אותם אנשים באותן משמרות, רק איפה שפנוי', () => copyPrev(ctx, ws)],
+      ['🕰️', 'סוגי המשמרות והשעות', 'שמות, שעות, וכמה אנשים צריך בכל יום', () => ctx.nav('schedule/types')],
+    ]],
+    ['לחזור אחורה', [
+      full && ['🧹', 'ניקוי השבוע', 'מוריד את כל מי ששובץ למשמרות שעוד לא התחילו', () => clearWeek(ctx, ws)],
+      isPub(ctx, ws) && ['🙈', 'ביטול הפרסום', 'השבוע חוזר להיות טיוטה, והצוות לא רואה אותו', () => unpublish(ctx, ws)],
+    ]],
+  ];
   const m = modal({
     title: 'עוד פעולות',
-    body: h('div', { class: 'm-schedule list' }, items.map(([e, t, s, fn]) => h('button', { class: 'li sch-menu-li', onClick: () => { m.close(); fn(); } },
-      h('span', { class: 'li-emoji' }, e), h('div', { class: 'li-main' }, h('div', { class: 'li-title' }, t), s ? h('div', { class: 'li-sub' }, s) : null)))),
+    body: h('div', { class: 'm-schedule' }, groups.map(([title, items]) => { const l = items.filter(Boolean); return l.length ? [h('div', { class: 'pub-sec' }, title),
+      h('div', { class: 'list' }, l.map(([e, t, s, fn]) => h('button', { class: 'li sch-menu-li', onClick: () => { m.close(); fn(); } },
+        h('span', { class: 'li-emoji' }, e), h('span', { class: 'li-main pub-menu' }, h('span', { class: 'li-title' }, t), h('span', { class: 'li-sub' }, s)))))] : null; })),
   });
 }
 
-function copyPrev(ctx, ws) {
-  const prev = ui.addDays(ws, -7), today = ui.todayISO();
-  const D = buildData(ctx, ws);
-  const active = new Set(D.emps.map(e => e.id));
-  const src = ctx.store.list('assign').filter(a => a.date >= prev && a.date < ws && D.tById[a.shiftId] && active.has(a.empId));
-  const added = [];
-  for (const a of src) {
-    const date = ui.addDays(a.date, 7);
-    if (date < today || !upcoming(date, D.tById[a.shiftId])) continue;
-    if ((D.cell[date + '|' + a.shiftId] || []).length + added.filter(x => x.date === date && x.shiftId === a.shiftId).length >= needOf(D.tById[a.shiftId], date)) continue;
-    if (D.week.some(x => x.date === date && x.empId === a.empId) || added.some(x => x.date === date && x.empId === a.empId)) continue;
-    if ((((D.avail[a.empId] || {}).marks) || {})[date + '|' + a.shiftId] === 'no') continue;
-    added.push(assign(ctx, date, D.tById[a.shiftId], D.eById[a.empId]));
-  }
-  if (!added.length) { toast(src.length ? 'אין מה להעתיק, הכול כבר משובץ' : 'בשבוע הקודם לא היו שיבוצים'); return; }
-  toast(`${added.length === 1 ? 'הועתק שיבוץ אחד' : `הועתקו ${added.length} שיבוצים`} 📋`, { kind: 'ok', ms: 6000, action: 'ביטול', onAction: () => added.forEach(a => ctx.store.remove('assign', a.id)) });
+function unpublish(ctx, ws) {
+  ctx.store.update('weeks', ws, { published: false });
+  toast('הסידור חזר לטיוטה', { ms: 6000, action: 'ביטול', onAction: () => ctx.store.update('weeks', ws, { published: true }) });
 }
 async function clearWeek(ctx, ws) {
-  const today = ui.todayISO();
-  const D = buildData(ctx, ws);
-  const list = D.week.filter(a => upcoming(a.date, D.tById[a.shiftId]));
+  const D = buildData(ctx, ws), list = D.week.filter(a => upcoming(a.date, D.tById[a.shiftId]));
   if (!list.length) { toast('אין מה לנקות'); return; }
-  if (!(await confirmDialog(`למחוק ${ui.plural(list.length, 'שיבוץ אחד', 'שיבוצים')}${ws <= today ? ' מהמשמרת הבאה והלאה' : ''}?`, { danger: true, ok: 'ניקוי' }))) return;
+  const ask = `למחוק ${ui.plural(list.length, 'שיבוץ אחד', 'שיבוצים')}${ws <= ui.todayISO() ? ' מהמשמרת הבאה והלאה' : ''}?${isPub(ctx, ws) ? ' הסידור כבר פורסם, והצוות יראה את השינוי מיד.' : ''}`;
+  if (!(await confirmDialog(ask, { danger: true, ok: 'ניקוי' }))) return;
   const back = list.map(a => unassign(ctx, a));
   toast('השבוע נוקה', { ms: 6000, action: 'ביטול', onAction: () => back.forEach(r => reassign(ctx, r)) });
 }
 async function editNote(ctx, ws) {
-  const v = await ui.formDialog('הערה לשבוע', [{ key: 'note', label: 'הערה', type: 'textarea', value: (weekDoc(ctx, ws) || {}).note || '', placeholder: 'למשל: יום שישי סוגרים ב-15:00' }]);
-  if (!v) return;
+  const was = (weekDoc(ctx, ws) || {}).note || '';
+  const v = await ui.formDialog('הודעה לצוות', [{ key: 'note', label: 'מופיעה בראש הסידור ובכל מה ששולחים', type: 'textarea', value: was, placeholder: 'למשל: ביום שישי סוגרים ב-15:00' }]);
+  if (!v || v.note === was) return;
   saveNote(ctx, ws, v.note);
-  toast('נשמר ✓', { kind: 'ok' });
+  toast(v.note ? 'נשמר ✓' : 'ההודעה הוסרה', { kind: 'ok' });
 }

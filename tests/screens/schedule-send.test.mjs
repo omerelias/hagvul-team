@@ -28,7 +28,7 @@ const week = () => b.row('weeks', W);
 const done = async () => { await dana.page.locator('.modal-actions .btn.primary').last().click(); await dana.page.waitForSelector('.modal-back', { state: 'detached' }); };
 
 test('from publishing to a message each: only their own shifts, a missing number is asked for, the list remembers', async () => {
-  await nextWeek(); await dana.page.click('text=פרסום הסידור'); await dana.page.fill('.sch-pub textarea', 'מתחילים בזמן'); await dana.page.click('text=לשלוח לכל אחד את המשמרות שלו');
+  await nextWeek(); await dana.page.click('text=פרסום הסידור'); await dana.page.fill('.sch-pub textarea', 'מתחילים בזמן'); await dana.page.click('text=המשך לשליחה');
   await person('avi').waitFor(); assert.equal(await dana.page.locator('.sch-each-p').count(), 2, 'avi and noa; not me, and nobody without shifts');
   assert.ok(!(await until(week, 'the note')).published, 'still a draft until the first one goes out');
   await person('avi').locator('.sch-each-who').click(); assert.match(await person('avi').innerText(), /22:00-03:00/);
