@@ -31,7 +31,8 @@ before(async () => {
 });
 after(() => b.close());
 const go = async n => { for (let i = 0; i < 4 && await page.locator('.modal-back').count(); i++) { await page.keyboard.press('Escape'); await nap(250); } await dana.go('schedule'); const t = page.locator('.sch-today-chip'); if (await t.count()) await t.click(); for (let i = 0; i < n; i++) await page.click('.sch-arrow[aria-label="שבוע הבא"]'); };
-const open = async n => { await go(n); await page.locator('.sch-actions .btn').nth(1).click(); await page.waitForSelector('.modal'); };
+const publish = (p, ws) => p.evaluate(w => { hg.modules.schedule.openPublish(hg.ctx, w); }, ws); // (a week that is out has no such button, only the menu)
+const open = async n => { await go(n); await publish(page, W[n]); await page.waitForSelector('.modal'); };
 const more = async (n, text) => { await go(n); await page.click('.sch-more'); await page.click('text=' + text); };
 const main = () => page.locator('.modal-actions .btn.primary');
 const close = async () => { await page.locator('.modal-head .icon-btn').last().click(); await page.waitForSelector('.modal-back', { state: 'detached' }); };
@@ -62,7 +63,7 @@ test('after a change: who it touches, by name, and only they are the default', a
   await dana.app((hg, [id, d]) => hg.store.put('assign', { id, date: d, shiftId: 'sht-evening', empId: 'emp-avi2' }), [key(add(W[1], 4), 'evening', 'avi2'), add(W[1], 4)]);
   await dana.app((hg, id) => hg.store.remove('assign', id), key(add(W[1], 2), 'evening', 'noa'));
   await open(1); assert.equal(await page.locator('.pub-news').innerText(), '✏️ השתנה לאבי ל׳ ולנועה'); assert.match(await page.locator('.pub-opt.on').innerText(), /עדכון אישי לאבי ל׳ ולנועה/);
-  await main().click(); await page.waitForSelector('.sch-each'); await page.locator('.modal-back').last().waitFor(); await page.keyboard.press('Escape'); await gone();
+  await main().click(); await page.waitForSelector('.send-run'); await page.locator('.modal-back').last().waitFor(); await page.keyboard.press('Escape'); await gone();
 });
 test('the schedule changed while it was being sent: published, but nobody counts as told', async () => {
   await open(2); await page.click('[data-how=group]'); await picture(); await shareAs('wait'); await main().click(); await until(() => page.evaluate(() => !!window.__sent), 'the share sheet');
@@ -90,7 +91,7 @@ test('an empty week is not published: copy the last one, complete it, or take it
   const box = page.locator('.modal', { hasText: 'הועתקו 3' }); await box.waitFor(); assert.match(await box.innerText(), /שיבוץ אחד לא הועתק/);
   const count = async () => (await b.rows('assign')).filter(a => a.date >= W[4] && a.date <= add(W[4], 6)).length;
   await until(async () => (await count()) === 3, 'the copies'); await page.click('text=ביטול ההעתקה'); await until(async () => !(await count()), 'taken back'); await gone();
-  await more(4, 'העתקה מהשבוע הקודם'); await page.click('text=השלמת החסרים'); await page.waitForSelector('.sch-auto'); await page.keyboard.press('Escape'); await gone();
+  await more(4, 'העתקה מהשבוע הקודם'); await page.click('text=השלמת החסרים'); await page.waitForSelector('.tm-auto'); await page.keyboard.press('Escape'); await gone();
 });
 test('a colleague\'s change repaints the sheet and leaves what is being written alone', async () => {
   await open(4); const ta = page.locator('.pub textarea'); await ta.tap(); await ta.pressSequentially('חצי מש');
@@ -105,7 +106,7 @@ test('printing: one page with only the picture, and nothing of it stays behind',
   await close(); assert.equal(await page.locator('.pub-print').count(), 0); assert.equal(await page.evaluate(() => document.body.className.includes('pub-printing')), false);
 });
 test('a narrow phone: nothing wider than the screen, everything big enough for a thumb', async () => {
-  await settled(); const x = await b.phone('dana', { width: 360, height: 740, reducedMotion: 'reduce', colorScheme: 'dark' }); await x.go('schedule/week/' + W[1]); await x.page.locator('.sch-actions .btn').nth(1).click(); await x.page.click('.pub-miss'); await x.page.click('[data-how=group]'); await x.page.waitForSelector('.pub-pic.on');
+  await settled(); const x = await b.phone('dana', { width: 360, height: 740, reducedMotion: 'reduce', colorScheme: 'dark' }); await x.go('schedule/week/' + W[1]); await publish(x.page, W[1]); await x.page.click('.pub-miss'); await x.page.click('[data-how=group]'); await x.page.waitForSelector('.pub-pic.on');
   assert.deepEqual(await x.page.evaluate(() => { const m = document.querySelector('.modal-body'); return [m.scrollWidth <= m.clientWidth, document.documentElement.scrollWidth <= innerWidth, [...m.querySelectorAll('button')].filter(e => e.getBoundingClientRect().height < 42).map(e => e.className)]; }), [true, true, []]); await x.close();
 });
 test('no errors along the way', () => assert.deepEqual(b.problems, []));

@@ -14,7 +14,7 @@ const { h, mount, modal, toast } = ui;
 export const swapKind = (ctx, sw) => at(ctx.store.get('shiftTypes', sw.shiftId) || { id: sw.shiftId, name: 'משמרת', start: '', end: '' }, sw.date);
 const person = (ctx, id) => ctx.store.get('employees', id) || { id, name: 'מישהו מהצוות' };
 const LINK = () => appLink('schedule/swaps');
-export const swapAsk = (ctx, _D, sw) => `🔁 מי יכול להחליף אותי?\n${shiftLine(swapKind(ctx, sw), sw.date)}${sw.note ? `\n📝 ${sw.note}` : ''}\nלוקחים באפליקציה 🙏 ${LINK()}`;
+const swapAsk = (ctx, sw) => `🔁 מי יכול להחליף אותי?\n${shiftLine(swapKind(ctx, sw), sw.date)}${sw.note ? `\n📝 ${sw.note}` : ''}\nלוקחים באפליקציה 🙏 ${LINK()}`;
 
 // Who could take it: free that day, didn't say "can't", rested, right for the job. The least loaded first.
 export function freeFor(ctx, sw) {
@@ -97,7 +97,7 @@ export function openSwap(ctx, id, { declined = null } = {}) {
       const free = freeFor(ctx, sw);
       parts = [h('b', { class: 'mn-swap-t' }, 'מחפשים מי יחליף'),
         h('p', offline ? 'אין כרגע חיבור. הבקשה שמורה בטלפון ותופיע אצל הצוות כשהחיבור יחזור.' : 'הבקשה מופיעה באפליקציה אצל כל הצוות. הודעה בווצאפ מזרזת:'),
-        wa('group', 'לשלוח לקבוצה', '', swapAsk(ctx, null, sw)),
+        wa('group', 'לשלוח לקבוצה', '', swapAsk(ctx, sw)),
         free.length ? h('div', { class: 'mn-k' }, 'או לבקש ממישהו שפנוי באותו יום:') : null,
         free.length ? h('div', { class: 'list' }, (everyone ? free : free.slice(0, 4)).map(e => h('div', { class: 'mn-ask-row' }, smAvatar(e.name, e.color), h('b', { class: 'grow' }, e.name),
           wa('e' + e.id, 'לבקש', e.phone, `היי ${firstName(e.name)} 👋 אולי מתאים לך להחליף אותי?\n${line}${sw.note ? `\n📝 ${sw.note}` : ''}\nאם כן, לוקחים כאן: ${LINK()} 🙏`, 'ghost wa-o')))) : null,

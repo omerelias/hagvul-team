@@ -190,8 +190,6 @@ input.bad{border-color:var(--bad)}
 .quick-btn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:76px;padding:10px 4px 9px;border-radius:18px;background:var(--card);border:1px solid var(--line);box-shadow:var(--shadow);font:700 13px/1.2 var(--sans);color:var(--brown);text-align:center;transition:transform .1s}
 .quick-btn:active{transform:scale(.96)}
 .quick-emoji{font-size:26px;line-height:1;filter:drop-shadow(0 3px 5px rgba(90,52,23,.18))}
-.core-start-e{font-size:26px}
-.core-start p{margin-bottom:12px}
 .home-more{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:48px;margin:2px 0 12px;border-radius:999px;border:1.5px dashed var(--line-2);color:var(--brown-2);font-weight:700}
 .home-more-ar{display:inline-block;transform:rotate(90deg);font-size:20px;line-height:1;transition:transform .2s}
 .home-more.on .home-more-ar{transform:rotate(-90deg)}

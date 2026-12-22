@@ -1,5 +1,6 @@
 // What a manager does with a whole week, besides building it: tell the team (publish.js), print, copy, note, clear, take back.
 import * as ui from '../../ui/index.js';
+import { openAuto } from './auto.js';
 import { buildData, isPub, reassign, unassign, weekDoc } from './data.js';
 import { saveNote } from './knows.js';
 import { openPersonal } from './personal.js';
@@ -21,6 +22,7 @@ export function openMore(ctx, ws) {
       ['📝', 'הודעה לצוות על השבוע', (weekDoc(ctx, ws) || {}).note || 'מופיעה בראש הסידור ובכל מה ששולחים', () => editNote(ctx, ws)],
     ]],
     ['לבנות את השבוע', [
+      ui.addDays(ws, 6) >= ui.todayISO() && ['✨', 'שיבוץ אוטומטי', 'משלים מה שחסר, או בונה מחדש', () => openAuto(ctx, ws)],
       ['📋', 'העתקה מהשבוע הקודם', 'אותם אנשים באותן משמרות, רק איפה שפנוי', () => copyPrev(ctx, ws)],
       ['🕰️', 'סוגי המשמרות והשעות', 'שמות, שעות, וכמה אנשים צריך בכל יום', () => ctx.nav('schedule/types')],
     ]],

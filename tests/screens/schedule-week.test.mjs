@@ -65,7 +65,7 @@ test('the view is remembered, also after closing the app', async () => {
 });
 test('the line on top: draft, on its way, changed by name, everybody knows, over', async () => {
   await goWeek(dana, 1); assert.match(await stat(dana).innerText(), /טיוטה\s+חסרים \d+/); assert.equal(await stat(dana).locator('.wk-auto').count(), 1);
-  await stat(dana).getByText('פרסום').click(); await dana.page.locator('.modal-actions .btn.primary').first().click(); await dana.page.locator('.wk-stat.waiting', { hasText: 'פורסם' }).getByText('לשלוח לצוות').waitFor();
+  await stat(dana).getByText('פרסום').click(); await dana.page.click('[data-how=app]'); await dana.page.locator('.modal-actions .btn.primary').click(); await dana.page.locator('.wk-stat.waiting', { hasText: 'פורסם' }).getByText('לשלוח לצוות').waitFor();
   const told = ids => dana.app((hg, [ws, ids]) => { const by = {}, order = hg.store.list('shiftTypes').reduce((o, t) => ({ ...o, [t.id]: t }), {}); for (const a of hg.store.list('assign')) if (a.date >= ws && a.date <= hg.ui.addDays(ws, 6)) (by[a.empId] ||= []).push(a); const patch = {}; for (const id of ids) patch['told_' + id] = (by[id] || []).sort((x, y) => x.date.localeCompare(y.date)).map(a => { const t = order[a.shiftId], d = hg.ui.dayOfWeek(a.date); return `${d}${a.shiftId}@${t['h' + d] || `${t.start}-${t.end}`}`; }).join(',') + '~' + new Date().toISOString() + '~'; hg.store.update('weeks', ws, patch); }, [NEXT, ids]);
   await told(['emp-avi', 'emp-noa1']); await dana.page.locator('.wk-stat.waiting', { hasText: '2 מתוך 5 יודעים' }).getByText('להמשיך לשלוח').waitFor();
   await told(['emp-noa2', 'emp-tal', 'emp-yossi']); await dana.page.locator('.wk-stat.known', { hasText: 'כולם יודעים' }).waitFor();

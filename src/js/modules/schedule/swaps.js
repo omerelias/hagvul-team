@@ -6,7 +6,6 @@ import { hrsEl, withC } from './parts.js';
 import { openSwap } from './swap-sheet.js';
 import { at, dm, firstName, shiftEmoji } from './time.js';
 
-export { swapAsk } from './swap-sheet.js';
 const { h, toast, confirmDialog, section, card, empty, pill } = ui;
 
 export function requestSwap(ctx, a, note) {

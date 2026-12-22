@@ -27,6 +27,8 @@ export const maxOf = e => { const v = e && e.maxShifts; if (v === '' || v == nul
 export const assignKey = (date, shiftId, empId) => `${date}_${shiftId}_${empId}`;
 export const weekDoc = (ctx, ws) => ctx.store.get('weeks', ws);
 export const isPub = (ctx, ws) => !!(weekDoc(ctx, ws) || {}).published;
+// did the team ever get a schedule from here? Until then the start card on the home screen leads the way
+export const everPublished = ctx => ctx.store.list('weeks').some(w => w.published || w.publishedAt);
 export const canSee = (ctx, ws) => ctx.isManager() || isPub(ctx, ws);
 export const liveSwap = s => s.status === 'open' || s.status === 'taken';
 // a swap is still relevant while its shift has not ended

@@ -2,11 +2,11 @@
 import * as ui from '../../ui/index.js';
 import { maxOf } from './data.js';
 import { hoursOf, standing, weekShifts } from './knows.js';
-import { hrsEl, smAvatar, withC } from './parts.js';
+import { hrsEl, withC } from './parts.js';
 import { openPersonal } from './personal.js';
 import { openPicker } from './shift-sheets.js';
 import { dm, fmtH, interval, shiftEmoji } from './time.js';
-import { shortNames } from './week-grid.js';
+import { shortNames } from './parts.js';
 
 const { h, plural } = ui;
 const open = new Set(); // whose shifts are unfolded; survives a repaint

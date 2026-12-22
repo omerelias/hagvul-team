@@ -1,7 +1,7 @@
 // The whole week on one screen: a row for every day, the kinds of shifts across.
 import * as ui from '../../ui/index.js';
 import { S, needOf } from './data.js';
-import { hrsEl, withC } from './parts.js';
+import { hrsEl, shortNames, withC } from './parts.js';
 import { openPicker, openShiftSheet } from './shift-sheets.js';
 import { at, dm, firstName, hoursIn, interval, shiftEmoji, upcoming } from './time.js';
 
@@ -11,17 +11,6 @@ const { h } = ui;
 export const holes = (D, d, st) => (upcoming(d, st) ? Math.max(0, needOf(st, d) - (D.cell[d + '|' + st.id] || []).length) : 0);
 export const missText = n => (n === 1 ? 'חסר 1' : `חסרים ${n}`);
 
-// {id: name}: first names; two people with the same one also get a letter of the family name, or all of it
-export function shortNames(D) {
-  const out = {}, same = {}, inWeek = new Set(D.week.map(a => a.empId));
-  const list = D.all.filter(e => D.activeIds.has(e.id) || inWeek.has(e.id));
-  const letter = e => { const w = String(e.name || '').trim().split(/\s+/); return w.length > 1 ? `${w[0]} ${w[w.length - 1][0]}׳` : w[0] || '?'; };
-  const group = f => { const m = {}; for (const e of list) (m[f(e)] ||= []).push(e); return m; };
-  const byLetter = group(letter);
-  Object.assign(same, group(e => firstName(e.name)));
-  for (const e of list) out[e.id] = same[firstName(e.name)].length < 2 ? firstName(e.name) : byLetter[letter(e)].length < 2 ? letter(e) : e.name;
-  return out;
-}
 // someone who was just added (by hand or by the scheduler) pops in, one after the other
 export function popIn(el, a) {
   const t = S.recent.get(a.id);

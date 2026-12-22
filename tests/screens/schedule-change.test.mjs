@@ -36,7 +36,7 @@ const close = async p => { while (await p.page.locator('.modal-back:not(.out)').
 // by the module's own function, so these tests don't depend on how the week is drawn
 const open = async (p, date, kind) => {
   await close(p); await p.go('schedule/week/' + date);
-  const day = p.page.locator('.sch-day'); if (await day.count()) await day.nth(new Date(date + 'T12:00').getDay()).click();
+  await p.page.click('[data-view=day]'); await p.page.locator('.sch-day').nth(new Date(date + 'T12:00').getDay()).click();
   await p.page.locator('.sch-shift', { has: p.page.locator('.sch-shift-name', { hasText: kind }) }).click(); await p.page.waitForSelector('.sch-picker, .sch-sheet');
 };
 const inside = (p, emp) => p.page.locator(`.ch-in[data-emp="emp-${emp}"]`);
@@ -115,9 +115,9 @@ test('staff: who is with me, the note, the calendar, and asking for a swap', asy
   await open(maya, THU, 'לילה'); let t = await sheet(maya).innerText(); assert.match(t, /22:00–03:00[\s\S]*המשמרת שלך[\s\S]*באים עם סינר[\s\S]*מי איתך/); assert.ok(await maya.page.locator('text=הוספה ליומן').count());
   await maya.page.fill('.sch-swap-box textarea', 'יש לי'); await dana.app((hg, [i, d]) => hg.store.put('assign', { id: i, date: d, shiftId: 'sht-night', empId: 'emp-noa' }), [key(THU, 'night', 'noa'), THU]);
   await until(() => maya.app((hg, i) => !!hg.store.get('assign', i), key(THU, 'night', 'noa')), 'noa joins'); await nap(200); assert.equal(await maya.page.inputValue('.sch-swap-box textarea'), 'יש לי', 'what was typed stays');
-  await maya.page.fill('.sch-swap-box textarea', 'יש לי חתונה'); await maya.page.click('text=לא מסתדר לי, לבקש החלפה'); await maya.page.locator('text=הבקשה שלך אצל כל הצוות').waitFor();
+  await maya.page.fill('.sch-swap-box textarea', 'יש לי חתונה'); await maya.page.click('text=לא מסתדר לי, לבקש החלפה'); await maya.page.locator('.modal', { hasText: 'מחפשים מי יחליף' }).waitFor(); assert.equal(await maya.page.locator('.modal-back:not(.out)').count(), 1, 'one sheet, not two');
   const sw = await until(async () => (await b.rows('swaps')).find(s => s.note === 'יש לי חתונה'), 'the request');
-  await maya.page.locator('.ch-mate', { hasText: 'נועה' }).getByText('ווצאפ').click(); assert.match((await maya.opened()).pop(), /972524445566/);
+  await open(maya, THU, 'לילה'); await maya.page.locator('text=הבקשה שלך אצל כל הצוות').waitFor(); await maya.page.locator('.ch-mate', { hasText: 'נועה' }).getByText('ווצאפ').click(); assert.match((await maya.opened()).pop(), /972524445566/);
   await until(() => dana.app((hg, i) => !!hg.store.get('swaps', i), sw.id), 'the request on the other phone');
   await dana.app((hg, i) => hg.store.update('swaps', i, { status: 'taken', toEmp: 'emp-tal' }), sw.id); await maya.page.locator('text=נמצאה החלפה: טל').waitFor();
   await maya.page.locator('.modal >> text=ביטול הבקשה').click(); await until(async () => (await b.row('swaps', sw.id)).status === 'cancelled', 'cancelled'); await maya.page.waitForSelector('.sch-swap-box textarea');

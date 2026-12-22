@@ -2,6 +2,7 @@
 import * as ui from '../../ui/index.js';
 import { isPub } from './data.js';
 import { weekShifts } from './knows.js';
+import { andList } from './parts.js';
 import { bakeryToday, dm, firstName, shiftEmoji } from './time.js';
 
 export const myShifts = (ctx, ws) => weekShifts(ctx, ws)[(ctx.me() || {}).id] || [];
@@ -10,8 +11,6 @@ export function mates(ctx, date, shiftId) {
   const me = (ctx.me() || {}).id, there = new Set(ctx.store.list('assign').filter(a => a.date === date && a.shiftId === shiftId).map(a => a.empId));
   return ctx.employees().filter(e => e.id !== me && there.has(e.id));
 }
-// "יוסי, נועה ומאיה"
-export const andList = names => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} ו${/^[א-ת]/.test(names[names.length - 1]) ? '' : '-'}${names[names.length - 1]}`);
 export const withWhom = (ctx, date, shiftId) => andList(mates(ctx, date, shiftId).map(e => firstName(e.name)));
 // "☀️ בוקר, יום ראשון 27.12, 06:00-14:00" for messages (a plain hyphen keeps the order inside Hebrew text)
 export const shiftLine = (st, date) => `${shiftEmoji(st)} ${st.name}, יום ${ui.DAYS[ui.dayOfWeek(date)]} ${dm(date)}, ${st.start}-${st.end}`;

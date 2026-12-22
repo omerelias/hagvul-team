@@ -2,9 +2,9 @@
 // Whatever else is waiting stands under it as short lines; when nothing is waiting there is no card.
 import * as ui from '../../ui/index.js';
 import { openAuto } from './auto.js';
-import { S, buildData, getTypes, isPub, maxOf, needOf, weekDoc } from './data.js';
+import { S, buildData, everPublished, getTypes, isPub, maxOf, needOf, weekDoc } from './data.js';
 import { weekStatus } from './knows.js';
-import { navThen } from './parts.js';
+import { navThen, toNames } from './parts.js';
 import { openPersonal } from './personal.js';
 import { firstName, interval, upcoming } from './time.js';
 import { openPublish } from './week-actions.js';
@@ -24,8 +24,6 @@ function look(ctx, ws) {
   }
   return { ws, need, put, holes, missing: holes.reduce((s, x) => s + x.n, 0) };
 }
-// "לאבי, לנועה ולטל"
-const toNames = l => { const n = l.slice(0, 3).map(r => 'ל' + firstName(r.e.name)), more = l.length - n.length; return more ? `${n.join(', ')} ועוד ${more}` : n.length > 1 ? `${n.slice(0, -1).join(', ')} ו${n[n.length - 1]}` : n[0]; };
 const toWeek = (ctx, ws, then) => navThen(ctx, 'schedule/week/' + ws, then || (() => {}));
 
 // A published week: who has not heard yet, or knows something that is no longer true.
@@ -36,7 +34,7 @@ function untold(ctx, ws, label) {
   if (!wait.length) return null;
   const moved = wait.filter(r => r.state === 'changed'), rest = wait.length - moved.length;
   const others = !rest ? '' : wait.every(r => r.state !== 'new') ? 'יש הערה חדשה לשבוע' : rest === 1 ? 'אחד עוד לא קיבל' : `${rest} עוד לא קיבלו`;
-  return { emoji: '📲', t: moved.length ? `השתנה ${toNames(moved)}` : others,
+  return { emoji: '📲', t: moved.length ? `השתנה ${toNames(buildData(ctx, ws), moved, 3)}` : others,
     s: moved.length ? `${rest ? others + ' · ' : ''}${label}, כדאי לעדכן` : `${label} פורסם, נשאר לשלוח`, b: moved.length ? 'לשלוח עדכון' : 'לשלוח', go: () => openPersonal(ctx, ws, { only: wait.map(r => r.e.id) }) };
 }
 // This week is out and has empty places: the nearest first.
@@ -65,7 +63,7 @@ function making(ctx, L, label, { copy }) {
 
 export function managerCard(ctx) {
   // until a first week was published, the start card of the home screen leads the way
-  if (!getTypes(ctx).length || !ctx.store.list('weeks').some(w => w.published || w.publishedAt)) return null;
+  if (!getTypes(ctx).length || !everPublished(ctx)) return null;
   const cur = ui.weekStart(), nextWs = ui.addDays(cur, 7), dow = ui.dayOfWeek(ui.todayISO());
   const now = look(ctx, cur), next = look(ctx, nextWs), todo = [];
   todo.push(untold(ctx, cur, 'השבוע'));

@@ -7,7 +7,7 @@ import { hrsEl, weekNav, withC } from './parts.js';
 import { openShiftSheet } from './shift-sheets.js';
 import { at, bakeryToday, dm, firstName, hoursIn, shiftEmoji, weekDays } from './time.js';
 
-const { h, mount, toast, avatar, card, empty, pill } = ui;
+const { h, mount, toast, avatar, empty, pill } = ui;
 
 // Edits that weren't handed in yet are kept per week and person, also on the phone itself: moving between weeks,
 // closing the app or getting a new version never loses them. They belong to whoever wrote them, so the key ends

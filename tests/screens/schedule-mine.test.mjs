@@ -41,7 +41,7 @@ test('my shifts: when, with whom, the days off, the note; a week in the making s
   assert.match(await yossi.text('.mn-card'), /ימים חופשיים: שני, רביעי, שישי ושבת/); assert.match(await yossi.text('.mn-card'), /3 משמרות · 21 שעות/);
   await yossi.page.getByText('מגיעים רבע שעה לפני').waitFor();
   await row(yossi, D(0)).locator('.mn-row-main').click(); await yossi.page.locator('.modal .li', { hasText: 'מאיה' }).waitFor(); await close(yossi);
-  await mine(yossi, W[2]); await yossi.page.getByText('הסידור עוד בתנור').waitFor(); assert.equal(await row(yossi, add(W[2], 1)).count(), 0);
+  await mine(yossi, W[2]); await yossi.page.getByText('הסידור עוד לא פורסם').waitFor(); assert.equal(await row(yossi, add(W[2], 1)).count(), 0);
   await mine(maya, W[1]); assert.equal(await maya.page.locator('.mn-row').count(), 1);
 });
 

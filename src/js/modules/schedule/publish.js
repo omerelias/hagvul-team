@@ -4,21 +4,13 @@ import { openAuto } from './auto.js';
 import { buildData, isPub, weekDoc } from './data.js';
 import { groupText, livePicture, canShare, saveFile, sharesFiles, snapshot } from './group.js';
 import { markPublished, saveNote, weekStatus } from './knows.js';
-import { withC } from './parts.js';
+import { toNames, withC } from './parts.js';
 import { openPersonal } from './personal.js';
-import { shortNames } from './picture.js';
 import { openPicker } from './shift-sheets.js';
 import { dm, plural, shiftEmoji, weekLabel } from './time.js';
 import { canCopy, copyPrev, missing } from './week-copy.js';
 
 const { h, mount, toast, modal } = ui;
-
-// "לאבי, לנועה ולטל", at most four by name
-export function toNames(ctx, rows, pre = 'ל') {
-  const names = shortNames(ctx), l = rows.map(r => pre + (names[r.e.id] || r.e.name)), more = l.length > 4 ? l.length - 3 : 0;
-  if (more) return `${l.slice(0, 3).join(', ')} ועוד ${more}`;
-  return l.length > 1 ? `${l.slice(0, -1).join(', ')} ו${l[l.length - 1]}` : l[0] || '';
-}
 
 function openEmpty(ctx, ws) {
   const alone = ctx.employees().length < 2, last = ui.addDays(ws, 6) < ui.todayISO();
@@ -67,8 +59,8 @@ export function openPublish(ctx, ws, { how: first } = {}) {
       holes ? h('div', { class: 'pub-holes' }, D.days.filter(d => miss.some(x => x.date === d)).map(d => h('div', { class: 'pub-hole-day' },
         h('span', { class: 'pub-hole-d' }, ui.DAYS[ui.dayOfWeek(d)], ' ', h('span', { class: 'num' }, dm(d))),
         h('div', { class: 'pub-hole-s' }, miss.filter(x => x.date === d).map(x => withC(h('button', { class: 'pub-hole', onClick: () => { keepNote(); m.close(); openPicker(ctx, d, x.st); } }, `${shiftEmoji(x.st)} ${x.st.name}`, h('b', { class: 'num' }, x.n === 1 ? 'חסר 1' : `חסרים ${x.n}`)), x.st.color)))))) : null,
-      s.published && diff.length ? h('div', { class: 'pub-news' }, `✏️ השתנה ${toNames(ctx, diff)}`) : null,
-      s.published && s.heard && fresh.length ? h('div', { class: 'pub-news soft' }, `עוד לא נשלח ${toNames(ctx, fresh)}`) : null,
+      s.published && diff.length ? h('div', { class: 'pub-news' }, `✏️ השתנה ${toNames(D, diff)}`) : null,
+      s.published && s.heard && fresh.length ? h('div', { class: 'pub-news soft' }, `עוד לא נשלח ${toNames(D, fresh)}`) : null,
       s.published && s.total && !s.waiting.length && !s.over ? h('div', { class: 'pub-news ok' }, '✓ כולם כבר מעודכנים') : null,
       s.over ? h('div', { class: 'pub-news soft' }, 'השבוע הזה כבר נגמר') : null);
   };
@@ -79,7 +71,7 @@ export function openPublish(ctx, ws, { how: first } = {}) {
       h('span', { class: 'pub-opt-e' }, emoji), h('span', { class: 'pub-opt-m' }, h('b', title, tag ? h('span', { class: 'pub-tag' }, tag) : null), h('small', sub)), h('span', { class: 'pub-dot', 'aria-hidden': 'true' }));
     const had = opts.contains(document.activeElement);
     mount(opts,
-      only ? opt('each', '💬', `עדכון אישי ${toNames(ctx, rows)}`, 'רק למי שעוד לא יודע, בווצאפ', 'מומלץ')
+      only ? opt('each', '💬', `עדכון אישי ${toNames(buildData(ctx, ws), rows)}`, 'רק למי שעוד לא יודע, בווצאפ', 'מומלץ')
         : opt('each', '💬', 'הודעה אישית לכל אחד', 'בווצאפ, עם המשמרות של כל אחד', s.waiting.length ? 'מומלץ' : null),
       opt('group', '🖼️', 'תמונה לקבוצה', 'כל השבוע בתמונה אחת, לקבוצת הווצאפ'),
       opt('app', '📱', 'רק באפליקציה', pub ? 'שומרים את ההודעה, בלי לשלוח כלום' : 'הצוות יראה כשייכנס. בלי לשלוח כלום'));

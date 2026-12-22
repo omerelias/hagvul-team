@@ -78,7 +78,7 @@ test('a contact from WhatsApp instead of a number: without the personal link', a
   assert.match(await last(), /wa\.me\/\?text=היי טל/); assert.doesNotMatch(await last(), /#j=|קוד/); await yes(); await dana.page.getByText('כולם יודעים').waitFor(); await close();
 });
 test('nobody is on the week yet: says so, with a way on', async () => {
-  await sheet(dana, W[3]); await dana.page.getByText('עוד לא משובץ').waitFor(); await dana.page.locator('.send-empty').getByText('שיבוץ אוטומטי').click(); await dana.page.waitForSelector('.sch-auto'); await dana.page.locator('.modal-head .icon-btn').last().click();
+  await sheet(dana, W[3]); await dana.page.getByText('עוד לא משובץ').waitFor(); await dana.page.locator('.send-empty').getByText('שיבוץ אוטומטי').click(); await dana.page.waitForSelector('.tm-auto'); await dana.page.locator('.modal-head .icon-btn').last().click();
 });
 test('a narrow phone: nothing wider than the screen, and every button is big enough', async () => {
   const x = await b.phone('dana', { width: 360, height: 740, reducedMotion: 'reduce' }); await sheet(x, W[1]); await x.page.click('.send-fold'); await nap(200);

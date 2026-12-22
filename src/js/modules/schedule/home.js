@@ -1,7 +1,7 @@
 // The schedule outside its own screen: the home cards, and what other modules ask (who works on a day, my next shift).
 import * as ui from '../../ui/index.js';
 import { noLimits } from './avail.js';
-import { S, canSee, getTypes, isPub, liveSwap, maxOf, needOf, swapAhead } from './data.js';
+import { S, canSee, everPublished, getTypes, isPub, liveSwap, maxOf, needOf, swapAhead } from './data.js';
 import { managerCard } from './home-manager.js';
 import { withWhom } from './mates.js';
 import { myWeekCard } from './mine.js';
@@ -62,7 +62,7 @@ function nextShiftCard(ctx, nx) {
   };
   tick();
   const t = setInterval(() => { if (!cd.isConnected) { clearInterval(t); return; } tick(); }, 30000);
-  const el = h('div', { class: 'card m-schedule sch-next' + (nx.live ? ' live' : ''), role: 'button', onClick: () => { S.ws = ui.weekStart(nx.date); S.day = ui.dayOfWeek(nx.date); S.view = 'day'; ctx.nav('schedule'); } },
+  const el = h('div', { class: 'card m-schedule sch-next' + (nx.live ? ' live' : ''), role: 'button', onClick: () => { S.ws = ui.weekStart(nx.date); S.day = ui.dayOfWeek(nx.date); S.view = ctx.isManager() ? 'day' : 'mine'; ctx.nav('schedule'); } },
     h('div', { class: 'sch-next-k' }, nx.live ? h('span', { class: 'sch-live' }, 'המשמרת שלך') : 'המשמרת הבאה שלך', !isPub(ctx, ui.weekStart(nx.date)) ? pill('טיוטה', 'warn') : null, h('span', { class: 'grow' }), cd),
     h('div', { class: 'sch-next-row' },
       h('div', { class: 'sch-next-emoji' }, shiftEmoji(st)),
@@ -80,13 +80,13 @@ function todayCard(ctx) {
   const types = getTypes(ctx);
   if (!types.length) return null;
   const meId = (ctx.me() || {}).id;
-  const mgr = ctx.isManager();
+  const mgr = ctx.isManager(), begun = everPublished(ctx);
   const rows = [];
   if (canSee(ctx, ui.weekStart(y))) for (const r of shiftsOn(ctx, y)) { const [, e] = interval(y, r.shift); if (e > now && r.emps.length) rows.push({ ...r, date: y, live: true, from: 'מאתמול' }); }
   if (canSee(ctx, ui.weekStart(today))) for (const r of shiftsOn(ctx, today)) {
     const [s, e] = interval(today, r.shift), live = now >= s && now < e;
     // an empty shift is news only for a manager, and only while it is running or still ahead
-    if (!r.emps.length && !(mgr && e > now && needOf(r.shift, today))) continue;
+    if (!r.emps.length && !(mgr && begun && e > now && needOf(r.shift, today))) continue;
     rows.push({ ...r, date: today, live, past: e <= now });
   }
   if (!rows.length) return null;
@@ -116,7 +116,7 @@ function swapsCard(ctx) {
 
 function availNudge(ctx) {
   const me = ctx.me();
-  if (!me || maxOf(me) === 0 || !getTypes(ctx).length) return null;
+  if (!me || maxOf(me) === 0 || !getTypes(ctx).length || (ctx.isManager() && !everPublished(ctx))) return null;
   const dow = ui.dayOfWeek(ui.todayISO());
   if (dow < 3) return null; // remind from Wednesday
   const nextWs = ui.addDays(ui.weekStart(), 7);

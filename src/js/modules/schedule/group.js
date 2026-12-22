@@ -2,12 +2,12 @@
 import * as ui from '../../ui/index.js';
 import { buildData, weekDoc } from './data.js';
 import { markOf, weekShifts } from './knows.js';
-import { appLink } from './parts.js';
-import { shortNames, weekPicture } from './picture.js';
+import { appLink, shortNames } from './parts.js';
+import { weekPicture } from './picture.js';
 import { dm, hoursText, shiftEmoji, weekLabel } from './time.js';
 
 export function groupText(ctx, ws, note) {
-  const D = buildData(ctx, ws), names = shortNames(ctx), wl = weekLabel(ws);
+  const D = buildData(ctx, ws), names = shortNames(D), wl = weekLabel(ws);
   const bakery = (ctx.CONFIG && ctx.CONFIG.BAKERY) || 'מאפיית הגבול';
   const L = [`🥖 *${bakery} · סידור עבודה*`, `🗓️ ${wl ? wl + ' · ' : ''}${dm(ws)}-${dm(D.days[6])}`, ''];
   if (note) L.push(`📝 ${note}`, '');

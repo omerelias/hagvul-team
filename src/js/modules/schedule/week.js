@@ -2,16 +2,16 @@
 // my shifts (mine.js), one day (week-day.js), the whole table (week-grid.js), by person (week-people.js).
 import * as ui from '../../ui/index.js';
 import { openAuto } from './auto.js';
-import { S, buildData, isPub, weekDoc } from './data.js';
+import { S, buildData, weekDoc } from './data.js';
 import { weekStatus } from './knows.js';
 import { viewMine } from './mine.js';
-import { weekNav } from './parts.js';
+import { toNames, weekNav } from './parts.js';
 import { openPersonal } from './personal.js';
 import { bakeryToday } from './time.js';
 import { createDefaults, editType } from './types.js';
 import { openMore, openPublish } from './week-actions.js';
 import { dayView } from './week-day.js';
-import { gridView, holes, missText, shortNames } from './week-grid.js';
+import { gridView, holes, missText } from './week-grid.js';
 import { peopleView } from './week-people.js';
 
 const { h, empty, plural } = ui;
@@ -31,17 +31,7 @@ export function viewWeek(el, ctx, paint) {
       : empty('🕰️', 'המשמרות עוד לא הוגדרו. בקרוב הסידור יופיע כאן!'));
     return;
   }
-  if (!mgr && !pub) {
-    const nextPub = isPub(ctx, ui.addDays(ws, 7));
-    el.append(h('div', { class: 'card framed sch-oven' },
-      h('div', { class: 'sch-oven-emoji' }, '🔥'),
-      h('h3', 'הסידור עוד לא פורסם'),
-      h('p', { class: 'muted' }, 'הוא עוד בתנור. ברגע שיצא, הוא יופיע כאן ותקבלו הודעה.'),
-      h('div', { class: 'row wrap sch-oven-acts' },
-        h('button', { class: 'btn primary', onClick: () => ctx.nav('schedule/avail') }, '✋ להגשת אילוצים'),
-        nextPub ? h('button', { class: 'btn ghost', onClick: () => go(1) }, 'לשבוע הבא ›') : null)));
-    return;
-  }
+  if (!mgr && !pub) { viewMine(el, ctx, paint); return; } // says so, and shows what is already out in other weeks
 
   if (mgr) el.append(statusLine(ctx, D, pub));
   if (wk.note) el.append(h('div', { class: 'sch-banner note wk-note' }, h('span', { 'aria-hidden': 'true' }, '📝'), h('span', wk.note)));
@@ -51,7 +41,7 @@ export function viewWeek(el, ctx, paint) {
       class: id === view ? 'on' : '', role: 'tab', 'aria-selected': id === view ? 'true' : 'false', dataset: { view: id },
       onClick: () => { S.view = id; localStorage.setItem('hg:sch:view', id); paint(); },
     }, label))),
-    mgr ? h('button', { class: 'sch-more wk-more', 'aria-label': 'עוד פעולות', onClick: () => openMore(ctx, ws, paint) }, '⋯') : null));
+    mgr ? h('button', { class: 'sch-more wk-more', 'aria-label': 'עוד פעולות', onClick: () => openMore(ctx, ws) }, '⋯') : null));
 
   // a week that was just turned to slides in from its side (the day view does it for its own list)
   const box = h('div', { class: 'wk-view wk-v-' + view + (view !== 'day' && S.swipe ? (S.swipe > 0 ? ' in-next' : ' in-prev') : '') });
@@ -66,13 +56,6 @@ function viewsFor(ctx, D) {
   const me = (ctx.me() || {}).id, mine = ['mine', 'שלי'], both = [['day', 'יום'], ['grid', 'שבוע']];
   if (!ctx.isManager()) return [mine, ...both];
   return [...both, ['people', 'עובדים'], ...(S.view === 'mine' || D.week.some(a => a.empId === me) ? [mine] : [])];
-}
-
-const andList = l => (l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} ו${l[l.length - 1]}`);
-// "השתנה לאבי, לנועה ולעוד 3": who has to hear, by name
-function changedText(rows, names) {
-  const who = rows.map(r => 'ל' + (names[r.e.id] || r.e.name));
-  return 'השתנה ' + andList(who.length > 3 ? [...who.slice(0, 2), `לעוד ${who.length - 2}`] : who);
 }
 
 // Where the week stands, and the one thing to do next.
@@ -91,7 +74,7 @@ function statusLine(ctx, D, pub) {
     act = [auto, D.week.length ? btn('פרסום', 'primary', () => openPublish(ctx, ws)) : null];
   } else if (s.changed.length) {
     const moved = s.changed.filter(r => r.state === 'changed');
-    st = 'changed'; title = moved.length ? changedText(moved, shortNames(D)) : 'ההערה לשבוע חדשה'; sub = heard; below = auto;
+    st = 'changed'; title = moved.length ? 'השתנה ' + toNames(D, moved, 3) : 'ההערה לשבוע חדשה'; sub = heard; below = auto;
     act = btn('לעדכן', 'wa', () => openPersonal(ctx, ws, { only: s.changed.map(r => r.e.id) }));
   } else if (s.waiting.length) {
     st = 'waiting'; title = 'פורסם'; below = auto;

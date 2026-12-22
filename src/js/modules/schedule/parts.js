@@ -1,7 +1,7 @@
 // Small pieces of screen that several schedule files share.
 import * as ui from '../../ui/index.js';
 import { PALETTE } from './data.js';
-import { crosses, rangeLabel, weekLabel } from './time.js';
+import { crosses, firstName, rangeLabel, weekLabel } from './time.js';
 
 const { h, avatar } = ui;
 
@@ -28,4 +28,24 @@ export function weekNav(ws, label, onPrev, onNext, onToday, extra) {
       h('div', { class: 'sch-wk-sub' }, weekLabel(ws) ? h('span', null, weekLabel(ws)) : null, extra || null,
         ws !== cur && onToday ? h('button', { class: 'chip sch-today-chip', onClick: onToday }, 'השבוע') : null)),
     h('button', { class: 'sch-arrow', 'aria-label': 'שבוע הבא', onClick: onNext }, '‹'));
+}
+
+// ---------- people in words ----------
+// {id: name}: first names; two people with the same one also get a letter of the family name, or all of it
+export function shortNames(D) {
+  const out = {}, same = {}, inWeek = new Set(D.week.map(a => a.empId));
+  const list = D.all.filter(e => D.activeIds.has(e.id) || inWeek.has(e.id));
+  const letter = e => { const w = String(e.name || '').trim().split(/\s+/); return w.length > 1 ? `${w[0]} ${w[w.length - 1][0]}׳` : w[0] || '?'; };
+  const group = f => { const m = {}; for (const e of list) (m[f(e)] ||= []).push(e); return m; };
+  const byLetter = group(letter);
+  Object.assign(same, group(e => firstName(e.name)));
+  for (const e of list) out[e.id] = same[firstName(e.name)].length < 2 ? firstName(e.name) : byLetter[letter(e)].length < 2 ? letter(e) : e.name;
+  return out;
+}
+// "יוסי, נועה ומאיה"
+export const andList = l => (l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} ו${/^[א-ת]/.test(l[l.length - 1]) ? '' : '-'}${l[l.length - 1]}`);
+// "לאבי, לנועה ולטל", or with more than `max` of them "לאבי, לנועה ועוד 3". rows = [{e}], D = buildData()
+export function toNames(D, rows, max = 4) {
+  const n = shortNames(D), l = rows.map(r => 'ל' + (n[r.e.id] || r.e.name));
+  return l.length > max ? `${l.slice(0, max - 1).join(', ')} ועוד ${l.length - max + 1}` : andList(l);
 }

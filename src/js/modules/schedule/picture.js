@@ -2,21 +2,14 @@
 // Days go down, kinds of shifts across. It only says who works when: no counters, and a missing person is just an empty place.
 import * as ui from '../../ui/index.js';
 import { buildData, needOf, weekDoc } from './data.js';
-import { at, dm, firstName, hoursIn, shiftEmoji } from './time.js';
+import { shortNames } from './parts.js';
+import { at, dm, hoursIn, shiftEmoji } from './time.js';
 
 const SERIF = '"Frank Ruhl Libre", Georgia, "Times New Roman", serif', SANS = 'Heebo, "Arial Hebrew", Arial, sans-serif';
 const INK = '#3b2210', BROWN = '#5a3417', MUTED = '#7d5f43', GOLD = '#b8913a', LINE = 'rgba(90,52,23,.18)';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-// ---------- names and colours ----------
-// First names; two people with the same one get the initial of the family name ("אבי כ׳"), and if that is the same too, all of it.
-export function shortNames(ctx) {
-  const all = ctx.employees(), count = {}, out = {};
-  const init = e => { const w = String(e.name || '').trim().split(/\s+/); return w.length > 1 ? `${w[0]} ${w[w.length - 1][0]}׳` : w[0] || '?'; };
-  for (const e of all) for (const k of new Set([firstName(e.name), init(e)])) count[k] = (count[k] || 0) + 1;
-  for (const e of all) out[e.id] = count[firstName(e.name)] === 1 ? firstName(e.name) : count[init(e)] === 1 ? init(e) : e.name || '?';
-  return out;
-}
+// ---------- colours ----------
 const rgb = c => { const m = /^#?([0-9a-f]{6})$/i.exec(c || ''); const n = parseInt(m ? m[1] : '5a3417', 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
 const lum = c => { const [r, g, b] = c.map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
 // the person's own colour, as dark as it takes to be read easily on paper
@@ -64,7 +57,7 @@ const black = z => `900 ${z}px ${SERIF}`, bold = z => `800 ${z}px ${SANS}`, semi
 
 // ---------- the drawing ----------
 function content(ctx, ws) {
-  const D = buildData(ctx, ws), names = shortNames(ctx);
+  const D = buildData(ctx, ws), names = shortNames(D);
   const cells = (st, d) => (D.cell[d + '|' + st.id] || []).map(a => ({ name: names[a.empId] || '?', color: readable((D.eById[a.empId] || {}).color || ui.colorFor((D.eById[a.empId] || {}).name)) }))
     .sort((a, b) => a.name.localeCompare(b.name, 'he'));
   const kinds = D.types.map(st => {

@@ -51,7 +51,7 @@ test('a gap on most days is closed with one tap; whoever was told other hours ca
   await day(1); await dana.page.click('text=להאריך את בוקר עד 14:00');
   assert.match(await dana.text('.confirm-text'), /2 שיבוצים עוברים לשעות החדשות · אדם אחד כבר קיבל הודעה/); await save();
   await until(async () => (await kind('morning')).end === '14:00', 'the new end'); assert.equal((await kind('morning')).h5, '06:00-13:00', 'friday had no gap'); await dana.page.waitForSelector('.kinds-tell'); const t = await dana.text('.kinds-tell'); assert.match(t, /אבי/); assert.doesNotMatch(t, /נועה/);
-  await dana.page.locator('.modal-actions .primary', { hasText: 'לעדכן' }).click(); await dana.page.waitForSelector('.sch-each-p[data-emp="emp-avi"]'); await dana.page.locator('.modal-actions .primary').last().click(); await shut();
+  await dana.page.locator('.modal-actions .primary', { hasText: 'לעדכן' }).click(); await dana.page.waitForSelector('.send-card[data-emp="emp-avi"]'); await dana.page.locator('.modal-actions .btn').last().click(); await shut();
   await day(1); assert.match(await notes(), /אין שעות ריקות/);
 });
 test('the form: half an hour with a tap, other hours on friday, more people on one day, from next week', async () => {
@@ -68,14 +68,14 @@ test('the form: half an hour with a tap, other hours on friday, more people on o
 });
 test('from one shift: only that day, and taking it back later', async () => {
   const d = add(W[2], 1), hours = x => dana.app((hg, a) => { const t = hg.modules.schedule.shiftsOn(hg.ctx, a).find(k => k.shift.id === 'sht-evening').shift; return `${t.start}-${t.end}`; }, x);
-  await dana.go('schedule/week/' + W[2]); await dana.page.locator('.sch-day').nth(1).click(); await dana.page.locator('.sch-shift', { hasText: 'ערב' }).click(); await dana.page.click('text=שעות ופרטים של ערב');
+  await dana.go('schedule/week/' + W[2]); await dana.page.click('[data-view=day]'); await dana.page.locator('.sch-day').nth(1).click(); await dana.page.locator('.sch-shift', { hasText: 'ערב' }).click(); await dana.page.click('.ch-edit');
   await dana.page.waitForSelector('.kinds-form'); assert.equal(await f('.kinds-opt.on').first().innerText().then(t => t.split('\n')[0]), 'רק ביום הזה'); assert.equal(await f('.kinds-rest').isVisible(), false);
   await dana.page.fill('#f_end', '18:00'); await f('.kinds-impact').getByText('שיבוץ אחד עובר לשעות החדשות').waitFor(); assert.equal(await f('.kinds-when').count(), 0); await save();
   await until(async () => (await kind('evening'))['on_' + d] === '14:00-18:00', 'that day'); assert.deepEqual([await hours(d), await hours(add(d, 1)), await hours(add(d, 7))], ['14:00-18:00', '14:00-23:00', '14:00-23:00']);
   await form('evening'); await f('.kinds-single').getByText('לבטל').click(); await save(); await until(async () => !(await kind('evening'))['on_' + d], 'taken back'); assert.equal(await hours(d), '14:00-23:00');
 });
 test('hours typed for one day go along when it turns out to be every week', async () => {
-  await dana.go('schedule/week/' + W[2]); await dana.page.locator('.sch-day').nth(2).click(); await dana.page.locator('.sch-shift', { hasText: 'לילה' }).click(); await dana.page.click('text=שעות ופרטים של לילה');
+  await dana.go('schedule/week/' + W[2]); await dana.page.click('[data-view=day]'); await dana.page.locator('.sch-day').nth(2).click(); await dana.page.locator('.sch-shift', { hasText: 'לילה' }).click(); await dana.page.click('.ch-edit');
   await dana.page.fill('#f_start', '21:30'); await f('.kinds-opt').filter({ hasText: 'בכל שבוע' }).click(); assert.equal(await dana.page.inputValue('#f_start'), '21:30'); await save();
   const t = await until(async () => { const x = await kind('night'); return x.start === '21:30' && x; }, 'every week'); assert.ok(!Object.keys(t).some(k => k.startsWith('on_') && t[k])); await shut();
 });

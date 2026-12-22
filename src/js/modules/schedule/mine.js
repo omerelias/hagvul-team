@@ -3,15 +3,15 @@ import * as ui from '../../ui/index.js';
 import { openCalendar } from './calendar.js';
 import { S, getTypes, isPub, liveSwap, swapAhead, weekDoc } from './data.js';
 import { confirmSeen, hoursOf, standing } from './knows.js';
-import { andList, myShifts, weeksAhead, withWhom } from './mates.js';
+import { myShifts, weeksAhead, withWhom } from './mates.js';
 import { mySwapsCard, onlySwaps, swapWords } from './my-swaps.js';
-import { hrsEl, withC } from './parts.js';
+import { andList, hrsEl, withC } from './parts.js';
 import { openShiftSheet } from './shift-sheets.js';
 import { askSwap, openSwap } from './swap-sheet.js';
 import { inThatShift } from './swaps.js';
 import { dm, fmtH, interval, plural, rangeLabel, shiftEmoji, upcoming, weekDays, weekLabel } from './time.js';
 
-const { h, toast, section, card, pill } = ui;
+const { h, toast, section, pill } = ui;
 const dayName = d => ui.DAYS[ui.dayOfWeek(d)];
 const ahead = ({ a, st }) => interval(a.date, st)[1] > Date.now();
 
@@ -74,9 +74,9 @@ function shiftRow(ctx, { a, st }) {
     words ? h('button', { class: 'mn-row-sw', onClick: () => openSwap(ctx, sw.id) }, pill(words.text, words.kind))
       : upcoming(date, st) ? h('button', { class: 'mn-row-no', onClick: () => askSwap(ctx, a) }, 'לא מסתדר לי') : null), st.color);
 }
-function weekBody(ctx, ws) {
+function weekBody(ctx, ws, { withNote = true } = {}) {
   const list = myShifts(ctx, ws), note = (weekDoc(ctx, ws) || {}).note, today = ui.todayISO(), over = ui.addDays(ws, 6) < today;
-  const noteEl = note ? h('div', { class: 'sch-banner note' }, '📝 ', note) : null;
+  const noteEl = note && withNote ? h('div', { class: 'sch-banner note' }, '📝 ', note) : null;
   if (!list.length) {
     const me = (ctx.me() || {}).id, open = ctx.store.list('swaps').filter(s => s.status === 'open' && s.fromEmp !== me && ui.weekStart(s.date) === ws && swapAhead(ctx, s) && !inThatShift(ctx, s, me)).length;
     return [noteEl, h('div', { class: 'card mn-empty' }, h('div', { class: 'mn-empty-e', 'aria-hidden': 'true' }, '🌴'), h('h3', over ? 'לא היו לך משמרות בשבוע הזה' : 'אין לך משמרות בשבוע הזה'),
@@ -98,14 +98,14 @@ function weekBody(ctx, ws) {
 function notYet(ctx, ws) {
   const me = ctx.me() || {}, sent = (ctx.store.get('avail', `${ws}_${me.id}`) || {}).submittedAt, over = ui.addDays(ws, 6) < ui.todayISO();
   if (over) return h('div', { class: 'card mn-empty' }, h('h3', 'הסידור של השבוע הזה לא פורסם'));
-  return h('div', { class: 'card mn-empty' }, h('div', { class: 'mn-empty-e', 'aria-hidden': 'true' }, '🥐'), h('h3', 'הסידור עוד בתנור'),
-    h('p', { class: 'muted' }, ctx.isManager() ? 'השבוע הזה עוד טיוטה. אחרי הפרסום המשמרות שלך יופיעו כאן.' : 'כשהוא יפורסם, המשמרות שלך יחכו כאן.'),
+  return h('div', { class: 'card mn-empty' }, h('div', { class: 'mn-empty-e', 'aria-hidden': 'true' }, '🥐'), h('h3', 'הסידור עוד לא פורסם'),
+    h('p', { class: 'muted' }, ctx.isManager() ? 'השבוע הזה עוד טיוטה. אחרי הפרסום המשמרות שלך יופיעו כאן.' : 'הוא עוד בתנור. כשיצא, המשמרות שלך יחכו כאן.'),
     ctx.isManager() || !getTypes(ctx).length ? null : sent ? h('p', { class: 'mn-seen' }, '✓ האילוצים שלך כבר אצלנו') : h('button', { class: 'btn primary', onClick: () => { S.availWs = ws; ctx.nav('schedule/avail'); } }, '✋ להגשת אילוצים'));
 }
 // the week that is being looked at first (S.ws), and under it whatever else is already published
 export function viewMine(el, ctx) {
   const ws = S.ws || ui.weekStart(), add = (...x) => el.append(...x.flat().filter(Boolean));
-  add(mySwapsCard(ctx, { all: false }), myWeekCard(ctx, { here: ws }), isPub(ctx, ws) ? weekBody(ctx, ws) : notYet(ctx, ws));
+  add(mySwapsCard(ctx, { all: false }), myWeekCard(ctx, { here: ws }), isPub(ctx, ws) ? weekBody(ctx, ws, { withNote: false }) : notYet(ctx, ws));
   for (const w of weeksAhead(ctx)) if (w !== ws && myShifts(ctx, w).some(ahead)) add(section(`${weekLabel(w) || 'שבוע'} · ${rangeLabel(w)}`, [myWeekCard(ctx, { here: w }), weekBody(ctx, w)]));
   if (ctx.installCard) add(ctx.installCard());
 }

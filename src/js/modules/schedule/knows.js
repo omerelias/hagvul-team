@@ -59,13 +59,14 @@ export function known(ctx, ws, id) {
 // How one person stands. state:
 //   'new'      has shifts, nobody told them yet          'changed'  knows something else (see diff)
 //   'note'     right, but the week's note is newer       'told' | 'group'  got a message | the group got it
-//   'seen'     pressed "got it" on exactly this          'none'     no shifts, and nothing to say
+//   'seen'     pressed "got it" on exactly this          'none'     nothing to say: no shifts, or all of them are over
 export function standing(ctx, ws, e, list) {
   const wk = weekDoc(ctx, ws) || {}, mark = markOf(list), k = known(ctx, ws, e.id);
   const diff = k ? diffOf(ctx, ws, k.mark, list) : { added: [], gone: [], moved: [], any: false };
   let state;
   if (diff.any) state = 'changed';
   else if (!list.length) state = 'none';
+  else if ((!k || !k.heard) && !list.some(({ a, st }) => interval(a.date, st)[1] > Date.now())) state = 'none'; // all of it is over
   else if (!k || !k.heard) state = 'new';
   else if (wk.note && k.note !== noteMark(wk.note)) state = 'note';
   else if (k.by === 'seen') state = 'seen';

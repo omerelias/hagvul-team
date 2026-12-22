@@ -64,7 +64,7 @@ test('the settings tell the truth: who is in the app, a phone that is missing or
 test('the automatic scheduler: honest numbers first, a maximum for each person, notes to read, and undo', async () => {
   const noa = (await byName('נועה לוי')).id;
   await b.server.seed([{ col: 'avail', id: `${W}_${noa}`, data: { weekStart: W, empId: noa, marks: { [`${add(W, 1)}|sht-morning`]: 'no' }, note: 'ביום שני יש לי מבחן', submittedAt: '2026-01-01T00:00:00.000Z' } }]); await dana.sync();
-  await dana.go('home'); await p().click('.tm-step.next .btn'); await p().click('.sch-actions .btn.gold'); await p().waitForSelector('.tm-auto');
+  await dana.go('home'); await p().click('.tm-step.next .btn'); await p().click('.wk-stat .wk-auto'); await p().waitForSelector('.tm-auto');
   assert.match(await p().innerText('.tm-sum'), /אפשר להוסיף 54 שיבוצים · יישארו 8 חסרים/); assert.match(await p().innerText('.tm-short'), /צריך 62, לצוות הזה יש מקום ל-54.*2 אנשים/s); assert.match(await p().innerText('.tm-notes'), /נועה: ביום שני יש לי מבחן/);
   for (let i = 0; i < 4; i++) await cap('emp-dana').locator('button').first().click(); // a manager who works two shifts
   await cap(noa).locator('button').first().click(); await p().locator('.tm-sum', { hasText: 'להוסיף 49' }).waitFor(); assert.match(await cap('emp-dana').innerText(), /2 משמרות/);
@@ -72,11 +72,11 @@ test('the automatic scheduler: honest numbers first, a maximum for each person, 
   await p().click('.modal-actions .gold'); const l = await until(async () => { const x = await inWeek(W); return x.length === 49 && x; }, 'the assignments');
   assert.equal(l.filter(a => a.empId === 'emp-dana').length, 2); assert.equal(new Set(l.map(a => a.date + a.empId)).size, 49); assert.ok(!l.some(a => a.empId === noa && a.date === add(W, 1) && a.shiftId === 'sht-morning'));
   await p().locator('.toast-act').click(); await until(async () => !(await inWeek(W)).length, 'undone');
-  await p().click('.sch-actions .btn.gold'); await p().waitForSelector('.tm-auto'); assert.equal(await cap('emp-dana').locator('.tm-stp b').innerText(), '2', 'the phone remembers the manager\'s own number'); await p().locator('.modal-actions .ghost').click(); await gone();
+  await p().click('.wk-stat .wk-auto'); await p().waitForSelector('.tm-auto'); assert.equal(await cap('emp-dana').locator('.tm-stp b').innerText(), '2', 'the phone remembers the manager\'s own number'); await p().locator('.modal-actions .ghost').click(); await gone();
 });
 test('one shift that nobody can take explains itself when asked', async () => {
   await dana.app(hg => { for (const t of hg.store.list('shiftTypes')) hg.store.update('shiftTypes', t.id, { need: t.id === 'sht-morning' ? [1, 1, 1, 1, 1, 1, 1] : [0, 0, 0, 0, 0, 0, 0], jobs: t.id === 'sht-morning' ? ['אופה'] : [] }); const e = hg.store.list('employees').find(x => x.name === 'אבי'); hg.store.update('employees', e.id, { jobs: ['אופה'] }); });
-  await p().click('.sch-actions .btn.gold'); await p().click('.tm-why'); await p().locator('.tm-why', { hasText: 'בלי התפקיד' }).waitFor(); assert.equal(await p().locator('.tm-short').count(), 0); await p().locator('.modal-actions .ghost').click(); await gone();
+  await p().click('.wk-stat .wk-auto'); await p().click('.tm-why'); await p().locator('.tm-why', { hasText: 'בלי התפקיד' }).waitFor(); assert.equal(await p().locator('.tm-short').count(), 0); await p().locator('.modal-actions .ghost').click(); await gone();
   await dana.app(hg => { for (const t of hg.store.list('shiftTypes')) hg.store.update('shiftTypes', t.id, { need: [1, 1, 1, 1, 1, 1, 1], jobs: [] }); });
 });
 test('after the first published week: one next step at a time, from constraints to sending', async () => {
@@ -100,7 +100,7 @@ test('after the first published week: one next step at a time, from constraints 
 test('a narrow phone: nothing wider than the screen', async () => {
   const x = await b.phone('dana', { width: 360, height: 740, colorScheme: 'dark', ...still }), fits = async () => assert.ok(await x.page.evaluate(() => { const m = document.querySelector('.modal-body'); return (!m || m.scrollWidth <= m.clientWidth) && document.documentElement.scrollWidth <= innerWidth; }));
   await fits(); await x.go('settings'); await fits(); await x.page.click('text=כמה אנשים בבת אחת'); await x.page.waitForSelector('.tm-add'); await x.page.click('text=הדבקת רשימה'); await x.page.fill('.tm-paste textarea', 'שם ארוך מאוד של מישהו חדש 050-1231234'); await fits(); await x.page.locator('.modal-actions .ghost').click(); await nap(250);
-  await x.go('schedule/week/' + add(W, 7)); await x.page.click('.sch-actions .btn.gold'); await x.page.waitForSelector('.tm-auto'); await fits();
+  await x.go('schedule/week/' + add(W, 7)); await x.page.click('.wk-stat .wk-auto'); await x.page.waitForSelector('.tm-auto'); await fits();
   assert.deepEqual(await x.page.evaluate(() => [...document.querySelectorAll('.tm-auto button, .modal-actions .btn')].filter(e => e.offsetHeight < 42 && !e.matches('.tm-why')).map(e => e.className + e.textContent + e.offsetHeight)), [], 'big enough for a thumb'); await x.close();
 });
 test('no errors along the way', () => assert.deepEqual(b.problems, []));
