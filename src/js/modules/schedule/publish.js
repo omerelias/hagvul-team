@@ -4,27 +4,27 @@ import { openAuto } from './auto.js';
 import { buildData, isPub, weekDoc } from './data.js';
 import { groupText, livePicture, canShare, saveFile, sharesFiles, snapshot } from './group.js';
 import { markPublished, saveNote, weekStatus } from './knows.js';
-import { toNames, withC } from './parts.js';
+import { shiftIcon, toNames, withC } from './parts.js';
 import { openPersonal } from './personal.js';
 import { openPicker } from './shift-sheets.js';
-import { dm, plural, shiftEmoji, weekLabel } from './time.js';
+import { dm, plural, weekLabel } from './time.js';
 import { canCopy, copyPrev, missing } from './week-copy.js';
 
-const { h, mount, toast, modal } = ui;
+const { h, icon, mount, toast, modal } = ui;
 
 function openEmpty(ctx, ws) {
   const alone = ctx.employees().length < 2, last = ui.addDays(ws, 6) < ui.todayISO();
-  const row = (emoji, title, sub, fn) => h('button', { class: 'pub-opt', onClick: () => { m.close(); fn(); } },
-    h('span', { class: 'pub-opt-e' }, emoji), h('span', { class: 'pub-opt-m' }, h('b', title), h('small', sub)), h('span', { class: 'pub-go', 'aria-hidden': 'true' }, '‹'));
-  const people = row('👥', 'הוספת אנשים לצוות', 'שם וטלפון, וזהו', () => (ctx.addTeam ? ctx.addTeam() : ctx.editEmployee(null)));
+  const row = (sign, title, sub, fn) => h('button', { class: 'pub-opt', onClick: () => { m.close(); fn(); } },
+    icon(sign, 'pub-opt-e'), h('span', { class: 'pub-opt-m' }, h('b', title), h('small', sub)), icon('left', 'pub-go'));
+  const people = row('user-plus', 'הוספת אנשים לצוות', 'שם וטלפון', () => (ctx.addTeam ? ctx.addTeam() : ctx.editEmployee(null)));
   const m = modal({
     title: 'השבוע עוד ריק',
     body: h('div', { class: 'm-schedule' },
       h('p', { class: 'pub-line' }, last ? 'השבוע הזה כבר מאחורינו, ולא היו בו שיבוצים.' : alone ? 'קודם מוסיפים את הצוות, ואז משבצים.' : 'אין עדיין מה לפרסם. איך מתחילים?'),
       last ? null : h('div', { class: 'pub-opts' },
         alone ? people : null,
-        alone ? null : row('✨', 'שיבוץ אוטומטי', 'ממלא את השבוע לפי האילוצים, ומראה לפני ששומרים', () => openAuto(ctx, ws)),
-        canCopy(ctx, ws) ? row('📋', 'העתקה מהשבוע הקודם', 'אותם אנשים באותן משמרות', () => copyPrev(ctx, ws)) : null,
+        alone ? null : row('sparkles', 'שיבוץ אוטומטי', 'ממלא את השבוע לפי האילוצים, ומראה לפני ששומרים', () => openAuto(ctx, ws)),
+        canCopy(ctx, ws) ? row('copy', 'העתקה מהשבוע הקודם', 'אותם אנשים באותן משמרות', () => copyPrev(ctx, ws)) : null,
         alone ? null : people)),
   });
 }
@@ -55,26 +55,26 @@ export function openPublish(ctx, ws, { how: first } = {}) {
     const { s } = target(), diff = s.changed.filter(r => r.state === 'changed'), fresh = s.published ? s.fresh : [];
     mount(top,
       h('div', { class: 'pub-stat' }, h('span', plural(count, 'שיבוץ אחד', 'שיבוצים')), ' · ',
-        n ? h('button', { class: 'pub-miss', 'aria-expanded': holes ? 'true' : 'false', onClick: () => { holes = !holes; status(); } }, n === 1 ? 'חסר 1' : `חסרים ${n}`, h('span', { 'aria-hidden': 'true' }, holes ? ' ▴' : ' ▾')) : h('span', { class: 'pub-full' }, 'הכול מאויש ✓')),
+        n ? h('button', { class: 'pub-miss', 'aria-expanded': holes ? 'true' : 'false', onClick: () => { holes = !holes; status(); } }, n === 1 ? 'חסר 1' : `חסרים ${n}`, icon(holes ? 'up' : 'down')) : h('span', { class: 'pub-full' }, 'הכול מאויש')),
       holes ? h('div', { class: 'pub-holes' }, D.days.filter(d => miss.some(x => x.date === d)).map(d => h('div', { class: 'pub-hole-day' },
         h('span', { class: 'pub-hole-d' }, ui.DAYS[ui.dayOfWeek(d)], ' ', h('span', { class: 'num' }, dm(d))),
-        h('div', { class: 'pub-hole-s' }, miss.filter(x => x.date === d).map(x => withC(h('button', { class: 'pub-hole', onClick: () => { keepNote(); m.close(); openPicker(ctx, d, x.st); } }, `${shiftEmoji(x.st)} ${x.st.name}`, h('b', { class: 'num' }, x.n === 1 ? 'חסר 1' : `חסרים ${x.n}`)), x.st.color)))))) : null,
-      s.published && diff.length ? h('div', { class: 'pub-news' }, `✏️ השתנה ${toNames(D, diff)}`) : null,
+        h('div', { class: 'pub-hole-s' }, miss.filter(x => x.date === d).map(x => withC(h('button', { class: 'pub-hole', onClick: () => { keepNote(); m.close(); openPicker(ctx, d, x.st); } }, shiftIcon(x.st), x.st.name, h('b', { class: 'num' }, x.n === 1 ? 'חסר 1' : `חסרים ${x.n}`)), x.st.color)))))) : null,
+      s.published && diff.length ? h('div', { class: 'pub-news' }, `השתנה ${toNames(D, diff)}`) : null,
       s.published && s.heard && fresh.length ? h('div', { class: 'pub-news soft' }, `עוד לא נשלח ${toNames(D, fresh)}`) : null,
-      s.published && s.total && !s.waiting.length && !s.over ? h('div', { class: 'pub-news ok' }, '✓ כולם כבר מעודכנים') : null,
+      s.published && s.total && !s.waiting.length && !s.over ? h('div', { class: 'pub-news ok' }, 'כולם כבר מעודכנים') : null,
       s.over ? h('div', { class: 'pub-news soft' }, 'השבוע הזה כבר נגמר') : null);
   };
   const pick = v => { if (how === v) return; how = v; ui.haptic(6); choices(); };
   const choices = () => {
     const { s, only } = target(), rows = only ? s.rows.filter(r => only.includes(r.e.id)) : [], pub = s.published;
-    const opt = (v, emoji, title, sub, tag) => h('button', { class: 'pub-opt' + (how === v ? ' on' : ''), role: 'radio', 'aria-checked': how === v ? 'true' : 'false', dataset: { how: v }, onClick: () => pick(v) },
-      h('span', { class: 'pub-opt-e' }, emoji), h('span', { class: 'pub-opt-m' }, h('b', title, tag ? h('span', { class: 'pub-tag' }, tag) : null), h('small', sub)), h('span', { class: 'pub-dot', 'aria-hidden': 'true' }));
+    const opt = (v, sign, title, sub, tag) => h('button', { class: 'pub-opt' + (how === v ? ' on' : ''), role: 'radio', 'aria-checked': how === v ? 'true' : 'false', dataset: { how: v }, onClick: () => pick(v) },
+      icon(sign, 'pub-opt-e'), h('span', { class: 'pub-opt-m' }, h('b', title, tag ? h('span', { class: 'pub-tag' }, tag) : null), h('small', sub)), h('span', { class: 'pub-dot', 'aria-hidden': 'true' }));
     const had = opts.contains(document.activeElement);
     mount(opts,
-      only ? opt('each', '💬', `עדכון אישי ${toNames(buildData(ctx, ws), rows)}`, 'רק למי שעוד לא יודע, בווצאפ', 'מומלץ')
-        : opt('each', '💬', 'הודעה אישית לכל אחד', 'בווצאפ, עם המשמרות של כל אחד', s.waiting.length ? 'מומלץ' : null),
-      opt('group', '🖼️', 'תמונה לקבוצה', 'כל השבוע בתמונה אחת, לקבוצת הווצאפ'),
-      opt('app', '📱', 'רק באפליקציה', pub ? 'שומרים את ההודעה, בלי לשלוח כלום' : 'הצוות יראה כשייכנס. בלי לשלוח כלום'));
+      only ? opt('each', 'message', `עדכון אישי ${toNames(buildData(ctx, ws), rows)}`, 'רק למי שעוד לא יודע, בווצאפ', 'מומלץ')
+        : opt('each', 'message', 'הודעה אישית לכל אחד', 'בווצאפ, עם המשמרות של כל אחד', s.waiting.length ? 'מומלץ' : null),
+      opt('group', 'image', 'תמונה לקבוצה', 'כל השבוע בתמונה אחת, לקבוצת הווצאפ'),
+      opt('app', 'smartphone', 'רק באפליקציה', pub ? 'שומרים את ההודעה, בלי לשלוח כלום' : 'הצוות יראה כשייכנס. בלי לשלוח כלום'));
     if (had) opts.querySelector('.on').focus({ preventScroll: true });
     if (how === 'group' && !more.firstChild) mount(more, h('div', { class: 'pub-group' }, pic.el,
       h('button', { class: 'pub-link', onClick: () => { ui.openWhatsApp('', groupText(ctx, ws, text())); sentAs('text'); } }, 'לשלוח כטקסט במקום תמונה')));
@@ -82,7 +82,7 @@ export function openPublish(ctx, ws, { how: first } = {}) {
     buttons();
   };
   const buttons = () => {
-    mainBtn.textContent = asking ? 'נשלח ✓' : how === 'each' ? 'המשך לשליחה' : how === 'group' ? (files ? 'שליחת התמונה' : 'שמירת התמונה') : isPub(ctx, ws) ? 'שמירה' : 'פרסום';
+    mainBtn.textContent = asking ? 'נשלח' : how === 'each' ? 'המשך לשליחה' : how === 'group' ? (files ? 'שליחת התמונה' : 'שמירת התמונה') : isPub(ctx, ws) ? 'שמירה' : 'פרסום';
     backBtn.hidden = !asking;
   };
   const keepNote = () => { if (text() !== base) { saveNote(ctx, ws, text()); base = text(); } };
@@ -94,11 +94,11 @@ export function openPublish(ctx, ws, { how: first } = {}) {
     const same = snap === snapshot(ctx, ws);
     markPublished(ctx, ws, { group: same, note: n });
     ui.haptic(20);
-    toast(same ? 'הסידור פורסם ונשלח לקבוצה 🎉' : 'הסידור השתנה בזמן השליחה. כדאי לשלוח שוב', same ? { kind: 'ok' } : { kind: 'warn', ms: 6000 });
+    toast(same ? 'הסידור פורסם ונשלח לקבוצה' : 'הסידור השתנה בזמן השליחה. כדאי לשלוח שוב', same ? { kind: 'ok' } : { kind: 'warn', ms: 6000 });
   };
   const sentAs = kind => {
     asking = { kind, snap: snapshot(ctx, ws), note: text() };
-    mount(ask, h('div', { class: 'pub-ask-e' }, kind === 'text' ? '💬' : '🖼️'), h('b', 'זה כבר בקבוצה?'),
+    mount(ask, h('div', { class: 'pub-ask-e' }, icon(kind === 'text' ? 'message' : 'image')), h('b', 'זה כבר בקבוצה?'),
       h('p', { class: 'muted' }, kind === 'text' ? 'בווצאפ בוחרים את הקבוצה ושולחים. אחרי שנשלח, מסמנים כאן והסידור מתפרסם.' : 'התמונה נשמרה במכשיר. שולחים אותה לקבוצה, ואז מסמנים כאן והסידור מתפרסם.'));
     main.hidden = true; ask.hidden = false; buttons();
   };
@@ -128,7 +128,7 @@ export function openPublish(ctx, ws, { how: first } = {}) {
     if (how === 'group') { if (busy) return false; busy = true; try { return await sendPicture(); } finally { busy = false; } }
     const was = isPub(ctx, ws);
     markPublished(ctx, ws, text() === base ? {} : { note: text() }); ui.haptic(20);
-    toast(was ? 'נשמר ✓' : 'הסידור פורסם 🎉 רואים אותו באפליקציה', { kind: 'ok' });
+    toast(was ? 'נשמר' : 'הסידור פורסם. רואים אותו באפליקציה', { kind: 'ok' });
     return true;
   };
 
@@ -142,7 +142,7 @@ export function openPublish(ctx, ws, { how: first } = {}) {
   note.addEventListener('blur', syncNote);
   const off = ctx.store.on(['assign', 'employees', 'shiftTypes', 'weeks', 'avail'], repaint);
   const m = modal({
-    title: `${isPub(ctx, ws) ? '📲 שליחת הסידור' : '📣 פרסום הסידור'}${weekLabel(ws) ? ` · ${weekLabel(ws)}` : ''}`,
+    title: `${isPub(ctx, ws) ? 'שליחת הסידור' : 'פרסום הסידור'}${weekLabel(ws) ? ` · ${weekLabel(ws)}` : ''}`,
     body: h('div', { class: 'm-schedule sch-pub pub' }, main, ask),
     onClose: () => { off(); pic.close(); },
     actions: [{ label: 'עוד לא', kind: 'ghost', onClick: () => { notYet(); return false; } }, { label: 'המשך', kind: 'primary', onClick: go }],

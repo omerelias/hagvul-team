@@ -34,7 +34,7 @@ function untold(ctx, ws, label) {
   if (!wait.length) return null;
   const moved = wait.filter(r => r.state === 'changed'), rest = wait.length - moved.length;
   const others = !rest ? '' : wait.every(r => r.state !== 'new') ? 'יש הערה חדשה לשבוע' : rest === 1 ? 'אחד עוד לא קיבל' : `${rest} עוד לא קיבלו`;
-  return { emoji: '📲', t: moved.length ? `השתנה ${toNames(buildData(ctx, ws), moved, 3)}` : others,
+  return { t: moved.length ? `השתנה ${toNames(buildData(ctx, ws), moved, 3)}` : others,
     s: moved.length ? `${rest ? others + ' · ' : ''}${label}, כדאי לעדכן` : `${label} פורסם, נשאר לשלוח`, b: moved.length ? 'לשלוח עדכון' : 'לשלוח', go: () => openPersonal(ctx, ws, { only: wait.map(r => r.e.id) }) };
 }
 // This week is out and has empty places: the nearest first.
@@ -42,7 +42,7 @@ function holesNow(ctx, L) {
   if (!L.missing) return null;
   const today = ui.todayISO(), day = d => (d === today ? 'היום' : d === ui.addDays(today, 1) ? 'מחר' : 'יום ' + ui.DAYS[ui.dayOfWeek(d)]);
   const f = L.holes.slice(0, 2).map(x => `${x.st.name} ${day(x.d)}`).join(', ') + (L.holes.length > 2 ? ` ועוד ${L.holes.length - 2}` : '');
-  return { emoji: '🙋', t: L.missing === 1 ? 'חסר מישהו השבוע' : `חסרים ${L.missing} השבוע`, s: f, b: 'להשלים', go: () => { S.ws = L.ws; S.day = ui.dayOfWeek(L.holes[0].d); S.view = 'day'; ctx.nav('schedule'); } };
+  return { t: L.missing === 1 ? 'חסר מישהו השבוע' : `חסרים ${L.missing} השבוע`, s: f, b: 'להשלים', go: () => { S.ws = L.ws; S.day = ui.dayOfWeek(L.holes[0].d); S.view = 'day'; ctx.nav('schedule'); } };
 }
 
 // A week on its way out: constraints, filling, what is missing, sending. Any step can be skipped.
@@ -54,11 +54,11 @@ function making(ctx, L, label, { copy }) {
   const like = copy && { b: 'כמו השבוע ולהשלים', go: auto({ like: true }) };
   const step = [
     { t: left.length === emps.length ? 'עוד לא הוגשו אילוצים' : left.length === 1 ? `מחכים לאילוצים של ${firstName(left[0].name)}` : `מחכים לאילוצים מ-${left.length}`, b: 'לתזכורת', go: () => { S.availFor = null; ctx.nav('schedule/avail/' + ws); }, more: [{ b: 'לשבץ כבר עכשיו', go: auto() }, like] },
-    { t: isNext ? 'כל האילוצים כאן, אפשר לשבץ' : 'עוד לא שובץ אף אחד', b: '✨ לשבץ', go: auto(), more: [like] },
-    { t: L.missing === 1 ? 'כמעט: חסר מקום אחד' : `חסרים ${L.missing} מקומות`, b: '✨ להשלים', go: auto(), more: [{ b: 'לשלוח ככה', go: publish }] },
+    { t: isNext ? 'כל האילוצים כאן, אפשר לשבץ' : 'עוד לא שובץ אף אחד', b: 'לשבץ', go: auto(), more: [like] },
+    { t: L.missing === 1 ? 'חסר מקום אחד' : `חסרים ${L.missing} מקומות`, b: 'להשלים', go: auto(), more: [{ b: 'לשלוח ככה', go: publish }] },
     { t: 'הכול מאויש, נשאר לשלוח', b: 'פרסום ושליחה', go: publish, more: [] },
   ][at];
-  return { ...step, emoji: '📅', s: label, bars: h('ol', { class: 'tm-way' }, bars.map(([t], i) => t && h('li', { class: i < at ? 'done' : i === at ? 'on' : '', 'aria-current': i === at ? 'step' : null }, t))) };
+  return { ...step, s: label, bars: h('ol', { class: 'tm-way' }, bars.map(([t], i) => t && h('li', { class: i < at ? 'done' : i === at ? 'on' : '', 'aria-current': i === at ? 'step' : null }, t))) };
 }
 
 export function managerCard(ctx) {
@@ -74,14 +74,14 @@ export function managerCard(ctx) {
   const urgent = todo.some(Boolean);
   const people = ctx.employees().some(e => maxOf(e) > 0);
   if (!isPub(ctx, nextWs) && next.need && people) todo.push(making(ctx, next, 'שבוע הבא', { copy: ctx.store.list('assign').some(a => a.date >= cur && a.date < nextWs) }));
-  else if (isPub(ctx, nextWs) && next.missing) todo.push({ emoji: '🙋', t: next.missing === 1 ? 'חסר מישהו בשבוע הבא' : `חסרים ${next.missing} בשבוע הבא`, s: 'השבוע כבר פורסם', b: 'להשלים', go: () => toWeek(ctx, nextWs) });
+  else if (isPub(ctx, nextWs) && next.missing) todo.push({ t: next.missing === 1 ? 'חסר מישהו בשבוע הבא' : `חסרים ${next.missing} בשבוע הבא`, s: 'השבוע כבר פורסם', b: 'להשלים', go: () => toWeek(ctx, nextWs) });
   const [first, ...rest] = todo.filter(Boolean);
   if (!first) return null;
   const el = h('div', { class: 'card m-schedule m-team tm-next' },
-    h('div', { class: 'tm-next-top' }, h('span', { class: 'tm-next-e', 'aria-hidden': 'true' }, first.emoji), h('div', { class: 'grow' }, h('small', first.bars ? first.s : 'סידור עבודה'), h('h3', first.t), first.bars ? null : h('p', first.s))),
+    h('div', { class: 'tm-next-top' }, h('div', { class: 'grow' }, h('small', first.bars ? first.s : 'סידור עבודה'), h('h3', first.t), first.bars ? null : h('p', first.s))),
     first.bars,
     h('div', { class: 'tm-next-acts' }, h('button', { class: 'btn primary', onClick: first.go }, first.b), (first.more || []).filter(Boolean).map(x => h('button', { class: 'btn ghost', onClick: x.go }, x.b))),
-    rest.map(x => h('button', { class: 'tm-also', onClick: x.go }, h('span', { 'aria-hidden': 'true' }, x.emoji), h('span', { class: 'grow' }, x.bars ? `${x.s}: ${x.t}` : x.t), h('span', { class: 'tm-chev', 'aria-hidden': 'true' }, '‹'))));
+    rest.map(x => h('button', { class: 'tm-also', onClick: x.go }, h('span', { class: 'grow' }, x.bars ? `${x.s}: ${x.t}` : x.t), ui.icon('left', 'tm-chev'))));
   // next week alone, before Wednesday, is not urgent yet unless someone already began it
   el.order = urgent ? URGENT : dow >= 3 || next.put ? SOON : CALM;
   return el;

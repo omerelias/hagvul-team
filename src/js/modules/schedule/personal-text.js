@@ -18,7 +18,7 @@ export function diffWords({ added, gone, moved }) {
     moved.length && `השעות השתנו: ${moved.map(x => `${day(x.date)} ${x.st.name} ${hrs(x.st)}`).join(', ')}`].filter(Boolean).join(' · ');
 }
 // how someone knows what they know
-export const howText = r => ({ seen: 'אושר באפליקציה ✓', told: 'נשלחה הודעה', group: 'קיבלו בקבוצה' }[r.state] || '');
+export const howText = r => ({ seen: 'אושר באפליקציה', told: 'נשלחה הודעה', group: 'קיבלו בקבוצה' }[r.state] || '');
 // one line about a person: what is new for them
 export function words(r) {
   if (r.state === 'changed') return diffWords(r.diff);
@@ -61,11 +61,11 @@ export function squares(ws, r) {
   const said = r.list.map(({ a, st }) => `${day(a.date)} ${st.name} ${hrs(st)}`).join(', ');
   return h('div', { class: 'send-days', role: 'img', 'aria-label': said || 'אין משמרות' }, days.map((d, i) => {
     const has = on(r.list, d), gone = on(r.diff.gone, d), fresh = on(r.diff.added, d).length, moved = on(r.diff.moved, d).length;
-    const c = x => x.st.color || '#b07a2a', show = has.length ? has : gone;
+    const show = has.length ? has : gone;
     const el = h('span', { class: 'send-day' + (has.length ? ' on' : gone.length ? ' gone' : '') + (d < today ? ' past' : '') },
       h('b', ui.DAYS_SHORT[i][0]), h('small', show.length ? has.length > 1 ? `×${has.length}` : show[0].st.start : ''),
       fresh || moved || gone.length ? h('i', { class: fresh ? 'plus' : moved ? 'time' : 'minus' }, fresh ? '+' : moved ? '↻' : '−') : null);
-    if (show.length) { el.style.setProperty('--c', c(show[0])); el.style.setProperty('--c2', c(show[show.length - 1])); }
+    if (show.length) el.style.setProperty('--c', show[0].st.color || '#b07a2a');
     return el;
   }));
 }

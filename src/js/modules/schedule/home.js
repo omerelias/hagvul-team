@@ -6,9 +6,9 @@ import { managerCard } from './home-manager.js';
 import { withWhom } from './mates.js';
 import { myWeekCard } from './mine.js';
 import { mySwapsCard } from './my-swaps.js';
-import { hrsEl, smAvatar, withC } from './parts.js';
+import { hrsEl, shiftIcon, withC } from './parts.js';
 import { approveSwap, inThatShift, swapCard, takeSwap } from './swaps.js';
-import { at, bakeryToday, dm, durText, firstName, interval, isNight, shiftEmoji } from './time.js';
+import { at, bakeryToday, dm, durText, firstName, interval, isNight } from './time.js';
 
 const { h, avatar, pill } = ui;
 
@@ -65,7 +65,7 @@ function nextShiftCard(ctx, nx) {
   const el = h('div', { class: 'card m-schedule sch-next' + (nx.live ? ' live' : ''), role: 'button', onClick: () => { S.ws = ui.weekStart(nx.date); S.day = ui.dayOfWeek(nx.date); S.view = ctx.isManager() ? 'day' : 'mine'; ctx.nav('schedule'); } },
     h('div', { class: 'sch-next-k' }, nx.live ? h('span', { class: 'sch-live' }, 'המשמרת שלך') : 'המשמרת הבאה שלך', !isPub(ctx, ui.weekStart(nx.date)) ? pill('טיוטה', 'warn') : null, h('span', { class: 'grow' }), cd),
     h('div', { class: 'sch-next-row' },
-      h('div', { class: 'sch-next-emoji' }, shiftEmoji(st)),
+      h('div', { class: 'sch-next-emoji' }, shiftIcon(st)),
       h('div', { class: 'grow' },
         h('div', { class: 'sch-next-when' }, `${when} · ${st.name}`),
         h('div', { class: 'sch-next-sub' }, `יום ${ui.DAYS[ui.dayOfWeek(nx.date)]} ${dm(nx.date)} · `, hrsEl(st)))),
@@ -91,11 +91,11 @@ function todayCard(ctx) {
   }
   if (!rows.length) return null;
   return h('div', { class: 'card m-schedule sch-todayw', onClick: () => { S.ws = ui.weekStart(bakeryToday()); S.day = ui.dayOfWeek(bakeryToday()); S.view = 'day'; ctx.nav('schedule'); } },
-    h('div', { class: 'card-head' }, h('h3', '🥖 היום במאפייה'), h('span', { class: 'muted' }, `יום ${ui.DAYS[ui.dayOfWeek(today)]}`)),
+    h('div', { class: 'card-head' }, h('h3', 'היום במאפייה'), h('span', { class: 'muted' }, `יום ${ui.DAYS[ui.dayOfWeek(today)]}`)),
     rows.map(r => withC(h('div', { class: 'sch-tw-row' + (r.live ? ' live' : '') + (r.past ? ' past' : '') },
-      h('div', { class: 'sch-tw-st' }, h('span', { class: 'sch-tw-e' }, shiftEmoji(r.shift)),
+      h('div', { class: 'sch-tw-st' }, h('span', { class: 'sch-tw-e' }, shiftIcon(r.shift)),
         h('div', null, h('b', r.shift.name), h('div', { class: 'sch-tw-h' }, hrsEl(r.shift), r.from ? ` · ${r.from}` : ''))),
-      h('div', { class: 'sch-tw-ppl' }, r.emps.length ? r.emps.map(e => h('span', { class: 'sch-tw-p' + (e.id === meId ? ' me' : '') }, smAvatar(e.name, e.color), firstName(e.name))) : h('span', { class: 'sch-tw-none' }, r.live ? 'אין אף אחד במשמרת! 😬' : 'עוד אף אחד לא משובץ')),
+      h('div', { class: 'sch-tw-ppl' }, r.emps.length ? r.emps.map(e => h('span', { class: 'sch-tw-p' + (e.id === meId ? ' me' : '') }, firstName(e.name))) : h('span', { class: 'sch-tw-none' }, r.live ? 'אין אף אחד במשמרת' : 'עוד אף אחד לא משובץ')),
       r.live ? h('span', { class: 'sch-live sch-tw-live', title: 'עכשיו' }) : null), r.shift.color)));
 }
 
@@ -108,9 +108,9 @@ function swapsCard(ctx) {
   if (!pending.length && !open.length) return null;
   const stop = fn => ev => { ev.stopPropagation(); fn(); };
   return h('div', { class: 'card m-schedule sch-swapw', onClick: () => ctx.nav('schedule/swaps') },
-    h('div', { class: 'card-head' }, h('h3', '🔁 החלפות משמרת'), h('span', { class: 'badge' }, String(pending.length + open.length))),
-    pending.slice(0, 3).map(sw => swapCard(ctx, sw, [h('button', { class: 'btn primary sm', onClick: stop(() => approveSwap(ctx, sw)) }, 'אישור ✓')], { compact: true })),
-    open.slice(0, 3).map(sw => swapCard(ctx, sw, [h('button', { class: 'btn gold sm', onClick: stop(() => takeSwap(ctx, sw)) }, '🙋 אני אקח')], { compact: true })),
+    h('div', { class: 'card-head' }, h('h3', 'החלפות משמרת'), h('span', { class: 'badge' }, String(pending.length + open.length))),
+    pending.slice(0, 3).map(sw => swapCard(ctx, sw, [h('button', { class: 'btn gold sm', onClick: stop(() => approveSwap(ctx, sw)) }, 'אישור')], { compact: true })),
+    open.slice(0, 3).map(sw => swapCard(ctx, sw, [h('button', { class: 'btn gold sm', onClick: stop(() => takeSwap(ctx, sw)) }, 'אני אקח')], { compact: true })),
     pending.length + open.length > 6 ? h('div', { class: 'muted' }, 'ועוד…') : null);
 }
 
@@ -121,11 +121,10 @@ function availNudge(ctx) {
   if (dow < 3) return null; // remind from Wednesday
   const nextWs = ui.addDays(ui.weekStart(), 7);
   if (isPub(ctx, nextWs) || (ctx.store.get('avail', `${nextWs}_${me.id}`) || {}).submittedAt) return null;
-  return h('div', { class: 'card warn m-schedule sch-nudge', onClick: () => { S.availWs = nextWs; S.availFor = null; ctx.nav('schedule/avail'); } },
-    h('span', { class: 'sch-nudge-e' }, '✋'),
-    h('div', { class: 'grow' }, h('b', 'מתי נוח לך בשבוע הבא?'), h('div', { class: 'muted' }, 'עוד לא הוגשו אילוצים. לוקח דקה'),
+  return h('div', { class: 'card m-schedule sch-nudge', onClick: () => { S.availWs = nextWs; S.availFor = null; ctx.nav('schedule/avail'); } },
+    h('div', { class: 'grow' }, h('b', 'מתי נוח לך בשבוע הבא?'), h('div', { class: 'muted' }, 'עוד לא הוגשו אילוצים. לוקח דקה.'),
       h('div', { class: 'mn-nudge-acts' }, h('button', { class: 'btn primary' }, 'למלא'),
-        h('button', { class: 'btn ghost', onClick: ev => { ev.stopPropagation(); noLimits(ctx, nextWs, me.id); } }, '👍 אין לי מגבלות'))));
+        h('button', { class: 'btn ghost', onClick: ev => { ev.stopPropagation(); noLimits(ctx, nextWs, me.id); } }, 'אין לי מגבלות'))));
 }
 
 export function widgets(ctx) {

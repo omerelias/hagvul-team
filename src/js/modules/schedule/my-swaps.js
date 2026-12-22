@@ -3,11 +3,11 @@ import * as ui from '../../ui/index.js';
 import { isPub, swapAhead } from './data.js';
 import { confirmSeen, known, standing } from './knows.js';
 import { myShifts } from './mates.js';
-import { hrsEl } from './parts.js';
+import { hrsEl, shiftIcon, withC } from './parts.js';
 import { openSwap, swapKind } from './swap-sheet.js';
-import { dm, firstName, shiftEmoji } from './time.js';
+import { dm, firstName } from './time.js';
 
-const { h, pill } = ui;
+const { h, icon } = ui;
 
 // put aside: "<swap>:<status>", so the next step shows again. Kept on this phone only.
 const LS = 'hg2:swaps:aside';
@@ -42,13 +42,13 @@ export function mySwapsCard(ctx, { all = true } = {}) {
     if (sw.status === 'approved' && isPub(ctx, ws) && onlySwaps(ctx, ws, standing(ctx, ws, me, myShifts(ctx, ws)).diff)) confirmSeen(ctx, ws);
     putAside(`${sw.id}:${sw.status}`); ctx.store.touch('swaps');
   };
-  return h('div', { class: 'card m-schedule mn-swaps' }, h('div', { class: 'card-head' }, h('h3', '🔁 ההחלפות שלי')),
+  return h('div', { class: 'card m-schedule mn-swaps' }, h('div', { class: 'card-head' }, h('h3', 'ההחלפות שלי')),
     list.map(sw => {
       const st = swapKind(ctx, sw), w = swapWords(ctx, sw);
-      return h('div', { class: 'mn-sw-row' },
+      return withC(h('div', { class: 'mn-sw-row' },
         h('button', { class: 'mn-sw-main', onClick: () => openSwap(ctx, sw.id) },
-          h('span', { class: 'mn-sw-when' }, `${shiftEmoji(st)} יום ${ui.DAYS[ui.dayOfWeek(sw.date)]} ${dm(sw.date)} · `, hrsEl(st)), pill(w.text, w.kind)),
+          h('span', { class: 'mn-sw-when' }, shiftIcon(st), `יום ${ui.DAYS[ui.dayOfWeek(sw.date)]} ${dm(sw.date)} · `, hrsEl(st)), h('span', { class: 'mn-st ' + w.kind }, w.text)),
         sw.status === 'approved' ? h('button', { class: 'btn ghost sm mn-tap', onClick: () => done(sw) }, 'הבנתי')
-          : h('button', { class: 'icon-btn mn-tap', 'aria-label': 'להסתיר', onClick: () => done(sw) }, '✕'));
+          : h('button', { class: 'icon-btn mn-tap', 'aria-label': 'להסתיר', onClick: () => done(sw) }, icon('x'))), st.color);
     }));
 }

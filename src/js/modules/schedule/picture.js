@@ -3,16 +3,16 @@
 import * as ui from '../../ui/index.js';
 import { buildData, needOf, weekDoc } from './data.js';
 import { shortNames } from './parts.js';
-import { at, dm, hoursIn, shiftEmoji } from './time.js';
+import { at, dm, hoursIn } from './time.js';
 
-const SERIF = '"Frank Ruhl Libre", Georgia, "Times New Roman", serif', SANS = 'Heebo, "Arial Hebrew", Arial, sans-serif';
-const INK = '#3b2210', BROWN = '#5a3417', MUTED = '#7d5f43', GOLD = '#b8913a', LINE = 'rgba(90,52,23,.18)';
+const NAME = '"Frank Ruhl Libre", Georgia, "Times New Roman", serif', SANS = 'Heebo, "Arial Hebrew", Arial, sans-serif';
+const INK = '#24211e', MUTED = '#625b54', LINE = '#dedad5', EDGE = '#c9c4bd', HOURS = '#96580f';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 // ---------- colours ----------
-const rgb = c => { const m = /^#?([0-9a-f]{6})$/i.exec(c || ''); const n = parseInt(m ? m[1] : '5a3417', 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
+const rgb = c => { const m = /^#?([0-9a-f]{6})$/i.exec(c || ''); const n = parseInt(m ? m[1] : '57504a', 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
 const lum = c => { const [r, g, b] = c.map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
-// the person's own colour, as dark as it takes to be read easily on paper
+// a colour as dark as it takes to be read easily on paper
 export function readable(color) {
   let c = rgb(color);
   while (1.05 / (lum(c) + 0.05) < 6.5) c = c.map(v => Math.floor(v * 0.94));
@@ -25,7 +25,7 @@ async function fontsReady() {
   if (!document.fonts || !document.fonts.load) return;
   const t = 'אבגדהוזחטיכלמנסעפצקרשתךםןףץ׳״ 0123456789:-.·';
   // no reception: whatever the phone has will do
-  await Promise.race([Promise.all(['900 50px "Frank Ruhl Libre"', '600 30px Heebo', '800 40px Heebo'].map(f => document.fonts.load(f, t).catch(() => {}))).then(() => document.fonts.ready), sleep(1800)]);
+  await Promise.race([Promise.all(['700 40px "Frank Ruhl Libre"', '500 30px Heebo', '600 40px Heebo'].map(f => document.fonts.load(f, t).catch(() => {}))).then(() => document.fonts.ready), sleep(1800)]);
 }
 function clip(x, s, w) {
   if (x.measureText(s).width <= w) return s;
@@ -53,13 +53,12 @@ function wrap(x, text, w, max) {
   if (out.length > max) { out.length = max; out[max - 1] += '…'; }
   return out.map(l => clip(x, l, w));
 }
-const black = z => `900 ${z}px ${SERIF}`, bold = z => `800 ${z}px ${SANS}`, semi = z => `600 ${z}px ${SANS}`;
+const brand = z => `700 ${z}px ${NAME}`, bold = z => `600 ${z}px ${SANS}`, plain = z => `500 ${z}px ${SANS}`;
 
 // ---------- the drawing ----------
 function content(ctx, ws) {
   const D = buildData(ctx, ws), names = shortNames(D);
-  const cells = (st, d) => (D.cell[d + '|' + st.id] || []).map(a => ({ name: names[a.empId] || '?', color: readable((D.eById[a.empId] || {}).color || ui.colorFor((D.eById[a.empId] || {}).name)) }))
-    .sort((a, b) => a.name.localeCompare(b.name, 'he'));
+  const cells = (st, d) => (D.cell[d + '|' + st.id] || []).map(a => names[a.empId] || '?').sort((a, b) => a.localeCompare(b, 'he'));
   const kinds = D.types.map(st => {
     const open = D.days.filter(d => needOf(st, d) || cells(st, d).length), usual = (hoursIn(st, open)[0] || { st }).st;
     return { st, open, usual, days: D.days.map(d => { const t = at(st, d), people = cells(st, d); return { people, closed: !open.includes(d), hours: people.length && (t.start !== usual.start || t.end !== usual.end) ? `${t.start}-${t.end}` : '' }; }) };
@@ -70,7 +69,7 @@ function content(ctx, ws) {
 function sit(x, cell, w, size) {
   if (!cell.people.length) return { cols: 1, lines: 0 };
   x.font = bold(size);
-  const wide = Math.max(...cell.people.map(p => x.measureText(p.name).width));
+  const wide = Math.max(...cell.people.map(p => x.measureText(p).width));
   const cols = Math.max(1, Math.min(3, cell.people.length, Math.floor((w + size * 0.45) / (wide + size * 0.45))));
   return { cols, lines: Math.ceil(cell.people.length / cols) };
 }
@@ -81,10 +80,10 @@ export async function weekPicture(ctx, ws, { print = false, note = (weekDoc(ctx,
   const W = print ? 1444 : 1080, pad = print ? 6 : 36, dayW = print ? 186 : n > 4 ? 132 : 156;
   const colW = (W - pad * 2 - dayW) / n, inset = n > 4 ? 9 : 16, cw = colW - inset * 2;
   const cv = document.createElement('canvas'), x = cv.getContext('2d');
-  const range = `${dm(ws)}-${dm(days[6])}`, titleH = print ? 84 : 118, tall = !print && n > 4, headH = print ? 96 : tall ? 140 : 108;
+  const range = `${dm(ws)}-${dm(days[6])}`, titleH = print ? 78 : 116, headH = print ? 94 : 108;
   const noteSize = print ? 30 : 32;
-  x.font = semi(noteSize);
-  const noteLines = note && note.trim() ? wrap(x, note.trim(), W - pad * 2 - 100, print ? 2 : 8) : [];
+  x.font = plain(noteSize);
+  const noteLines = note && note.trim() ? wrap(x, note.trim(), W - pad * 2, print ? 2 : 8) : [];
   const noteH = noteLines.length ? noteLines.length * noteSize * 1.35 + (print ? 30 : 60) : 0;
   const foot = print ? 0 : 36;
 
@@ -93,7 +92,7 @@ export async function weekPicture(ctx, ws, { print = false, note = (weekDoc(ctx,
   const H0 = 996 - titleH - headH - noteH;
   for (;; size -= 2) {
     seats = kinds.map(k => k.days.map(c => sit(x, c, cw, size)));
-    rows = days.map((_, i) => Math.max(print ? 0 : 96, ...kinds.map((k, j) => seats[j][i].lines * size * 1.22 + (k.days[i].hours ? size * 0.72 : 0) + (print ? 14 : 30))));
+    rows = days.map((_, i) => Math.max(print ? 72 : 96, ...kinds.map((k, j) => seats[j][i].lines * size * 1.22 + (k.days[i].hours ? size * 0.72 : 0) + (print ? 14 : 30))));
     if (!print || size <= 20 || rows.reduce((a, b) => a + b, 0) <= H0) break;
   }
   const sum = rows.reduce((a, b) => a + b, 0);
@@ -104,56 +103,49 @@ export async function weekPicture(ctx, ws, { print = false, note = (weekDoc(ctx,
   const tableH = headH + rows.reduce((a, b) => a + b, 0), H = Math.ceil(titleH + tableH + noteH + foot);
   cv.width = W * K; cv.height = H * K; x.scale(K, K); x.textBaseline = 'alphabetic';
 
-  x.fillStyle = print ? '#fff' : '#fbf5e9'; x.fillRect(0, 0, W, H);
+  x.fillStyle = '#fff'; x.fillRect(0, 0, W, H);
   const bakery = (ctx.CONFIG && ctx.CONFIG.BAKERY) || 'מאפיית הגבול';
-  write(x, `${bakery} · הסידור ${range}`, W / 2, print ? 54 : 76, { font: black, size: print ? 54 : 56, color: BROWN, w: W - pad * 2, align: 'center' });
+  write(x, `הסידור ${range}`, W - pad, print ? 50 : 76, { font: bold, size: print ? 48 : 52, color: INK, w: (W - pad * 2) * 0.62 });
+  write(x, bakery, pad, print ? 50 : 76, { font: brand, size: print ? 34 : 36, color: MUTED, w: (W - pad * 2) * 0.36, align: 'left' });
 
   const top = titleH, right = W - pad, bottom = top + tableH;
   x.save();
-  x.beginPath(); if (x.roundRect) x.roundRect(pad, top, W - pad * 2, tableH, 22); else x.rect(pad, top, W - pad * 2, tableH); x.clip();
-  if (!print) { x.fillStyle = '#fffcf5'; x.fillRect(pad, top, W - pad * 2, tableH); }
+  x.beginPath(); if (x.roundRect) x.roundRect(pad, top, W - pad * 2, tableH, 16); else x.rect(pad, top, W - pad * 2, tableH); x.clip();
   let y = top + headH;
-  rows.forEach((r, i) => { if (i % 2) { x.fillStyle = print ? '#f7f2e8' : '#f8efdd'; x.fillRect(pad, y, W - pad * 2, r); } y += r; });
   kinds.forEach((k, j) => {
     const r = right - dayW - j * colW, mid = r - colW / 2;
-    x.fillStyle = tint(k.st.color, 0.17); x.fillRect(r - colW, top, colW, headH);
-    x.fillStyle = tint(k.st.color, 1); x.fillRect(r - colW, top, colW, 7);
-    if (tall) write(x, shiftEmoji(k.usual), mid, top + 48, { font: bold, size: 32, color: INK, align: 'center' }); // narrow columns: the name gets a line of its own
-    write(x, tall ? k.st.name : `${shiftEmoji(k.usual)} ${k.st.name}`, mid, top + (tall ? 88 : print ? 49 : 53), { font: bold, size: n > 4 ? 28 : 36, color: INK, w: colW - 10, align: 'center', min: 0.6 });
-    write(x, `${k.usual.start}-${k.usual.end}`, mid, top + headH - (print ? 12 : 21), { font: semi, size: n > 4 ? 22 : 27, color: MUTED, w: colW - 8, align: 'center', dir: 'ltr' });
+    x.fillStyle = tint(k.st.color, 0.1); x.fillRect(r - colW, top, colW, headH);
+    x.fillStyle = tint(k.st.color, 1); x.fillRect(r - colW, top, colW, 6);
+    write(x, k.st.name, mid, top + (print ? 47 : 53), { font: bold, size: n > 4 ? 28 : 36, color: readable(k.st.color), w: colW - 10, align: 'center', min: 0.6 });
+    write(x, `${k.usual.start}-${k.usual.end}`, mid, top + headH - (print ? 12 : 21), { font: plain, size: n > 4 ? 22 : 27, color: MUTED, w: colW - 8, align: 'center', dir: 'ltr' });
   });
-  x.fillStyle = tint(GOLD, 0.2); x.fillRect(right - dayW, top, dayW, headH);
-  y = top + headH;
-  const dz = print ? Math.min(40, Math.min(...rows) * 0.42) : n > 4 ? 30 : 35;
+  const dz = print ? Math.min(40, Math.max(30, size), Math.min(...rows) * 0.42) : n > 4 ? 30 : 35;
   days.forEach((d, i) => {
     const r = rows[i], c = y + r / 2, dayMid = right - dayW / 2;
-    write(x, ui.DAYS[ui.dayOfWeek(d)], dayMid, c - dz * 0.06, { font: bold, size: dz, color: BROWN, w: dayW - 14, align: 'center' });
-    write(x, dm(d), dayMid, c + dz * 0.78, { font: semi, size: dz * 0.74, color: MUTED, align: 'center', dir: 'ltr' });
+    write(x, ui.DAYS[ui.dayOfWeek(d)], dayMid, c - dz * 0.06, { font: bold, size: dz, color: INK, w: dayW - 14, align: 'center' });
+    write(x, dm(d), dayMid, c + dz * 0.78, { font: plain, size: dz * 0.74, color: MUTED, align: 'center', dir: 'ltr' });
     kinds.forEach((k, j) => {
       const cell = k.days[i], s = seats[j][i], x1 = right - dayW - j * colW - inset;
-      if (cell.closed) { x.fillStyle = 'rgba(90,52,23,.28)'; x.fillRect(x1 - cw / 2 - 11, c - 1.5, 22, 3); return; }
+      if (cell.closed) { x.fillStyle = EDGE; x.fillRect(x1 - cw / 2 - 11, c - 1, 22, 2); return; }
       const hoursH = cell.hours ? size * 0.72 : 0;
       let ty = c - (s.lines * size * 1.22 + hoursH) / 2;
-      if (cell.hours) { write(x, cell.hours, x1 - cw / 2, ty + size * 0.55, { font: bold, size: Math.max(20, size * 0.56), color: '#8a5a12', w: cw, align: 'center', dir: 'ltr' }); ty += hoursH; }
+      if (cell.hours) { write(x, cell.hours, x1 - cw / 2, ty + size * 0.55, { font: bold, size: Math.max(20, size * 0.56), color: HOURS, w: cw, align: 'center', dir: 'ltr' }); ty += hoursH; }
       const slot = cw / s.cols;
       cell.people.forEach((p, m) => {
         const row = Math.floor(m / s.cols), inRow = Math.min(s.cols, cell.people.length - row * s.cols), shift = (s.cols - inRow) * slot / 2;
-        write(x, p.name, x1 - shift - (m % s.cols + 0.5) * slot, ty + row * size * 1.22 + size * 0.95, { font: bold, size, color: p.color, w: slot, align: 'center', min: 0.55 });
+        write(x, p, x1 - shift - (m % s.cols + 0.5) * slot, ty + row * size * 1.22 + size * 0.95, { font: bold, size, color: INK, w: slot, align: 'center', min: 0.55 });
       });
     });
-    if (i) { x.fillStyle = LINE; x.fillRect(pad, y - 0.75, W - pad * 2, 1.5); }
+    x.fillStyle = i ? LINE : EDGE; x.fillRect(pad, y - 0.75, W - pad * 2, 1.5);
     y += r;
   });
   x.fillStyle = LINE;
   for (let j = 0; j < n; j++) x.fillRect(right - dayW - j * colW - 0.75, top, 1.5, tableH);
   x.restore();
-  x.strokeStyle = print ? 'rgba(90,52,23,.45)' : tint(GOLD, 0.6); x.lineWidth = 2;
-  x.beginPath(); if (x.roundRect) x.roundRect(pad, top, W - pad * 2, tableH, 22); else x.rect(pad, top, W - pad * 2, tableH); x.stroke();
+  x.strokeStyle = EDGE; x.lineWidth = 2;
+  x.beginPath(); if (x.roundRect) x.roundRect(pad, top, W - pad * 2, tableH, 16); else x.rect(pad, top, W - pad * 2, tableH); x.stroke();
 
-  noteLines.forEach((l, i) => write(x, l, W / 2, bottom + (print ? 42 : 64) + i * noteSize * 1.35, { font: semi, size: noteSize, color: INK, align: 'center' }));
-  if (noteLines.length && !print) { // a small gold diamond, as between the parts of the app
-    x.save(); x.translate(W / 2, bottom + 22); x.rotate(Math.PI / 4); x.fillStyle = GOLD; x.fillRect(-6, -6, 12, 12); x.restore();
-  }
+  noteLines.forEach((l, i) => write(x, l, W - pad, bottom + (print ? 42 : 58) + i * noteSize * 1.35, { font: plain, size: noteSize, color: INK }));
   const blob = await new Promise((ok, bad) => cv.toBlob(b => (b ? ok(b) : bad(new Error('no picture'))), 'image/png'));
   cv.width = cv.height = 1; // iPhones are slow to give the memory back
   return new File([blob], `הסידור ${range}.png`, { type: 'image/png' });

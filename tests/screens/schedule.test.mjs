@@ -56,15 +56,15 @@ test('staff hand in when they can\'t work; the manager sees it, and fills in for
   await yossi.page.locator('.sch-av-day').nth(2).click();                        // all of Tuesday: can't
   await yossi.page.fill('.sch-av-note textarea', 'ביום רביעי רק עד שש'); await has(yossi, 'עוד לא נשלח');
   assert.equal(await yossi.page.locator('.sch-sub-who').count(), 0, 'who handed in is not a staff matter');
-  await yossi.page.click('text=הגשה ✓');
+  await yossi.page.click('text="הגשה"');
   const row = await until(() => b.row('avail', `${W[1]}_emp-yossi`), 'the constraints');
   assert.deepEqual(row.marks, { [`${W[1]}|sht-morning`]: 'no', [`${add(W[1], 1)}|sht-evening`]: 'prefer', [`${add(W[1], 2)}|sht-morning`]: 'no', [`${add(W[1], 2)}|sht-evening`]: 'no', [`${add(W[1], 2)}|sht-night`]: 'no' });
   assert.equal(row.note, 'ביום רביעי רק עד שש'); assert.equal(row.submittedBy, 'יוסי'); await has(yossi, 'הוגש');
 
   await dana.go('schedule/avail'); await has(dana, 'מי ענה · 1/4');
-  await dana.page.locator('.sch-sub-li', { hasText: 'אבי' }).locator('.btn.wa').click(); assert.match(decodeURIComponent((await dana.opened()).pop()), /wa\.me\/972500000000.*אבי/s);
+  await dana.page.locator('.sch-sub-li', { hasText: 'אבי' }).locator('.btn.wa-o').click(); assert.match(decodeURIComponent((await dana.opened()).pop()), /wa\.me\/972500000000.*אבי/s);
   await dana.page.locator('.sch-sub-who', { hasText: 'אבי' }).click(); await has(dana, 'ממלאים בשם');
-  await dana.page.locator('.sch-av-cell').nth(1).click(); await dana.page.click('text=הגשה ✓');
+  await dana.page.locator('.sch-av-cell').nth(1).click(); await dana.page.click('text="הגשה"');
   const avi = await until(() => b.row('avail', `${W[1]}_emp-avi`), 'constraints filled in by the manager');
   assert.equal(avi.empId, 'emp-avi'); assert.equal(avi.submittedBy, 'דנה');
   await dana.page.click('text=לרשימה'); await has(dana, 'מי ענה · 2/4');
@@ -79,7 +79,7 @@ test('a week from empty to published: staff see nothing until then, and no wish 
   assert.equal(new Set(list.map(a => a.date + a.empId)).size, list.length, 'one shift a day');
   await until(() => yossi.app((hg, ws) => hg.store.list('assign').some(a => a.date === ws), W[1]), 'the draft on the other phone'); await has(yossi, 'הסידור עוד לא פורסם');
 
-  await dana.page.click('.wk-stat >> text=פרסום'); await dana.page.fill('.sch-pub textarea', 'שבוע עמוס'); await dana.page.click('[data-how=group]'); await dana.page.click('text=לשלוח כטקסט'); await dana.page.click('text=נשלח ✓');
+  await dana.page.click('.wk-stat >> text=פרסום'); await dana.page.fill('.sch-pub textarea', 'שבוע עמוס'); await dana.page.click('[data-how=group]'); await dana.page.click('text=לשלוח כטקסט'); await dana.page.click('text="נשלח"');
   const wa = decodeURIComponent((await dana.opened()).pop()); assert.match(wa, /סידור עבודה/); assert.match(wa, /שבוע עמוס/); assert.match(wa, /יוסי/);
   assert.equal((await until(() => b.row('weeks', W[1]), 'the week')).published, true);
   await yossi.page.waitForSelector('.wk-seg'); await has(yossi, 'שבוע עמוס');
@@ -110,8 +110,8 @@ test('a swap from asking to approval: the shift moves to its new owner', async (
   await maya.page.locator('.modal-actions .primary').click(); // she already works that evening, and is told so
   await maya.page.locator('.mn-swap', { hasText: 'מנהל צריך לאשר' }).waitFor(); await until(async () => (await swapRow('חתונה של אחותי')).toEmp === 'emp-maya', 'taken');
   assert.ok(await b.row('assign', key(d, 'morning', 'yossi')), 'nothing moves before a manager says so');
-  await yossi.go('schedule/swaps'); await swap(yossi, 'חתונה').getByText('ממתין לאישור').waitFor(); assert.equal(await yossi.page.locator('text=אישור ✓').count(), 0);
-  await dana.go('home'); await dana.page.locator('.sch-swapw .sch-swap', { hasText: 'חתונה' }).getByText('אישור ✓').click(); await dana.page.click('.modal-actions >> text=לאשר בכל זאת');
+  await yossi.go('schedule/swaps'); await swap(yossi, 'חתונה').getByText('ממתין לאישור').waitFor(); assert.equal(await yossi.page.locator('text="אישור"').count(), 0);
+  await dana.go('home'); await dana.page.locator('.sch-swapw .sch-swap', { hasText: 'חתונה' }).getByText('אישור', { exact: true }).click(); await dana.page.click('.modal-actions >> text=לאשר בכל זאת');
   await until(() => b.row('assign', key(d, 'morning', 'maya')), 'the new assignment'); await until(async () => (await swapRow('חתונה של אחותי')).status === 'approved', 'approved');
   assert.equal(await b.row('assign', key(d, 'morning', 'yossi')), null);
   await week(maya, 2, 0); await until(async () => (await maya.page.locator('.sch-shift.mine').count()) === 2, 'both shifts on maya\'s phone');
@@ -154,7 +154,7 @@ test('a manager who is a moment late does not move the shift', async () => {
 
 test('constraints that were not handed in yet survive closing the app', async () => {
   await maya.go('schedule/avail'); await maya.page.locator('.sch-av-cell:not([disabled])').last().click(); await maya.page.locator('.sch-av-note textarea').fill('עוד לא שלחתי'); await maya.page.reload(); await maya.page.waitForSelector('.sch-av-note textarea');
-  assert.equal(await maya.page.locator('.sch-av-note textarea').inputValue(), 'עוד לא שלחתי'); await maya.page.getByText('✏️').first().waitFor(); await maya.page.locator('.card .btn.primary.big').click(); await nap(200);
+  assert.equal(await maya.page.locator('.sch-av-note textarea').inputValue(), 'עוד לא שלחתי'); await maya.page.getByText('עוד לא נשלח').first().waitFor(); await maya.page.locator('.card .btn.primary.big').click(); await nap(200);
   assert.equal(await maya.page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('hg2:draft:')).length), 0);
 });
 
