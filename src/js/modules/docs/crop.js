@@ -138,10 +138,10 @@ export function cropEditor(stage, current) {
     lc.drawImage(src, cx - r, cy - r, 2 * r, 2 * r, 0, 0, loupeCv.width, loupeCv.height);
     const map = ([x, y]) => [((x * sw - (cx - r)) / (2 * r)) * loupeCv.width, ((y * sh - (cy - r)) / (2 * r)) * loupeCv.height];
     const pts = p.corners.map(map);
-    lc.strokeStyle = '#e6c36f'; lc.lineWidth = 2 * dpr;
+    lc.strokeStyle = '#b98f5c'; lc.lineWidth = 2 * dpr;
     lc.beginPath(); pts.forEach((q, i) => (i ? lc.lineTo(q[0], q[1]) : lc.moveTo(q[0], q[1]))); lc.closePath(); lc.stroke();
     const m = loupeCv.width / 2;
-    lc.strokeStyle = 'rgba(255,255,255,.9)'; lc.lineWidth = 1.5 * dpr;
+    lc.strokeStyle = '#b98f5c'; lc.lineWidth = dpr;
     lc.beginPath(); lc.moveTo(m - 10 * dpr, m); lc.lineTo(m + 10 * dpr, m); lc.moveTo(m, m - 10 * dpr); lc.lineTo(m, m + 10 * dpr); lc.stroke();
     const sr = stage.getBoundingClientRect(), cr = crop.getBoundingClientRect();
     const fingerAbs = cr.left + fingerX - sr.left;

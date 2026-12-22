@@ -18,7 +18,7 @@ export function createScanner(ctx, meta0, { openCamera, onEnd }) {
 
   // ----- DOM -----
   const titleEl = h('div', { class: 'dz-stitle' });
-  const btnClose = h('button', { class: 'dz-ibtn', 'aria-label': 'סגירה', onClick: () => requestClose() }, '✕');
+  const btnClose = h('button', { class: 'dz-ibtn', 'aria-label': 'סגירה', onClick: () => requestClose() }, ui.icon('x'));
   const top = h('div', { class: 'dz-stop' }, btnClose, titleEl, h('span', { class: 'dz-ibtn dz-ghost', 'aria-hidden': 'true' }));
   const result = h('div', { class: 'dz-result', hidden: true });
   const busyText = h('div', { class: 'dz-busy-t' });
@@ -116,11 +116,9 @@ export function createScanner(ctx, meta0, { openCamera, onEnd }) {
     step = 'crop';
     paint();
     if (last && fs.length === 1) {
-      crop.el.classList.add('scanning');
-      setTimeout(() => crop.el.classList.remove('scanning'), 900);
       crop.animate(last, last.target, 520);
       if (!last.auto && camera) crop.flashHint('לא זיהינו את הדף לגמרי - גררו את הפינות');
-      else if (last.auto) crop.flashHint('✨ זיהינו את הדף. אפשר לגרור את הפינות');
+      else if (last.auto) crop.flashHint('זיהינו את הדף. אפשר לגרור את הפינות');
     }
   }
   async function ensureActive(p) {
@@ -199,7 +197,7 @@ export function createScanner(ctx, meta0, { openCamera, onEnd }) {
     try { await fn(); } catch (e) { console.error(e); toast('משהו השתבש בעיבוד. נסו שוב', { kind: 'warn' }); }
     finally { setBusy(null); paint(); }
   }
-  const process = p => run('מיישר ומחדד את הדף…', async () => { await warpAndFilter(p); step = 'enhance'; result.classList.add('fresh'); });
+  const process = p => run('מיישר ומחדד את הדף…', async () => { await warpAndFilter(p); step = 'enhance'; });
   const setFilter = (p, f) => { if (p.filter === f && p.done) return; p.filter = f; run('מחדד…', () => refilter(p)); };
   const rotate = p => run('מסובב…', async () => {
     p.rot = (p.rot + 1) % 4;
@@ -258,8 +256,8 @@ export function createScanner(ctx, meta0, { openCamera, onEnd }) {
     });
     if (doc && doc.id) {
       const c = catOf(doc.category);
-      if (st.meta.stay) destroy({ then: () => toast(`נשמר בתיקייה ${c.emoji} ${c.short} ✓`, { kind: 'ok', action: 'לצפייה', onAction: () => openDoc(doc.id) }) });
-      else destroy({ then: () => { nav('docs/f/' + doc.id); toast(`נשמר בתיקייה ${c.emoji} ${c.short} ✓`, { kind: 'ok' }); } });
+      if (st.meta.stay) destroy({ then: () => toast(`נשמר בתיקייה ${c.short}`, { kind: 'ok', action: 'לצפייה', onAction: () => openDoc(doc.id) }) });
+      else destroy({ then: () => { nav('docs/f/' + doc.id); toast(`נשמר בתיקייה ${c.short}`, { kind: 'ok' }); } });
     } else if (doc === 'deferred') {
       destroy();
       toast('הסריקה שמורה בטלפון ותעלה לבד כשיהיה אינטרנט', { kind: 'ok' });
@@ -273,8 +271,8 @@ export function createScanner(ctx, meta0, { openCamera, onEnd }) {
     elx.style.height = Math.max(20, Math.floor(ih * k)) + 'px';
   }
   // ----- painting -----
-  function chip(label, on, onClick, extra = '') { return h('button', { type: 'button', class: 'dz-chip' + (on ? ' on' : '') + extra, onClick }, label); }
-  function tool(icon, label, onClick, disabled) { return h('button', { type: 'button', class: 'dz-tool', onClick, disabled: !!disabled }, h('span', { class: 'dz-tool-i' }, icon), h('span', label)); }
+  function chip(label, on, onClick) { return h('button', { type: 'button', class: 'dz-chip' + (on ? ' on' : ''), onClick }, label); }
+  function tool(icon, label, onClick, disabled) { return h('button', { type: 'button', class: 'dz-tool', onClick, disabled: !!disabled }, ui.icon(icon), h('span', label)); }
   function paint() {
     if (destroyed) return;
     const p = page();
@@ -287,36 +285,35 @@ export function createScanner(ctx, meta0, { openCamera, onEnd }) {
       crop.layout();
       requestAnimationFrame(crop.layout);
       mount(tools,
-        tool('✨', 'זיהוי אוטומטי', () => { const d = A && detectQuad(A.src); if (d) { p.auto = true; crop.animate(p, d); haptic(10); } else crop.flashHint('לא מצאנו דף ברור - גררו את הפינות ידנית'); }),
-        tool('⬜', 'כל התמונה', () => crop.animate(p, FULL)),
-        tool('📷', 'צילום מחדש', retake),
-        p.done ? tool('↩︎', 'בלי שינוי', () => { step = 'enhance'; paint(); }) : null);
-      mount(acts, h('button', { class: 'btn primary big', type: 'button', onClick: () => process(p) }, 'המשך ✓'));
+        tool('scan', 'זיהוי אוטומטי', () => { const d = A && detectQuad(A.src); if (d) { p.auto = true; crop.animate(p, d); haptic(10); } else crop.flashHint('לא מצאנו דף ברור - גררו את הפינות ידנית'); }),
+        tool('image', 'כל התמונה', () => crop.animate(p, FULL)),
+        tool('camera', 'צילום מחדש', retake),
+        p.done ? tool('undo', 'בלי שינוי', () => { step = 'enhance'; paint(); }) : null);
+      mount(acts, h('button', { class: 'btn primary big', type: 'button', onClick: () => process(p) }, 'המשך'));
     } else {
       const show = A && A.pid === p.id && A.final ? A.final : h('img', { src: p.outUrl, alt: 'העמוד הסרוק' });
       mount(result, show);
-      fitResult(show, p);
-      if (result.classList.contains('fresh')) { show.classList.add('dz-pop'); result.classList.remove('fresh'); }
       mount(tools,
         h('div', { class: 'dz-chips' },
-          chip('📄 מסמך', p.filter === 'doc', () => setFilter(p, 'doc')),
-          chip('🎨 צבע', p.filter === 'color', () => setFilter(p, 'color')),
-          chip('⬛ שחור-לבן', p.filter === 'bw', () => setFilter(p, 'bw')),
-          chip('🖼️ מקור', p.filter === 'orig', () => setFilter(p, 'orig'))),
+          chip('מסמך', p.filter === 'doc', () => setFilter(p, 'doc')),
+          chip('צבע', p.filter === 'color', () => setFilter(p, 'color')),
+          chip('שחור-לבן', p.filter === 'bw', () => setFilter(p, 'bw')),
+          chip('מקור', p.filter === 'orig', () => setFilter(p, 'orig'))),
         h('div', { class: 'dz-toolrow' },
-          tool('↻', 'סיבוב', () => rotate(p)),
-          tool('✂️', 'חיתוך', () => run('פותח…', async () => { await ensureActive(p); step = 'crop'; })),
-          pages.length > 1 ? tool('→', 'לפני', () => move(-1), cur === 0) : null,
-          pages.length > 1 ? tool('←', 'אחרי', () => move(1), cur === pages.length - 1) : null,
-          tool('🗑️', 'מחיקה', removePage)));
+          tool('rotate', 'סיבוב', () => rotate(p)),
+          tool('crop', 'חיתוך', () => run('פותח…', async () => { await ensureActive(p); step = 'crop'; })),
+          pages.length > 1 ? tool('arrow-right', 'לפני', () => move(-1), cur === 0) : null,
+          pages.length > 1 ? tool('arrow-left', 'אחרי', () => move(1), cur === pages.length - 1) : null,
+          tool('trash', 'מחיקה', removePage)));
       mount(acts,
-        h('button', { class: 'btn ghost', type: 'button', onClick: openCamera }, '📷 עוד עמוד'),
-        h('button', { class: 'btn primary', type: 'button', onClick: finish }, `סיום${pages.length > 1 ? ` · ${pages.length} עמ׳` : ''} ✓`));
+        h('button', { class: 'btn', type: 'button', onClick: openCamera }, ui.icon('camera'), 'עוד עמוד'),
+        h('button', { class: 'btn primary', type: 'button', onClick: finish }, `סיום${pages.length > 1 ? ` · ${pages.length} עמ׳` : ''}`));
     }
     mount(strip,
       pages.map((q, i) => h('button', { type: 'button', class: 'dz-sp' + (i === cur ? ' on' : ''), 'aria-label': `עמוד ${i + 1}`, onClick: () => select(i) },
         h('img', { src: q.thumb, alt: '' }), h('b', { class: 'num' }, i + 1), q.done ? null : h('i', { class: 'dz-sp-dot' }))),
-      h('button', { type: 'button', class: 'dz-sp add', 'aria-label': 'עוד עמוד', onClick: openCamera }, '+'));
+      h('button', { type: 'button', class: 'dz-sp add', 'aria-label': 'עוד עמוד', onClick: openCamera }, ui.icon('plus')));
+    if (step === 'enhance') fitResult(result.firstChild, p); // now that the tools below have their height
     const on = strip.querySelector('.dz-sp.on');
     on && on.scrollIntoView && on.scrollIntoView({ inline: 'center', block: 'nearest' });
   }

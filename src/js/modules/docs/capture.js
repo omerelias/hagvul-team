@@ -20,7 +20,7 @@ async function need(load) {
     const slow = setTimeout(() => { wait = modal({ title: 'רגע…', body: h('p', { class: 'muted' }, 'פותח את הסורק') }); }, 400);
     try { return await load(); } catch (e) { console.warn('could not load', e); } finally { clearTimeout(slow); wait && wait.close(); }
     const off = !navigator.onLine;
-    if (!(await confirmDialog(off ? 'הסורק עוד לא ירד לטלפון. מה שצילמת מחכה כאן עד שיהיה חיבור.' : 'הסורק לא נפתח. מה שצילמת מחכה כאן. אם גם הניסיון הבא לא עוזר, כדאי לסגור את האפליקציה, לפתוח אותה ולצלם שוב.', { ok: '🔄 לנסות שוב', title: off ? 'אין חיבור' : 'משהו השתבש' }))) return null;
+    if (!(await confirmDialog(off ? 'הסורק עוד לא ירד לטלפון. מה שצילמת מחכה כאן עד שיהיה חיבור.' : 'הסורק לא נפתח. מה שצילמת מחכה כאן. אם גם הניסיון הבא לא עוזר, כדאי לסגור את האפליקציה, לפתוח אותה ולצלם שוב.', { ok: 'לנסות שוב', title: off ? 'אין חיבור' : 'משהו השתבש' }))) return null;
   }
 }
 
@@ -89,7 +89,7 @@ export async function handleUploads(ctx, fs, meta = {}) {
       meta: { ...meta, title: meta.title || (/^(scan|img|doc|document|file)?[\d\s_-]*$/i.test(base) ? '' : base) || undefined },
       heading: others.length > 1 ? `שמירת ${f.name}` : 'שמירת הקובץ',
     });
-    if (doc && doc.id) { toast(`נשמר בתיקייה ${catOf(doc.category).emoji} ${catOf(doc.category).short} ✓`, { kind: 'ok' }); if (!imgs.length && others.length === 1) nav('docs/f/' + doc.id); }
+    if (doc && doc.id) { toast(`נשמר בתיקייה ${catOf(doc.category).short}`, { kind: 'ok' }); if (!imgs.length && others.length === 1) nav('docs/f/' + doc.id); }
     else if (doc === 'deferred') toast('נשמר בטלפון. יעלה לבד כשיהיה אינטרנט', { kind: 'ok' });
   }
   if (imgs.length) { if (!scan) want = { ctx, meta }; toScanner(ctx, meta, imgs, false); }

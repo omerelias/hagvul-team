@@ -28,21 +28,21 @@ export function finishSheet(ctx, { pages, thumbBlob, thumbUrls = [], meta = {}, 
       title.value = s === 'דוח הדברה' ? defaultTitle('pest', docDate.value) : s; touched = true;
     } }, s)));
     const paintCats = () => mount(catWrap, CATS.map(c => h('button', {
-      type: 'button', class: 'dz-cat' + (c.id === cat ? ' on' : ''), 'aria-pressed': c.id === cat ? 'true' : 'false',
+      type: 'button', class: 'chip dz-cat' + (c.id === cat ? ' on' : ''), 'aria-pressed': c.id === cat ? 'true' : 'false',
       onClick: () => { cat = c.id; if (!touched) title.value = defaultTitle(cat, docDate.value); paintCats(); paintSugg(); },
-    }, h('span', { class: 'dz-cat-e' }, c.emoji), h('span', c.short))));
+    }, c.short)));
     const setExp = months => {
       if (!months) { expires.value = ''; return; }
       const [y, m, d] = (docDate.value || todayISO()).split('-').map(Number);
       const dt = new Date(y, m - 1 + months, d);
       expires.value = ui.isoDate(dt);
     };
-    mount(expChips, [['ללא', 0], ['חצי שנה', 6], ['שנה', 12], ['שנתיים', 24]].map(([l, mo]) => h('button', { type: 'button', class: 'chip sm', onClick: () => setExp(mo) }, l)));
+    mount(expChips, [['ללא', 0], ['חצי שנה', 6], ['שנה', 12], ['שנתיים', 24]].map(([l, mo]) => h('button', { type: 'button', class: 'chip', onClick: () => setExp(mo) }, l)));
     docDate.addEventListener('change', () => { if (!touched) title.value = defaultTitle(cat, docDate.value || todayISO()); });
     paintSugg(); paintCats();
 
     const body = h('div', { class: 'm-docs dz-finish' },
-      thumbUrls.length ? h('div', { class: 'dz-fthumbs' }, thumbUrls.slice(0, 8).map((u, i) => h('div', { class: 'dz-fthumb' }, u ? h('img', { src: u, alt: '' }) : h('span', '📄'), h('b', { class: 'num' }, i + 1))),
+      thumbUrls.length ? h('div', { class: 'dz-fthumbs' }, thumbUrls.slice(0, 8).map((u, i) => h('div', { class: 'dz-fthumb' }, u ? h('img', { src: u, alt: '' }) : ui.icon('file'), h('b', { class: 'num' }, i + 1))),
         h('span', { class: 'muted' }, `${plural(pages.length, 'עמוד אחד', 'עמודים')}${size ? ' · ' + fmtSize(size) : ''}`)) : null,
       h('label', { class: 'field' }, h('span', { class: 'field-label' }, 'שם המסמך'), title),
       sugg,
@@ -84,12 +84,12 @@ export function finishSheet(ctx, { pages, thumbBlob, thumbUrls = [], meta = {}, 
         actionsEl().forEach(b => { b.disabled = false; });
         prog.hidden = true;
         mount(errBox,
-          h('b', '📶 לא הצלחנו להעלות עכשיו'),
+          h('b', 'לא הצלחנו להעלות עכשיו'),
           h('p', (e && e.kind === 'server' ? 'השרת לא קיבל את הקובץ. ' : 'כנראה אין אינטרנט. ')
             + (kept ? 'הסריקה שמורה בטלפון ולא תלך לאיבוד.' : 'בטלפון אין מקום פנוי, אז לא לסגור את האפליקציה עד שהסריקה עולה.')),
           h('div', { class: 'row wrap' },
-            h('button', { class: 'btn primary sm', type: 'button', onClick: () => save() }, '🔄 לנסות שוב'),
-            h('button', { class: 'btn ghost sm', type: 'button', onClick: () => { emitDrafts(); finish('deferred'); close(); } }, 'להעלות אחר כך')));
+            h('button', { class: 'btn', type: 'button', onClick: () => save() }, 'לנסות שוב'),
+            h('button', { class: 'btn', type: 'button', onClick: () => { emitDrafts(); finish('deferred'); close(); } }, 'להעלות אחר כך')));
         errBox.hidden = false;
         return false;
       }
@@ -99,7 +99,7 @@ export function finishSheet(ctx, { pages, thumbBlob, thumbUrls = [], meta = {}, 
       onClose: () => finish(draft ? 'deferred' : null),
       actions: [
         { label: 'חזרה', kind: 'ghost' },
-        { label: '💾 שמירה לתיקייה', kind: 'primary', onClick: async () => { await save(); return false; } },
+        { label: 'שמירה לתיקייה', kind: 'primary', onClick: async () => { await save(); return false; } },
       ],
     });
     close = mm.close;
