@@ -1,0 +1,62 @@
+# איך האפליקציה בנויה · How the app is built
+
+Mobile-first Hebrew (RTL) PWA for a bakery team: goods orders over WhatsApp, shift schedule, food safety, scanned
+documents, team board. Vanilla ES modules, bundled by esbuild. No framework.
+
+**No facts about the bakery's inspections, licence, people, phones or suppliers in this repository.** They live in
+the database (`settings/business`, the collections below). The built site is public: anyone can read its code.
+
+## Layers
+| | |
+|---|---|
+| `sql/schema.sql` | The server. Phones call functions, never tables. Sign-in, roles, stamping, history. **The rules live in `hagvul_rule`.** |
+| `src/js/core/store.js` | Data as the screens see it. `ops.js` = what changed, `db.js` = IndexedDB, `api.js` = network. |
+| `src/js/ui/index.js` | UI kit: `h()`, sheets, forms, toasts, dates, WhatsApp. |
+| `src/js/app/` | Frame, home, sign-in, team & links, settings, install/update. `context.js` = the `ctx` every screen gets. |
+| `src/js/modules/<id>/index.js` | One area of the app. Loaded as its own file. Other files of the module sit next to it. |
+| `src/css/app.css`, `src/css/modules/<id>.css` | Design system; each module's own rules, all prefixed `.m-<id>`. |
+| `tests/` | `unit/` = rules and sync arithmetic on the real schema (in-process Postgres). `screens/` = real phones (Playwright). |
+
+## Data
+`store.list(col, {includeDeleted})`, `get(col,id)`, `put(col, doc)`, `update(col,id,patch)`, `remove(col,id)`, `on(cols, cb) -> off`,
+`touch(col)`, `changes(cols, {from,id,limit})` (async, who changed what), files: `uploadFile/fileUrl/fileBlob/deleteFile`.
+Documents come with `id`, `_at`, `_by`.
+
+* Reads and writes are synchronous and work offline. Only changed fields are sent, so **keep one document per list item**
+  and put separate facts in separate fields.
+* `update` on a document that doesn't exist (deleted meanwhile) does nothing and returns `null`. `put` creates it.
+* The server fills in who and when (`by/byId/at`, `sentBy/sentById/sentAt`, `addedBy/addedById`, `receivedBy`, `doneBy`,
+  `handledBy`, `submittedBy`...). Screens may set the same fields for instant display; the server's value wins.
+* The server may refuse a change. It then disappears from the screen and a toast explains. So a screen should not *offer*
+  what the rules refuse: check `hagvul_rule` and mirror it in what is shown.
+* Undo = `put` back the exact document that was removed (without `_at/_by`): the server recognises it and keeps the names.
+
+## A module
+```js
+export default {
+  id, title,
+  render(root, ctx) { return cleanup },      // ctx.params = path parts after the id
+  widgets(ctx) { return [{order, el}] },     // home cards; urgent < 10, normal ~50; fast, never throws
+  quick(ctx) { return [{emoji, label, run}] },
+  badge(ctx) { return number | null },
+  // + functions other modules call through ctx.module('<id>')
+};
+```
+`ctx = { store, ui, CONFIG, me(), isManager(), employees(), allEmployees(), empName(id), business(), editEmployee(e), nav(path), module(id), params, setTitle(t) }`.
+`business()` = `{address, licence, inspectionDate, inspectionOffice}`, any of them may be missing: then leave the phrase out.
+Modules import only `../../core/store.js`, `../../ui/index.js` and their own files; other modules only through `ctx.module()`.
+
+Text is Hebrew, warm and short. Data reaches the page only as text through `h()`, never `innerHTML`. Touch targets ≥ 40px.
+Repaint with `ui.live(...)`, which never takes away a half-typed input.
+
+## Collections
+- core: `employees {name, phone, role:'manager'|'staff', jobs[], color, active, maxShifts}`, `settings/business`
+- orders: `suppliers`, `products`, `cart` (doc id = productId, or generated for free text), `orders`
+- schedule: `shiftTypes`, `assign` (`<date>_<shiftTypeId>_<empId>`), `avail` (`<weekStart>_<empId>`), `weeks` (`<weekStart>`), `swaps`
+- safety: `checks`, `checkLogs` (`<period>_<checkId>`), `fridges`, `temps`, `pest`, `actions`
+- docs: `files` (metadata; the pages are in file storage), board: `posts`
+
+## Cross-module hooks
+`orders.addToCart(ctx, {name, qty, unit, productId?, supplierId?, note?})` · `schedule.shiftsOn(ctx, dateISO)` → `[{shift, emps}]` ·
+`schedule.myNextShift(ctx)` · `docs.openScan(ctx, {category, title, linkCol, linkId, replaces, docDate})` · `docs.listFor(ctx, {...})` ·
+`docs.readiness(ctx)` · `safety.pestStatus(ctx)` · `safety.pestCardShown(ctx)`

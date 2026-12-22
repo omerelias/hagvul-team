@@ -1,1 +1,6 @@
 @import "./app.css";
+@import "./modules/orders.css";
+@import "./modules/schedule.css";
+@import "./modules/safety.css";
+@import "./modules/docs.css";
+@import "./modules/board.css";

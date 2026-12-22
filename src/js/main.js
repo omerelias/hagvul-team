@@ -12,11 +12,11 @@ const { h, mount, empty, card, toast } = ui;
 
 // Each area of the app is its own file, so a broken one never takes the rest down.
 const LOADERS = {
-  orders: () => import('./modules/orders.js'),
-  schedule: () => import('./modules/schedule.js'),
-  safety: () => import('./modules/safety.js'),
-  docs: () => import('./modules/docs.js'),
-  board: () => import('./modules/board.js'),
+  orders: () => import('./modules/orders/index.js'),
+  schedule: () => import('./modules/schedule/index.js'),
+  safety: () => import('./modules/safety/index.js'),
+  docs: () => import('./modules/docs/index.js'),
+  board: () => import('./modules/board/index.js'),
 };
 const failed = new Set();
 

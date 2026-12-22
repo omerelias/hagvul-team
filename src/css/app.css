@@ -314,5 +314,6 @@ body:has(.modal-back,.dz-scan:not([hidden]),.dz-viewer) .toast.out{transform:tra
 .who-msg{color:var(--bad);font-weight:600;min-height:1.4em}
 .code-big{display:block;text-align:center;font:900 30px/1.2 var(--sans);letter-spacing:.1em;color:var(--brown);background:var(--paper-2);border:2px dashed var(--line-2);border-radius:var(--r);padding:14px;margin:12px 0;user-select:all;-webkit-user-select:all}
 .steps{padding-inline-start:22px;margin:10px 0;display:grid;gap:8px}
-.set-person{display:block}
+.set-person{display:block;padding:10px 0;border-bottom:1px dashed var(--line)}
+.set-person:last-of-type{border-bottom:none}
 .set-acts{margin:8px 0 2px;padding-inline-start:52px;gap:8px}

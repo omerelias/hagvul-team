@@ -1,7 +1,7 @@
 // לוח צוות + מסירת משמרת.
 // Posts live in the `posts` collection, one document per post. Unread state is per device
 // (localStorage, per employee). All data is set as text through h(), never as HTML.
-import * as ui from '../ui/index.js';
+import * as ui from '../../ui/index.js';
 
 const { h, mount, modal, formDialog, confirmDialog, avatar, empty, relTime, fmtDateTime, fmtTime, todayISO, addDays, DAYS, haptic } = ui;
 

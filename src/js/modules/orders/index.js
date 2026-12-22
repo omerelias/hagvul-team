@@ -1,6 +1,6 @@
 // הזמנות סחורה: the shared ordering list for Lidor, Arik and Kobi.
 // One cart doc per line (doc id = productId, or a generated id for free text), live for everyone.
-import * as ui from '../ui/index.js';
+import * as ui from '../../ui/index.js';
 const { h, mount, modal, formDialog, confirmDialog, fmtQty } = ui;
 
 const UNITS = ['יח׳', 'ק״ג', 'שק', 'ארגז', 'קרטון', 'חבילה', 'ליטר', 'תבנית'];
