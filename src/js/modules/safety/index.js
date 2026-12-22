@@ -22,13 +22,13 @@ function tabItems(ctx) {
   try { st = todayStatus(ctx); tp = tempStatus(ctx); acts = actionsAll(ctx.store).filter(a => a.status !== 'done'); ps = pestStatus(ctx); } catch { return []; }
   const urgentActs = acts.filter(a => countdown(a.due).kind === 'bad').length;
   const items = [
-    { id: 'today', label: '✅ היום', badge: st.remaining.length || null },
-    { id: 'temps', label: '🌡️ טמפ׳', badge: (tp.alerts.length ? '!' : tp.missing.length) || null },
-    { id: 'actions', label: '🛠️ ליקויים', badge: urgentActs || null },
-    { id: 'pest', label: '🐜 הדברה', badge: (ps.cd && ps.cd.d <= 3) || (ps.notUploaded.length && ps.visits.length) ? '!' : null },
-    { id: 'report', label: '🖨️ דוח לפקח' },
+    { id: 'today', label: 'היום', badge: st.remaining.length || null },
+    { id: 'temps', label: 'טמפ׳', badge: (tp.alerts.length ? '!' : tp.missing.length) || null },
+    { id: 'actions', label: 'ליקויים', badge: urgentActs || null },
+    { id: 'pest', label: 'הדברה', badge: (ps.cd && ps.cd.d <= 3) || (ps.notUploaded.length && ps.visits.length) ? '!' : null },
+    { id: 'report', label: 'דוח לפקח' },
   ];
-  if (ctx.isManager()) items.push({ id: 'setup', label: '⚙️ בדיקות' });
+  if (ctx.isManager()) items.push({ id: 'setup', label: 'בדיקות' });
   return items;
 }
 
@@ -47,7 +47,7 @@ export default {
       tabsEl = ui.tabs(tabItems(ctx), tab, id => { S.tabsScroll = tabsEl.scrollLeft; ctx.nav(id === 'today' ? 'safety' : 'safety/' + id); });
       tabsEl.classList.add('no-print');
       try { TAB_RENDER[tab](body, ctx); }
-      catch (e) { console.error(e); mount(body, ui.card(h('h3', 'אופס, משהו נשבר כאן'), h('p', { class: 'muted' }, String(e && e.message || e)))); }
+      catch (e) { console.error(e); mount(body, ui.card(h('h3', 'משהו השתבש'), h('p', { class: 'muted' }, String(e && e.message || e)))); }
       mount(wrap, tabsEl, body);
       tabsEl.scrollLeft = keep;
     };
@@ -71,8 +71,8 @@ export default {
 
   quick() {
     return [
-      { emoji: '✅', label: 'בדיקות היום', run: ctx => ctx.nav('safety') },
-      { emoji: '🌡️', label: 'רישום טמפ׳', run: ctx => openPad(ctx) },
+      { emoji: 'ok', label: 'בדיקות היום', run: ctx => ctx.nav('safety') },
+      { emoji: 'thermometer', label: 'רישום טמפ׳', run: ctx => openPad(ctx) },
     ];
   },
 

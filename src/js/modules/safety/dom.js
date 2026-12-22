@@ -1,11 +1,13 @@
-// Small pieces of screen used by several tabs: pills, delete button, long press, temperature line, confetti.
+// Small pieces of screen used by several tabs: delete button, long press, temperature line.
 import * as ui from '../../ui/index.js';
 import { inRange } from './common.js';
-const { h, toast } = ui;
+const { h, toast, icon } = ui;
 
 const SVGNS = 'http://www.w3.org/2000/svg';
 function svg(tag, attrs = {}) { const e = document.createElementNS(SVGNS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; }
-export const pill = (t, k = '') => h('span', { class: 'pill ' + k }, t);
+export const go = () => icon('left', 'fwd');
+// '3.4 · until Sunday · ...': the parts that exist, with a dot between them
+export const dotted = parts => parts.filter(Boolean).flatMap((p, i) => i ? [' · ', p] : [p]);
 export const num = t => h('span', { class: 'num' }, t);
 export function closeSheetOf(el) { const b = el && el.closest('.modal-back'); const x = b && b.querySelector('.modal-head .icon-btn'); if (x) x.click(); else if (b) b.remove(); }
 export function delButton(label, text, onYes) {
@@ -45,30 +47,9 @@ export function sparkline(f, list, w = 128, hh = 42) {
   return s;
 }
 
-export function confetti() {
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const colors = ['#d4ad55', '#b8913a', '#3d7a4a', '#a2542c', '#f0cf7a', '#8a3b52', '#fdf7ea'];
-  const wrap = h('div', { class: 'm-safety confetti', 'aria-hidden': 'true' });
-  for (let i = 0; i < 44; i++) {
-    const sp = h('i', { style: {
-      left: (Math.random() * 100).toFixed(1) + '%', background: colors[i % colors.length],
-      animationDelay: (Math.random() * 0.5).toFixed(2) + 's', animationDuration: (1.6 + Math.random() * 1.3).toFixed(2) + 's',
-      width: (6 + Math.random() * 6).toFixed(0) + 'px', height: (8 + Math.random() * 8).toFixed(0) + 'px',
-      borderRadius: i % 3 ? '2px' : '50%',
-    } });
-    sp.style.setProperty('--dx', ((Math.random() - 0.5) * 160).toFixed(0) + 'px');
-    sp.style.setProperty('--rot', ((Math.random() - 0.5) * 1080).toFixed(0) + 'deg');
-    wrap.appendChild(sp);
-  }
-  wrap.appendChild(h('div', { class: 'burst' }, '✨'));
-  document.body.appendChild(wrap);
-  setTimeout(() => wrap.remove(), 3200);
-}
-
 export function docsLink(ctx, sub = 'רישיון העסק, דוח הביקורת, דוחות ההדברה: במקום אחד, לפקח') {
   if (!ctx.module('docs')) return null; // no dead end while the documents folder isn't installed
   return h('button', { class: 'card doc-link no-print', onClick: () => ctx.nav('docs') },
-    h('span', { class: 'doc-emoji' }, '📁'),
     h('span', { class: 'grow' }, h('b', 'תיק המסמכים'), h('span', { class: 'muted' }, sub)),
-    h('span', { class: 'arr' }, '‹'));
+    go());
 }

@@ -74,24 +74,24 @@ test('after a day, and on old marks without an id, only a manager may cancel', a
 });
 
 test('not ok: needs a few words, warns everyone, and anyone can write that it was fixed', async () => {
-  await row(yossi, 'סבון, נייר ופח').locator('.more').click(); await press(yossi, '⚠️ לא תקין');
+  await row(yossi, 'סבון, נייר ופח').locator('.more').click(); await press(yossi, 'לא תקין');
   assert.ok(await yossi.page.locator('.modal textarea.bad').count(), 'asked for words');
-  await sheet(yossi).locator('textarea').fill('נגמר הסבון'); await press(yossi, '⚠️ לא תקין');
+  await sheet(yossi).locator('textarea').fill('נגמר הסבון'); await press(yossi, 'לא תקין');
   await until(async () => (await b.row('checkLogs', log('chk-5')))?.ok === false, 'marked not ok');
   await maya.go('home'); await maya.page.locator('.m-safety.alert', { hasText: 'נגמר הסבון' }).click();
   await maya.page.locator('.m-safety .bad-li', { hasText: 'סבון' }).click();
-  await sheet(maya).locator('textarea').fill('מולא מחדש'); await press(maya, '✓ תוקן');
+  await sheet(maya).locator('textarea').fill('מולא מחדש'); await press(maya, 'תוקן');
   const l = await until(async () => { const x = await b.row('checkLogs', log('chk-5')); return x.ok && x; }, 'fixed');
   assert.equal(l.by, 'מאיה'); assert.equal(l.note, 'תוקן: מולא מחדש (היה: נגמר הסבון)');
 });
 
-test('a note on your own mark keeps its time; finishing the list is celebrated', async () => {
+test('a note on your own mark keeps its time; finishing the list is said once, quietly', async () => {
   const was = await b.row('checkLogs', log('chk-4'));
   await (await see(yossi, 'כל המוצרים מסומנים')).locator('.more').click(); await sheet(yossi).locator('textarea').fill('חוץ מהמדף העליון'); await press(yossi, 'שמירה');
   await until(async () => (await b.row('checkLogs', log('chk-4'))).note === 'חוץ מהמדף העליון', 'the note');
   assert.equal((await b.row('checkLogs', log('chk-4'))).at, was.at);
   for (const t of ['הרצפה נקייה', 'משטחי העבודה', 'כפפות וכיסויי']) { await row(yossi, t).click(); await nap(120); }
-  await yossi.page.waitForSelector('.all-done'); await yossi.page.waitForSelector('.confetti i');
+  await yossi.page.waitForSelector('.all-done'); await yossi.page.waitForSelector('.toast:has-text("כל הבדיקות של היום בוצעו")');
   await until(async () => (await b.rows('checkLogs')).filter(l => l.period === work && l.ok).length === 5, 'all five');
 });
 
@@ -132,7 +132,7 @@ test('corrective actions: staff add, take and close them; only a manager deletes
   await card(yossi).locator('.own').click(); await sheet(yossi).locator('.own-btn', { hasText: 'מאיה' }).click(); await closed(yossi);
   await until(async () => (await b.row('actions', a.id)).owner === 'emp-maya', 'the owner');
   await card(yossi).getByText('עריכה').click(); assert.equal(await sheet(yossi).getByText('מחיקה').count(), 0); await press(yossi, 'ביטול'); await closed(yossi);
-  await maya.go('safety/actions'); await card(maya).getByText('✓ בוצע').click(); await sheet(maya).locator('textarea').fill('הוחלפה'); await press(maya, '✓ בוצע');
+  await maya.go('safety/actions'); await card(maya).getByRole('button', { name: 'בוצע', exact: true }).click(); await sheet(maya).locator('textarea').fill('הוחלפה'); await press(maya, 'בוצע');
   const done = await until(async () => { const x = await b.row('actions', a.id); return x.status === 'done' && x; }, 'closed'); assert.equal(done.doneBy, 'מאיה'); assert.equal(done.owner, 'emp-maya');
   await dana.go('safety/actions'); await dana.page.click('.done-box summary'); await dana.page.locator('.done-box .li', { hasText: 'נורה' }).getByText('החזרה').click();
   await until(async () => { const x = await b.row('actions', a.id); return x.status === 'open' && !x.doneBy && !x.doneById; }, 'reopened');

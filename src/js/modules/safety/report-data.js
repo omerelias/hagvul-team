@@ -83,9 +83,9 @@ export function readiness(ctx) {
   const ps = pestStatus(ctx);
   const pestS = !ps.last ? 0 : (ps.cd && ps.cd.d < 0 ? 0.4 : 1) * (ps.visits.length ? 1 - 0.5 * ps.notUploaded.length / ps.visits.length : 1);
   const items = [
-    { k: 'בדיקות יומיות', s: checksS, go: 'safety', tip: !rows.length ? 'עוד אין סימונים — מתחילים היום' : checksS >= 0.9 ? `ממוצע ${Math.round(checksS * 100)}% — מעולה, ממשיכים ככה` : `ממוצע ${Math.round(checksS * 100)}% — כל משמרת מסמנת עד הסוף` },
-    { k: 'רישום טמפרטורות', go: 'safety/temps', s: Math.max(0, tempsS - undocumented * 0.1), tip: !fr.length ? 'לא הוגדרו מקררים' : !have ? 'עוד אין רישומי טמפ׳' : undocumented ? `${undocumented} חריגות בלי פעולה מתקנת` : tempsS >= 0.9 ? 'כמעט כל הימים מתועדים' : `${slots - have} ימי-מקרר בלי רישום` },
-    { k: 'ליקויים מהביקורת', s: actS, go: 'safety/actions', tip: overdue ? `${overdue} באיחור!` : openN ? `${openN} בטיפול, כולם בזמן` : acts.length ? 'הכול טופל 🏆' : 'אין ליקויים פתוחים' },
+    { k: 'בדיקות יומיות', s: checksS, go: 'safety', tip: !rows.length ? 'עוד אין סימונים' : checksS >= 0.9 ? 'כמעט כל הימים מלאים' : 'כל משמרת מסמנת עד הסוף' },
+    { k: 'רישום טמפרטורות', go: 'safety/temps', s: Math.max(0, tempsS - undocumented * 0.1), tip: !fr.length ? 'לא הוגדרו מקררים' : !have ? 'עוד אין רישומי טמפ׳' : undocumented ? undocumented === 1 ? 'חריגה אחת בלי פעולה מתקנת' : `${undocumented} חריגות בלי פעולה מתקנת` : tempsS >= 0.9 ? 'כמעט כל הימים מתועדים' : `${slots - have} ימי-מקרר בלי רישום` },
+    { k: 'ליקויים מהביקורת', s: actS, go: 'safety/actions', tip: overdue ? `${overdue} באיחור` : openN ? `${openN} בטיפול, כולם בזמן` : acts.length ? 'הכול טופל' : 'אין ליקויים פתוחים' },
     { k: 'תיק הדברה', s: pestS, go: 'safety/pest', tip: !ps.last ? 'אין ביקור רשום' : ps.notUploaded.length ? (ps.notUploaded.length === 1 ? 'דוח אחד לא הועלה לפורטל' : `${ps.notUploaded.length} דוחות לא הועלו לפורטל`) : ps.cd && ps.cd.d < 0 ? 'ביקור באיחור' : 'מעודכן' },
   ];
   const docs = ctx.module('docs');
@@ -94,7 +94,7 @@ export function readiness(ctx) {
   if (Array.isArray(rd) && rd.length) {
     const miss = rd.filter(x => !x.ok);
     items.push({ k: 'תיק מסמכים', s: (rd.length - miss.length) / rd.length, go: 'docs',
-      tip: !miss.length ? 'הכול סרוק ומוכן ✓' : `חסר: ${miss.slice(0, 2).map(x => x.label).join(', ')}${miss.length > 2 ? ` ועוד ${miss.length - 2}` : ''}` });
+      tip: !miss.length ? 'הכול סרוק ומוכן' : `חסר: ${miss.slice(0, 2).map(x => x.label).join(', ')}${miss.length > 2 ? ` ועוד ${miss.length - 2}` : ''}` });
   }
   const score = items.reduce((s, x) => s + Math.min(1, Math.max(0, x.s)), 0) / items.length;
   return { score, items, has: !!r.first };
