@@ -3,7 +3,7 @@ import store from '../core/store.js';
 import * as ui from '../ui/index.js';
 import { MODULE_IDS, modules, me, isManager, employees } from './context.js';
 import { NAV, wheat } from './shell.js';
-import { editEmployee } from './team.js';
+import { addTeam } from './team-add.js';
 const { h, mount, avatar, empty } = ui;
 
 // One look tells the story of the shift: a warm hero (who is in the bakery right now, what is waiting),
@@ -35,15 +35,28 @@ function nowShift(ctx) {
   return null;
 }
 
-// the first days: a lonely manager is shown how to bring the team in
-function coreWidget(ctx) {
-  if (!isManager() || employees().length > 2) return null;
-    return { order: 11, el: h('div', { class: 'card framed core-start' },
-    h('div', { class: 'card-head' }, h('span', { class: 'core-start-e', 'aria-hidden': 'true' }, '👋'), h('h3', 'מכניסים את הצוות')),
-    h('p', { class: 'muted' }, 'מוסיפים כל עובד/ת (שם, טלפון ותפקיד) ושולחים קישור אישי בווצאפ. ככה הסידור, הרשימה והלוח עובדים לכולם.'),
-    h('div', { class: 'row wrap' },
-      h('button', { class: 'btn primary', onClick: () => editEmployee(null) }, '+ הוספת עובד/ת'),
-      h('button', { class: 'btn ghost', onClick: () => ctx.nav('settings') }, 'לרשימת הצוות'))) };
+// The first days: from nothing to a week that was sent. Four lines that tick themselves; only the next one has a button.
+// Gone for good once a first week was published.
+function startCard(ctx) {
+  if (!isManager() || !modules.schedule || store.list('weeks').some(w => w.published || w.publishedAt)) return null;
+  const types = store.list('shiftTypes').filter(t => t.name && t.start && t.end).sort((a, b) => (a.order ?? 99) - (b.order ?? 99));
+  const team = employees(), staff = team.filter(e => e.role !== 'manager').length, mgrs = team.length - staff;
+  const noPhone = team.filter(e => !ui.phoneOk(e.phone)).length;
+  const today = ui.todayISO(), planned = store.list('assign').filter(a => a.date >= today).map(a => a.date).sort();
+  const week = planned[0] || ui.addDays(ui.weekStart(), 7), toWeek = () => ctx.nav('schedule/week/' + week);
+  const steps = [
+    { t: 'סוגי המשמרות והשעות', s: types.length ? types.map(t => `${t.name}\u00a0${t.start}-${t.end}`).join(' · ') : 'למשל בוקר, ערב ולילה', done: !!types.length, b: 'לקבוע', go: () => ctx.nav('schedule/types') },
+    { t: 'להוסיף עובדים', s: `יש ${ui.plural(mgrs, 'מנהל אחד', 'מנהלים')}, ${ui.plural(staff, 'עובד אחד', 'עובדים')}`, done: staff > 0, b: 'להוסיף', go: () => addTeam() },
+    { t: 'מספרי טלפון', s: noPhone ? (noPhone === 1 ? 'חסר אחד' : `חסרים ${noPhone}`) : 'יש לכולם', done: !noPhone, b: 'להשלים', go: () => addTeam() },
+    { t: 'לשבץ ולשלוח את השבוע הראשון', s: planned.length ? `${ui.plural(planned.length, 'שיבוץ אחד מוכן', 'שיבוצים מוכנים')}, נשאר לשלוח` : 'השיבוץ האוטומטי עושה את רוב העבודה', done: false, b: planned.length ? 'לשלוח' : 'לשבץ', go: toWeek },
+  ];
+  const next = steps.find(x => !x.done);
+  return { order: 9, el: h('div', { class: 'card framed m-team tm-start' },
+    h('div', { class: 'card-head' }, h('h3', 'מתחילים לעבוד עם הסידור'), h('span', { class: 'muted num' }, `${steps.filter(x => x.done).length}/4`)),
+    h('div', { class: 'tm-steps' }, steps.map((x, i) => h(x === next ? 'div' : 'button', { class: 'tm-step' + (x.done ? ' done' : '') + (x === next ? ' next' : ''), onClick: x === next ? null : x.go },
+      h('span', { class: 'tm-tick', 'aria-label': x.done ? 'בוצע' : null }, x.done ? '✓' : String(i + 1)),
+      h('span', { class: 'tm-step-t' }, h('b', x.t), h('small', x.s)),
+      x === next ? h('button', { class: 'btn primary', onClick: x.go }, x.b) : h('span', { class: 'tm-chev', 'aria-hidden': 'true' }, '‹'))))) };
 }
 
 export function renderHome(el, ctx) {
@@ -103,7 +116,7 @@ export function renderHome(el, ctx) {
         for (const w of mod.widgets(ctx) || []) if (w && w.el) list.push({ order: w.order ?? 50, el: w.el });
       } catch (e) { console.error(id, e); }
     }
-    const setup = coreWidget(ctx);
+    const setup = startCard(ctx);
     if (setup) list.push(setup);
     list.sort((a, b) => a.order - b.order);
     // alarms (a fridge out of range, an urgent message) go right under the hero, above the shortcuts
