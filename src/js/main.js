@@ -18,7 +18,26 @@ const LOADERS = {
   docs: () => import('./modules/docs/index.js'),
   board: () => import('./modules/board/index.js'),
 };
-const failed = new Set();
+const failed = new Set(); // gave up on these, until the internet is back or the page is reloaded
+async function load(id) {
+  try { modules[id] = (await LOADERS[id]()).default; failed.delete(id); return true; } catch (e) { console.warn('module not here yet', id, e); return false; }
+}
+// A file that didn't arrive (one bar of reception, on the very first visit) is asked for again. Some browsers
+// remember the failure until the page is reloaded, so that is the last try: once, and not over something half done.
+async function loadLate(id) {
+  for (const ms of [800, 2500, 6000]) {
+    await new Promise(r => setTimeout(r, ms));
+    if (!(await load(id))) continue;
+    paintBadges();
+    const at = location.hash.replace(/^#\/?/, '').split(/[/?]/)[0] || 'home';
+    if (me() && store.synced && (at === id || (at === 'home' && window.scrollY < 40 && !ui.busy()))) route();
+    return;
+  }
+  failed.add(id);
+  if (me() && store.synced && !ui.busy() && !store.pending && window.hgOnce()) { location.reload(); return; }
+  if (me() && store.synced && location.hash.startsWith('#/' + id)) route();
+}
+window.addEventListener('online', () => { for (const id of [...failed]) { failed.delete(id); loadLate(id); } });
 
 let cleanup = null;
 const view = buildShell(document.getElementById('app'));
@@ -69,9 +88,7 @@ const REFUSED = {
 };
 
 async function boot() {
-  const files = Promise.all(MODULE_IDS.map(async id => {
-    try { modules[id] = (await LOADERS[id]()).default; } catch (e) { failed.add(id); console.error('module failed', id, e); }
-  }));
+  const files = Promise.all(MODULE_IDS.map(async id => { if (!(await load(id))) loadLate(id); }));
   await store.open();
   if (store.mode === 'local') await demoData();
   // leftovers of the first version of the app (it was never handed out, so nothing real waits in them)

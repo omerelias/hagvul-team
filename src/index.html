@@ -20,12 +20,21 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <!-- fonts never hold up the first paint (and never block opening offline) -->
 <link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@700;900&family=Heebo:wght@400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
-<link rel="stylesheet" href="css/index.css">
+<script>
+// The very first visit, before the app is kept on the phone: a file that didn't arrive is asked for again.
+function hgOnce() { try { var k = 'hg2:again', t = +sessionStorage.getItem(k) || 0; if (Date.now() - t < 60000) return false; sessionStorage.setItem(k, Date.now()); return true; } catch (e) { return false; } }
+function hgStyle(l) { l.n = (l.n || 0) + 1; if (l.n < 5) setTimeout(function () { var c = l.cloneNode(); c.n = l.n; l.replaceWith(c); }, 700 * l.n); }
+function hgNoApp() {
+  if (hgOnce()) { setTimeout(function () { location.reload(); }, 1200); return; }
+  document.getElementById('app').innerHTML = '<div style="text-align:center;padding:30vh 24px 0;font:18px/1.6 system-ui"><b>האפליקציה לא נטענה עד הסוף</b><br>כנראה בגלל החיבור.<br><button onclick="location.reload()" style="margin-top:18px;padding:12px 28px;border:0;border-radius:99px;background:#5a3417;color:#fff;font:700 18px system-ui">לנסות שוב</button></div>';
+}
+</script>
+<link rel="stylesheet" href="css/index.css" onerror="hgStyle(this)">
 <!-- early -->
 </head>
 <body>
 <div id="app"><div class="boot" aria-label="טוען"><span class="boot-wheat"></span></div></div>
 <noscript>צריך להפעיל JavaScript כדי להשתמש באפליקציה.</noscript>
-<script type="module" src="js/main.js"></script>
+<script type="module" src="js/main.js" onerror="hgNoApp()"></script>
 </body>
 </html>
