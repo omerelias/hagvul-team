@@ -1,7 +1,7 @@
 // Changes on the shared list: adding, undoing, removing, and how it is grouped by supplier.
 // Several people write here at once, so an undo takes back only its own part, never the whole line.
 import * as ui from '../../ui/index.js';
-import { r2, clean, norm, qtyTxt } from './text.js';
+import { r2, clean, norm, qtyTxt, firstName } from './text.js';
 import { nowISO, meOf, byName, allSups, cartList, findExact, findLikely } from './data.js';
 import { daysUntilOrder, minsToCutoff, cutMin } from './days.js';
 import { toastOnce } from './parts.js';
@@ -54,10 +54,21 @@ function addOne(ctx, item) {
   flash = { id: saved.id, at: Date.now() };
   return { saved, prev: prev ? clean(prev) : null, added };
 }
+// The line an add ended up on. Someone else may have added the same product a moment earlier: then the server put
+// this one on a line of its own (another unit), or left it all on theirs.
+function lineOf(ctx, saved, prev) {
+  const cut = (s, n) => [...String(s)].slice(0, n).join('');
+  const mine = c => !!c && (prev ? (c.unit || '') === (saved.unit || '') : c.addedById === saved.addedById && c.addedAt === saved.addedAt);
+  return [saved.id, `${cut(saved.id, 120)}-${cut(saved.unit || '', 30)}`].map(id => ctx.store.get('cart', id)).find(mine) || null;
+}
 function undoAdds(ctx, res) {
   for (const { saved, prev, added } of res.slice().reverse()) {
-    const cur = ctx.store.get('cart', saved.id);
-    if (!cur) continue;
+    const cur = lineOf(ctx, saved, prev);
+    if (!cur) {
+      const other = ctx.store.get('cart', saved.id);
+      if (other) toastOnce(`${firstName(other.addedBy) || 'מישהו'} כבר הוסיף/ה ${other.name}, אז זה נשאר ברשימה`);
+      continue;
+    }
     const left = r2(Number(cur.qty) - added);
     if (left > 0) ctx.store.update('cart', cur.id, { qty: left, note: prev && cur.note === saved.note ? prev.note : cur.note, via: prev ? prev.via : cur.via });
     else if (!prev) ctx.store.remove('cart', cur.id);

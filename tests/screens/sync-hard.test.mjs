@@ -77,6 +77,15 @@ test('the storage fills up while a change waits: sent once, refused once, news s
   await x.page.evaluate(() => { window.fullUp = false; }); await x.app(hg => { hg.store.put('cart', { id: 'st3', name: 'ג', qty: 1 }); }); await until(() => b.row('cart', 'st3'), 'the next change'); await x.sync();
   assert.deepEqual(await x.app(hg => hg.store.db.ops()), []); assert.equal(await x.app(hg => hg.store.storageError), false); assert.equal((await b.row('cart', 'st1')).qty, 9); await x.close();
 });
+test('the storage fills up, the app is closed and opened: the older amount is not sent again', async () => {
+  const x = await b.phone('dana'); await x.app(hg => { hg.store.put('cart', { id: 'st5', name: 'ה', qty: 1 }); return hg.store.sync(); }); await x.online(false); await x.app(hg => { hg.store.update('cart', 'st5', { qty: 3 }); }); await nap(150);
+  await breakSaving(x.page); await x.app(hg => { hg.store.update('cart', 'st5', { qty: 9 }); }); await nap(100); await x.online(true); await until(async () => (await b.row('cart', 'st5')).qty === 9, 'the last amount'); await nap(500);
+  await x.page.reload(); await x.page.waitForSelector('.hero-hi'); await x.sync(); await nap(300); assert.equal((await b.row('cart', 'st5')).qty, 9); await x.close();
+});
+test('the first save failed for a moment and the server refuses: said once', async () => {
+  const x = await b.phone('dana'); await breakSaving(x.page); await x.app(hg => { hg.refused = 0; hg.store.on('refused', () => { hg.refused++; }); hg.store.put('nowhere', { id: 'n2', a: 1 }); }); await nap(80); await x.page.evaluate(() => { window.fullUp = false; });
+  await until(() => x.app(hg => hg.refused), 'the answer'); await nap(900); assert.equal(await x.app(hg => hg.refused), 1); await x.close();
+});
 test('no storage at all, two tabs: both keep their data on screen', async () => {
   const x = await b.phone('dana'); await x.context.addInitScript(() => { IDBFactory.prototype.open = () => { throw new DOMException('blocked', 'SecurityError'); }; });
   await x.page.reload(); await x.page.waitForSelector('.hero-hi'); const t2 = await x.tab(); await t2.waitForSelector('.hero-hi'); const n = p => p.evaluate(() => hg.store.list('products').length);

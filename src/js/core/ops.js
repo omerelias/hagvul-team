@@ -67,7 +67,7 @@ export function apply(state, op) {
 export function join(a, b) {
   if (a.c !== b.c || a.i !== b.i || a.act === 'del' || b.act !== 'set') return null;
   if (a.act === 'new' && b.set && 'status' in b.set) return null; // asked for and taken back: two events, each with its own rules
-  if (a.grp || b.grp || a.if || b.if) return null; // sent exactly as they were made
+  if (a.grp || b.grp || a.if || b.if || a.seen) return null; // sent exactly as they were made
   if ([a.add, a.rem, b.add, b.rem].some(x => x && Object.keys(x).length)) return null;
   const set = { ...(a.set || {}), ...(b.set || {}) };
   for (const k of b.unset || []) delete set[k];

@@ -42,7 +42,7 @@ export function watchUpdates() {
     const show = () => {
       if (document.hidden || ui.busy()) { setTimeout(show, 1500); return; }
       let used = false;
-      ui.toast('יש גרסה חדשה', { action: 'רענון', ms: 20000, onAction: () => { used = true; if (ui.busy()) { offered = false; offer(); } else move(); } });
+      ui.toast('יש גרסה חדשה', { action: 'רענון', ms: 20000, onAction: () => { used = true; offered = false; if (ui.busy()) offer(); else move(); } });
       setTimeout(() => { if (!used) offered = false; }, 20000);
     };
     show();

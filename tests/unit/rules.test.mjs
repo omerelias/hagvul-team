@@ -269,7 +269,8 @@ test('approving a swap is one thing: all of it or none', async () => {
 });
 test('the same product in two units stays two lines', async () => {
   await push(ann, op('cart', 'fl', 'new', { set: { name: 'קמח', unit: 'שק', qty: 5, note: 'לבן', productId: 'fl' } }));
-  assert.deepEqual(await push(ben, op('cart', 'fl', 'new', { set: { name: 'קמח', unit: 'ק״ג', qty: 3, productId: 'fl' } }), op('cart', 'fl', 'set', { set: { qty: 4 } })), ['ok', 'ok']);
+  const nw = op('cart', 'fl', 'new', { set: { name: 'קמח', unit: 'ק״ג', qty: 3, productId: 'fl' } });
+  assert.deepEqual(await push(ben, nw, op('cart', 'fl', 'set', { after: nw.op, set: { qty: 4 } })), ['ok', 'ok']);
   const one = (await doc('cart', 'fl')).data, two = (await doc('cart', 'fl-ק״ג')).data; assert.deepEqual([one.qty, one.unit, one.note], [5, 'שק', 'לבן']); assert.deepEqual([two.qty, two.unit, two.productId], [4, 'ק״ג', null]);
   await push(ben, op('cart', 'fl', 'new', { set: { name: 'קמח', unit: '', qty: 7 } })); assert.deepEqual([(await doc('cart', 'fl')).data.qty, (await doc('cart', 'fl')).data.unit], [7, 'שק']);
 });
@@ -278,6 +279,38 @@ test('attack: a colleague\'s words, a sent order, a phone number, broken lines',
   const line = { name: 'קמח', qty: 2, unit: 'שק' }; await push(boss, op('orders', 'oz', 'new', { set: { supplierId: 'flour', lines: [line], status: 'sent', text: 'א' } }));
   assert.deepEqual(await push(ben, op('orders', 'oz', 'set', { set: { text: 'ב' } }), op('orders', 'oz', 'set', { set: { lines: [] } }), op('orders', 'oz', 'set', { set: { deliveryDate: 5 } }), op('orders', 'oz', 'set', { set: { status: 'received', lines: [{ name: {} }] } }), op('orders', 'oz', 'set', { set: { status: 'partial', lines: [{ ...line, recv: 'partial', recvQty: 1 }], issues: 'חסר', receivedAt: past(0) } }), op('orders', 'oz', 'set', { set: { missingAddedAt: past(0) } })), ['forbidden', 'forbidden', 'bad_value', 'bad_value', 'ok', 'ok']);
   const got = (await s.rpc('push', { p_ops: [op('employees', 'tm2', 'set', { set: {} })] }, ann)).rows[0]; assert.equal(got.i, 'tm2'); assert.equal(got.d.phone, undefined);
+});
+// ---- what a third review found: a phone goes on before it heard where its "new" landed
+test('what follows a "new" goes where the "new" went, also on a second try and in the next batch', async () => {
+  await push(ann, op('cart', 'sg', 'new', { set: { name: 'קמח', unit: 'שק', qty: 5, addedById: 'ann' } })); const nw = op('cart', 'sg', 'new', { set: { name: 'קמח', unit: 'ק״ג', qty: 3, addedById: 'ben' } });
+  await push(ben, nw); assert.deepEqual(await push(ben, nw, op('cart', 'sg', 'set', { after: nw.op, set: { qty: 4 } })), ['ok', 'ok']);
+  assert.equal((await doc('cart', 'sg')).data.qty, 5); assert.equal((await doc('cart', 'sg-ק״ג')).data.qty, 4);
+  await push(boss, op('cart', 'sg', 'set', { after: nw.op, set: { qty: 6 } })); assert.equal((await doc('cart', 'sg')).data.qty, 6); // (someone else's op id leads nowhere)
+  assert.deepEqual(await push(ben, op('cart', 'sg', 'del', { after: nw.op })), ['ok']); assert.equal((await doc('cart', 'sg')).deleted, false); assert.equal((await doc('cart', 'sg-ק״ג')).deleted, true);
+  // same unit: it went into ann's line, so taking it back leaves hers alone
+  const two = op('cart', 'sg', 'new', { set: { name: 'קמח', unit: 'שק', qty: 2, addedById: 'ben' } }); await push(ben, two); await push(ben, op('cart', 'sg', 'set', { after: two.op, set: { qty: 1 } }), op('cart', 'sg', 'del', { after: two.op }));
+  assert.equal((await doc('cart', 'sg')).deleted, false); assert.equal((await doc('cart', 'sg')).data.qty, 6);
+});
+test('tapping OK and taking it back, or reporting and fixing, without knowing of a colleague\'s report: the report stays', async () => {
+  const id = `${today}_y7`, mk = (ok, note, rest = {}) => op('checkLogs', id, 'new', { ...rest, set: { period: today, checkId: 'y7', ok, note, at: past(0) } }), at = async () => (await doc('checkLogs', id)).data;
+  await push(ben, mk(false, 'נזילה'));
+  for (const who of [ann, boss]) { const nw = mk(true, ''); assert.deepEqual(await push(who, nw, op('checkLogs', id, 'del', { after: nw.op })), ['ok', 'ok']); assert.deepEqual(await push(who, nw), ['ok']); assert.deepEqual(await push(who, op('checkLogs', id, 'del', { after: nw.op })), ['ok']); const d = await at(); assert.equal(d.ok, false); assert.equal(d.note, 'נזילה'); }
+  const mine = mk(false, 'מלוכלך'); await push(ann, mine, op('checkLogs', id, 'set', { after: mine.op, set: { ok: true, note: 'תוקן (היה: מלוכלך)' } })); let d = await at();
+  assert.equal(d.ok, false); assert.equal(d.byId, 'ben'); assert.match(d.note, /^נזילה · .*מלוכלך/);
+  // fixed by someone who knew, cancelled, and put back in one go
+  const seen = d.at; assert.deepEqual(await push(ann, op('checkLogs', id, 'set', { set: { ok: true, note: 'תוקן', at: past(0) } }), op('checkLogs', id, 'del'), mk(true, 'תוקן', { seen })), ['ok', 'ok', 'ok']);
+  d = await at(); assert.equal(d.ok, true); assert.equal(d.byId, 'ann'); assert.equal(d.prev.byId, 'ben');
+  // a manager who cancels the fix gets the report back; the second time it is the report that goes
+  await push(boss, op('checkLogs', id, 'del')); assert.equal((await at()).byId, 'ben'); assert.equal((await doc('checkLogs', id)).deleted, false); await push(boss, op('checkLogs', id, 'del')); assert.equal((await doc('checkLogs', id)).deleted, true);
+});
+test('a manager cancels a mark while its writer reports a problem on it: the report is kept', async () => {
+  const id = `${today}_y8`; await push(ben, op('checkLogs', id, 'new', { set: { period: today, checkId: 'y8', ok: true, note: '', at: past(0.2) } })); await push(boss, op('checkLogs', id, 'del'));
+  assert.deepEqual(await push(ben, op('checkLogs', id, 'set', { set: { ok: false, note: 'נזילה', at: past(0) } })), ['ok']); const d = await doc('checkLogs', id); assert.equal(d.deleted, false); assert.equal(d.data.ok, false); assert.equal(d.data.byId, 'ben'); assert.equal(d.data.note, 'נזילה');
+  await push(boss, op('checkLogs', id, 'del')); assert.deepEqual(await push(ben, op('checkLogs', id, 'set', { set: { note: 'רק הערה' } })), ['gone']);
+});
+test('marking what arrived does not change what was ordered', async () => {
+  const l = { name: 'קמח', qty: 5, unit: 'שק' }; await push(ann, op('orders', 'ox', 'new', { set: { supplierId: 'flour', lines: [l], status: 'sent', text: 'א' } }));
+  assert.deepEqual(await push(ben, op('orders', 'ox', 'set', { set: { status: 'received', lines: [{ ...l, qty: 900 }] } }), op('orders', 'ox', 'set', { set: { status: 'received', lines: [] } }), op('orders', 'ox', 'set', { set: { status: 'partial', lines: [{ ...l, recv: 'partial', recvQty: 2 }] } })), ['forbidden', 'forbidden', 'ok']);
 });
 test('lists a manager sets up: days, needs, jobs', async () => {
   assert.deepEqual(await push(boss, op('shiftTypes', 'st', 'new', { set: { name: 'בוקר', need: [1, 1, 1, 1, 1, 1, 1], jobs: ['א'] } }), op('suppliers', 'sd', 'new', { set: { name: 'ירקות', days: [0, 2], phone: '' } }), op('suppliers', 'sd', 'set', { set: { days: [[1]] } })), ['ok', 'ok', 'bad_value']);

@@ -70,5 +70,8 @@ Repaint with `ui.live(...)`, which never takes away a half-typed input.
 ## Food-safety marks, in short
 * An "OK" from a phone that didn't know of a reported problem leaves the problem as it is. Closing it is a change made by someone who saw it.
 * Words on someone else's mark are added after theirs with a name; nobody overwrites.
-* `prev` (server only) = what a colleague had written before the answer changed. Taking your answer back brings it back.
+* `prev` (server only) = what a colleague had written before the answer changed. Cancelling the answer, by anyone, brings it back.
 * `savedAt` (server only) = arrived more than an hour after `at`. The time to take something back counts from there.
+* A phone goes on working before it hears where its "new" landed. Its next changes carry `after` (that change's id), and
+  `hagvul_landed` tells the server where it went, so nothing meant for one's own mark or line touches a colleague's.
+* An answer on a check whose mark was cancelled at the same moment counts as a new answer. A report is never lost.

@@ -62,12 +62,23 @@ create index if not exists hagvul_history_col on public.hagvul_history (col, at 
 create index if not exists hagvul_history_emp on public.hagvul_history (emp_id, at);
 create index if not exists hagvul_history_doc on public.hagvul_history (col, id, seq);
 
+-- Where a "new" landed when it didn't become a document of its own: on a line with another id, and/or inside
+-- something a colleague had already written (theirs). What that phone did next, before it heard, is read by this.
+create table if not exists public.hagvul_landed (
+  op     text        primary key,
+  emp_id text        not null,
+  col    text        not null,
+  id     text        not null,
+  theirs boolean     not null,
+  at     timestamptz not null default clock_timestamp()
+);
+
 create table if not exists public.hagvul_config (k text primary key, v text not null);
 -- the realtime channel's name is a secret too, handed out only to signed-in phones
 insert into public.hagvul_config (k, v) values ('topic', 'hg-' || replace(gen_random_uuid()::text, '-', '')) on conflict (k) do nothing;
 
 do $$ declare t text; begin
-  foreach t in array array['hagvul_docs','hagvul_sessions','hagvul_codes','hagvul_attempts','hagvul_history','hagvul_config'] loop
+  foreach t in array array['hagvul_docs','hagvul_sessions','hagvul_codes','hagvul_attempts','hagvul_history','hagvul_landed','hagvul_config'] loop
     execute format('alter table public.%I enable row level security', t);          -- and no policies: nobody gets in directly
     execute format('revoke all on public.%I from public, anon, authenticated', t);
   end loop;
@@ -379,7 +390,9 @@ begin
       if ch && array['sentBy','sentById','sentAt','supplierId'] then raise exception 'forbidden'; end if;
       -- an order someone else sent: only what happened when the goods arrived
       if not mgr and o ->> 'sentById' is distinct from uid and (not public.hagvul_changed(o, n) <@ array['status','lines','receivedAt','issues','missingAddedAt']
-         or 'lines' = any (ch) and coalesce(n ->> 'status', '') not in ('received','partial')) then raise exception 'forbidden'; end if;
+         or 'lines' = any (ch) and (coalesce(n ->> 'status', '') not in ('received','partial')
+              or (select jsonb_agg(e - 'recv' - 'recvQty' order by p) from jsonb_array_elements(o -> 'lines') with ordinality l(e, p))
+                 is distinct from (select jsonb_agg(e - 'recv' - 'recvQty' order by p) from jsonb_array_elements(n -> 'lines') with ordinality l(e, p)))) then raise exception 'forbidden'; end if;
       if n ->> 'status' in ('received','partial') and ch && array['status','lines','receivedAt'] then
         n := n || jsonb_build_object('receivedBy', uname, 'receivedById', uid, 'receivedAt', public.hagvul_time(n ->> 'receivedAt'));
       end if;
@@ -418,7 +431,7 @@ begin
   elsif p_col = 'checkLogs' then
     if undo or isdel then -- your own mark, the same day. Older ones only a manager, and it stays in the history
       if not mgr and (cur ->> 'byId' is distinct from uid or not public.hagvul_fresh(cur, 24)) then raise exception 'forbidden'; end if;
-      if isdel and not mgr and jsonb_typeof(o -> 'prev') = 'object' then return o -> 'prev'; end if; -- what a colleague had written before comes back
+      if isdel and jsonb_typeof(o -> 'prev') = 'object' then return o -> 'prev'; end if; -- what a colleague had written before comes back
     else
       if p_id is distinct from (n ->> 'period') || '_' || (n ->> 'checkId') then raise exception 'bad_id'; end if;
       if n ->> 'period' !~ '^\d{4}-\d{2}(-\d{2})?$' then raise exception 'bad_value'; end if;
@@ -546,6 +559,9 @@ end $$;
 --        the larger amount stays (another unit = a line of its own); a check that was marked keeps the first
 --        name, and an "OK" from a phone that didn't know of a reported problem doesn't make the problem go away
 --   set  changes only the named fields; fails with 'gone' when the document was deleted
+--   after  the 'new' of the same document that this phone made earlier and has no answer to yet. If that one landed
+--        elsewhere, so does this; if it went into a colleague's, this can't delete, shrink or close what they wrote
+--   seen (a new check mark) = the time of the reported problem this person knows about and is closing
 --   if   only while these fields are still so; otherwise 'changed'
 --   grp  changes that belong together (a shift that moves): when one is refused, the ones after it are too ('linked')
 --   add/rem  put values into / take them out of a list field, so two people never overwrite each other
@@ -556,7 +572,7 @@ language plpgsql volatile security definer set search_path = '' as $$
 declare
   me jsonb := public.hagvul_me();
   x jsonb; r public.hagvul_docs; o jsonb; n jsonb; gone jsonb; k text; vals jsonb; ch text[];
-  res jsonb := '[]'; touched jsonb := '{}'; oid text; c text; i text; act text; err text; moved jsonb := '{}'; broken text[] := '{}';
+  res jsonb := '[]'; touched jsonb := '{}'; oid text; c text; i text; act text; err text; m public.hagvul_landed; theirs boolean; broken text[] := '{}';
 begin
   if me is null then return jsonb_build_object('error', 'signed_out'); end if;
   if jsonb_typeof(p_ops) is distinct from 'array' or octet_length(p_ops::text) > 1000000 or jsonb_array_length(p_ops) > 500 then return jsonb_build_object('error', 'bad_request'); end if;
@@ -579,20 +595,27 @@ begin
       if oid is null or length(oid) not between 8 and 80 or c is null or i is null or length(i) not between 1 and 160 or act is null or act not in ('new','set','del') then raise exception 'bad_request'; end if;
       if jsonb_typeof(coalesce(x -> 'set', '{}')) <> 'object' or jsonb_typeof(coalesce(x -> 'unset', '[]')) <> 'array'
          or jsonb_typeof(coalesce(x -> 'add', '{}')) <> 'object' or jsonb_typeof(coalesce(x -> 'rem', '{}')) <> 'object' then raise exception 'bad_request'; end if;
-      if exists (select 1 from public.hagvul_history h where h.op = oid) then
+      if exists (select 1 from public.hagvul_history h where h.op = oid) or exists (select 1 from public.hagvul_landed l where l.op = oid and l.theirs) then
         touched := touched || jsonb_build_object(c || '/' || i, jsonb_build_array(c, i));
         res := res || jsonb_build_object('op', oid, 'ok', true);
         continue;
       end if;
-      if act <> 'new' and moved ? (c || '/' || i) then i := moved ->> (c || '/' || i); end if;
+      theirs := false;
+      if act <> 'new' and x ->> 'after' is not null then
+        select * into m from public.hagvul_landed l where l.op = x ->> 'after' and l.emp_id = me ->> 'id' and l.col = c;
+        if found then
+          touched := touched || jsonb_build_object(c || '/' || i, jsonb_build_array(c, i));
+          i := m.id; theirs := m.theirs;
+        end if;
+      end if;
       select * into r from public.hagvul_docs d where d.col = c and d.id = i;
       -- the same product in another unit: 5 sacks and 3 kilos can't be summed, so it gets a line of its own
       if c = 'cart' and act = 'new' and found and not r.deleted and jsonb_typeof(r.data -> 'qty') = 'number' and (r.data ->> 'qty')::numeric > 0
          and coalesce(r.data ->> 'unit', '') <> '' and coalesce(x #>> '{set,unit}', '') not in ('', r.data ->> 'unit') then
         touched := touched || jsonb_build_object(c || '/' || i, jsonb_build_array(c, i));
-        moved := moved || jsonb_build_object(c || '/' || i, left(i, 120) || '-' || left(x #>> '{set,unit}', 30));
-        i := moved ->> (c || '/' || i);
+        i := left(i, 120) || '-' || left(x #>> '{set,unit}', 30);
         x := jsonb_set(x, '{set,productId}', 'null');
+        insert into public.hagvul_landed (op, emp_id, col, id, theirs) values (oid, me ->> 'id', c, i, false);
         select * into r from public.hagvul_docs d where d.col = c and d.id = i;
       end if;
       o := null; gone := null;
@@ -602,13 +625,22 @@ begin
       if jsonb_typeof(x -> 'if') = 'object' and exists (select 1 from jsonb_each(x -> 'if') e where coalesce(o -> e.key, 'null') is distinct from e.value) then raise exception 'changed'; end if;
 
       if act = 'del' then
-        if o is null then res := res || jsonb_build_object('op', oid, 'ok', true); continue; end if;
+        if o is null or theirs then res := res || jsonb_build_object('op', oid, 'ok', true); continue; end if;
         n := null;
       else
-        if act = 'set' and o is null then raise exception 'gone'; end if;
+        if act = 'set' and o is null then
+          -- an answer on a check whose mark was cancelled at the same moment is a new answer: a report is never lost
+          if c = 'checkLogs' and gone is not null and x -> 'set' ? 'ok' then x := jsonb_set(x, '{set}', (gone - 'prev' - 'savedAt') || (x -> 'set'));
+          else raise exception 'gone'; end if;
+        end if;
         n := coalesce(o, '{}') || coalesce(x -> 'set', '{}');
-        if act = 'new' and o is not null then
-          if c = 'checkLogs' and (o -> 'ok' = n -> 'ok' or o -> 'ok' = 'false') then
+        if act = 'new' and c in ('checkLogs','cart') and o ->> (case c when 'cart' then 'addedById' else 'byId' end) is distinct from me ->> 'id'
+           and (c = 'cart' and (o ->> 'qty')::numeric > 0 or c = 'checkLogs' and (o -> 'ok' = n -> 'ok' or o -> 'ok' = 'false') and x ->> 'seen' is distinct from o ->> 'at') then
+          theirs := true;
+          insert into public.hagvul_landed as l (op, emp_id, col, id, theirs) values (oid, me ->> 'id', c, i, true) on conflict (op) do update set theirs = true;
+        end if;
+        if (act = 'new' or theirs) and o is not null then
+          if c = 'checkLogs' and (o -> 'ok' = n -> 'ok' or o -> 'ok' = 'false') and (x ->> 'seen' is null or x ->> 'seen' is distinct from o ->> 'at') then
             k := btrim(coalesce(x #>> '{set,note}', ''));
             if k = '' or strpos(coalesce(o ->> 'note', ''), k) > 0 then res := res || jsonb_build_object('op', oid, 'ok', true); continue; end if;
             n := o || jsonb_build_object('note', concat_ws(' · ', nullif(o ->> 'note', ''), k));
@@ -669,6 +701,7 @@ begin
   if random() < 0.01 then
     delete from public.hagvul_history where at < now() - interval '180 days' and col in ('cart','posts','swaps','avail','assign','products');
     delete from public.hagvul_docs where deleted and updated_at < now() - interval '120 days' and col in ('cart','posts','swaps','assign','avail');
+    delete from public.hagvul_landed where at < now() - interval '180 days';
     delete from public.hagvul_sessions where last_seen < now() - interval '180 days';
   end if;
 

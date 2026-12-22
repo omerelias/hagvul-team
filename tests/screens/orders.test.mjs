@@ -168,4 +168,16 @@ test('from the home screen: the card and the quick sheet', async () => {
   await yossi.page.locator('.quick-btn', { hasText: 'להוסיף לרשימה' }).click(); await type(yossi, '3 תרד'); await until(() => b.row('cart', 'prod-spinach'), 'spinach'); await press(yossi, 'ברשימה 2 פריטים'); await line(yossi, 'תרד').waitFor(); await closed(yossi);
 });
 
+test('added in another unit without knowing the product is there: undo and "+" touch only this line', async () => {
+  const id = await dana.app(hg => hg.store.list('products')[0].id), add = (p, qty, unit) => p.app((hg, [id, qty, unit]) => { hg.modules.orders.addToCart(hg.ctx, { productId: id, qty, unit }); }, [id, qty, unit]);
+  const now = async () => (await cart()).map(c => [c.qty, c.unit]).sort((x, y) => x[0] - y[0]); const toast = yossi.page.locator('.toast', { hasText: 'נוסף לרשימה' }).locator('.toast-act');
+  await yossi.online(false); await add(dana, 5, 'שק'); await dana.sync(); await add(yossi, 3, 'ק״ג'); await yossi.online(true); await yossi.sync(); assert.deepEqual(await now(), [[3, 'ק״ג'], [5, 'שק']]);
+  await toast.click(); await until(async () => (await now()).length === 1, 'only the first line'); assert.deepEqual(await now(), [[5, 'שק']]);
+  // the same unit: the larger amount stayed, and it is dana's
+  await dana.app((hg, id) => { hg.store.remove('cart', id); return hg.store.sync(); }, id); await yossi.sync(); await yossi.online(false); await add(dana, 6, 'שק'); await dana.sync(); await add(yossi, 2, 'שק'); await yossi.online(true); await yossi.sync();
+  await toast.click(); await yossi.page.locator('.toast', { hasText: 'כבר הוסיף/ה' }).waitFor(); await yossi.sync(); assert.deepEqual(await now(), [[6, 'שק']]);
+  // "+" while the first request is still on its way
+  await settled(); await dana.app((hg, id) => { hg.store.remove('cart', id); return hg.store.sync(); }, id); await yossi.sync(); await yossi.online(false); await add(dana, 5, 'שק'); await dana.sync(); await yossi.online(true); b.server.net.delay = 700;
+  await add(yossi, 3, 'ק״ג'); await nap(550); await yossi.app((hg, id) => { hg.store.update('cart', id, { qty: 4 }); }, id); await nap(200); b.server.net.delay = 0; await until(async () => yossi.app(hg => !hg.store.pending), 'sent'); assert.deepEqual(await now(), [[4, 'ק״ג'], [5, 'שק']]);
+});
 test('no errors along the way', () => assert.deepEqual(b.problems, []));

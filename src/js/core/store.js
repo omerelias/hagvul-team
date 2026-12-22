@@ -117,7 +117,7 @@ class Store {
   }
   async _clear({ ops }) {
     this.rows.clear(); this.cursor = null; this._copy = null; this.synced = false; this._hole = false;
-    if (ops) this.ops = [];
+    if (ops) { this.ops = []; forgetDrafts(); }
     this._answered.clear();
     this._rebuild();
     try { this.epoch = await this.db.wipe({ ops }); } catch (e) { console.warn('could not clear the saved copy', e); this.db = memoryDb(); }
@@ -173,6 +173,7 @@ class Store {
   }
   // update: only the given fields. A document that doesn't exist (any more) stays that way.
   // extra: {if: {field: value}} = only while these are still so on the server;
+  //        {seen: time} = a new check mark by someone who knows of the problem reported then (see hagvul_push)
   //        {grp: 'some id'} = part of one bigger change: if one part is refused, so are the ones after it
   update(col, id, patch, extra) {
     const cur = this.get(col, id);
@@ -185,7 +186,10 @@ class Store {
   }
 
   _write(part) {
-    const op = { ...part, op: uid() + uid(), at: new Date().toISOString(), by: this.me ? this.me.name : '', who: this.me ? this.me.id : '', seq: 0 };
+    // made on top of a "new" that has no answer yet: the server may have to put both somewhere else
+    const under = part.act === 'new' ? null : this.ops.filter(o => o.c === part.c && o.i === part.i).pop();
+    const after = under ? (under.act === 'new' ? under.op : under.after) : undefined;
+    const op = { ...part, ...(after ? { after } : {}), op: uid() + uid(), at: new Date().toISOString(), by: this.me ? this.me.name : '', who: this.me ? this.me.id : '', seq: 0 };
     if (this.mode === 'local') { // demo: this browser is the server
       const s = apply(this._state(op.c, op.i), op);
       const row = { c: op.c, i: op.i, d: s.d, x: !!s.x, r: ++this._seq, a: op.at, b: op.by };
@@ -238,11 +242,14 @@ class Store {
     let ok;
     try { ok = await this.db.commit({ ...step, epoch: this.epoch }); } catch (e) {
       this._hole = true; this._saved(e);
-      for (const d of step.drop || []) this._answered.set(d.seq, d); // still saved here, but must never be sent again
+      // what was answered must never be sent again. Deleting usually works even when there is no room to write.
+      try { if (step.drop && step.drop.length && await this.db.commit({ drop: step.drop, epoch: this.epoch })) { this._answered.clear(); return; } } catch { /* not even that */ }
+      for (const d of step.drop || []) this._answered.set(d.seq, d);
       return;
     }
     if (!ok) throw new Moved(); // another tab, or another person, changed the saved copy meanwhile
     this._hole = false; this._answered.clear();
+    for (const o of this.ops) if (o.loose && (step.drop || []).some(d => d.op === o.op)) o.loose = false; // answered: no need to keep it any more
     await this._keepLoose();
   }
 
@@ -351,7 +358,7 @@ class Store {
       for (const o of this.ops) if (ids.has(o.op)) o.sent = true; // from here on it isn't joined with newer ones
       let r;
       try {
-        r = await ask('push', { p_ops: waiting.map(({ op, c, i, act, set, unset, add, rem, if: only, grp }) => ({ op, c, i, act, set, unset, add, rem, if: only, grp })) }, 30000);
+        r = await ask('push', { p_ops: waiting.map(({ op, c, i, act, set, unset, add, rem, if: only, grp, after, seen }) => ({ op, c, i, act, set, unset, add, rem, if: only, grp, after, seen })) }, 30000);
       } catch (e) {
         const unreadable = e.kind === 'server' && (e.status === 400 || e.status === 413 || e.status === 422 || e.message === 'bad_request');
         if (!unreadable) throw e;
@@ -526,6 +533,9 @@ class Store {
     return out;
   }
 }
+
+// What someone began to fill in and didn't hand in ('hg2:draft:...') leaves the phone together with them.
+function forgetDrafts() { try { for (const k of Object.keys(localStorage)) if (k.startsWith('hg2:draft:')) localStorage.removeItem(k); } catch { /* private mode */ } }
 
 function demoFiles(op, key, val) {
   return new Promise((res, rej) => {

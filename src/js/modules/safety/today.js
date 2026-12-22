@@ -26,7 +26,9 @@ function toggleCheck(ctx, c, log, day) {
     // putting back the very same document keeps the name and the time on it
     toast('הסימון בוטל', { action: 'החזרה', onAction: () => {
       const now = store.get('checkLogs', id);
-      if (!now) store.put('checkLogs', log);
+      // it closed a reported problem: that one is back by now, and whoever puts the mark back knows about it
+      const seen = log.prev ? log.prev.at : S.over.get(id);
+      if (!now) store.put('checkLogs', log, seen ? { seen } : undefined);
       else if (now.ok === false && log.prev) store.put('checkLogs', newLog(ctx, c, day, true, log.note)); // the report under it came back: fixed, again
     } });
     return;
@@ -76,6 +78,7 @@ function checkSheet(ctx, c, log, day) {
         const now = getLog(store, c, day); // someone may have marked it while this sheet was open
         if (!log && okLog(now) && !note) { toast(`${now.by || 'מישהו'} כבר סימן/ה`); return; }
         const prev = wasBad ? log : null;
+        if (prev) S.over.set(id, prev.at);
         const before = todayStatus(ctx);
         store.put('checkLogs', newLog(ctx, c, day, true, prev ? `תוקן${note && note !== prev.note ? ': ' + note : ''} (היה: ${prev.note})` : note));
         if (!celebrateIfDone(ctx, before) && wasBad) toast('👏 תוקן ונרשם', { kind: 'ok' });

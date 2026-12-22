@@ -156,7 +156,15 @@ test('a manager who is a moment late does not move the shift', async () => {
 test('constraints that were not handed in yet survive closing the app', async () => {
   await maya.go('schedule/avail'); await maya.page.locator('.sch-av-cell:not([disabled])').last().click(); await maya.page.locator('.sch-av-note textarea').fill('עוד לא שלחתי'); await maya.page.reload(); await maya.page.waitForSelector('.sch-av-note textarea');
   assert.equal(await maya.page.locator('.sch-av-note textarea').inputValue(), 'עוד לא שלחתי'); await maya.page.getByText('✏️').first().waitFor(); await maya.page.locator('.card .btn.primary.big').click(); await nap(200);
-  assert.equal(await maya.page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('hg2:avail:')).length), 0);
+  assert.equal(await maya.page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('hg2:draft:')).length), 0);
+});
+
+test('a draft on one phone and a newer version from another: both can be seen, nothing is written over by surprise; signing out removes it', async () => {
+  const p = await b.phone('avi', { path: 'schedule/avail' }), note = p.page.locator('.sch-av-note textarea'); await note.fill('טיוטה ישנה');
+  await dana.app(hg => { const ws = hg.ui.addDays(hg.ui.weekStart(), 7); hg.store.put('avail', { id: `${ws}_emp-avi`, weekStart: ws, empId: 'emp-avi', marks: {}, note: 'מה שהוגש', submittedAt: new Date().toISOString(), submittedBy: 'x' }); return hg.store.sync(); });
+  await p.page.reload(); await p.page.waitForSelector('.sch-av-note textarea'); await p.sync(); await p.page.getByText('בינתיים הוגשה גרסה אחרת').waitFor(); assert.equal(await note.inputValue(), 'טיוטה ישנה');
+  await p.page.getByText('להציג את מה שהוגש').click(); await until(async () => (await note.inputValue()) === 'מה שהוגש', 'the newer one'); assert.equal(await p.page.getByText('בינתיים הוגשה').count(), 0);
+  await note.fill('עוד משהו'); const drafts = () => p.page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('hg2:draft:')).length); assert.equal(await drafts(), 1); await p.app(hg => hg.store.logout()); assert.equal(await drafts(), 0); await p.close();
 });
 
 test('a narrow phone: nothing wider than the screen, the open tab is in sight', async () => {

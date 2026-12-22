@@ -27,7 +27,7 @@ after(() => b.close());
 
 const row = (p, title) => p.page.locator('.m-safety .ck', { hasText: title });
 // an area that is all done folds itself: open it to see its checks
-const see = async (p, title) => { await until(async () => { if (await row(p, title).count()) return true; const f = p.page.locator('.grp.all:not(:has(.ck-card)) .grp-head').first(); if (await f.count()) await f.click(); return false; }, title); return row(p, title); };
+const see = async (p, title) => { await until(async () => { if (await row(p, title).count()) return true; const d = p.page.locator('.all-done'); if (await d.count()) { await d.click(); return false; } const f = p.page.locator('.grp.all:not(:has(.ck-card)) .grp-head').first(); if (await f.count()) await f.click(); return false; }, title); return row(p, title); };
 const sheet = p => p.page.locator('.modal').last();
 const press = (p, name) => sheet(p).locator('button:not(.icon-btn)').and(p.page.getByRole('button', { name, exact: true })).click();
 const closed = p => p.page.waitForFunction(() => !document.querySelector('.modal-back:not(.out)'));
@@ -208,4 +208,20 @@ test('the print button waits for the corrections; missing facts about the bakery
   await dana.go('safety/actions'); assert.ok(!/לשכה|undefined/.test(await dana.text('.act-head')));
 });
 
+test('tapped and un-tapped without reception over a report nobody here saw: the report stays, without scolding', async () => {
+  await Promise.all([dana, yossi, maya].map(p => p.sync())); const free = await dana.app((hg, w) => hg.store.list('checks').filter(c => (!c.freq || c.freq === 'daily')).map(c => c.id).find(id => !hg.store.get('checkLogs', `${w}_${id}`)) || hg.store.list('checks').find(c => !c.freq || c.freq === 'daily').id, work);
+  const id = log(free); await dana.app((hg, id) => { if (hg.store.get('checkLogs', id)) hg.store.remove('checkLogs', id); return hg.store.sync(); }, id); await dana.app((hg, id) => { if (hg.store.get('checkLogs', id)) hg.store.remove('checkLogs', id); return hg.store.sync(); }, id); assert.equal(await b.row('checkLogs', id), null);
+  const title = await dana.app((hg, c) => hg.store.get('checks', c).title, free); await maya.sync();
+  for (const p of [dana, maya]) { await p.go('safety'); await p.page.locator('.filt .chip').first().click(); await (await see(p, title)).waitFor(); await p.online(false); }
+  await yossi.app((hg, [id, w, c]) => { hg.store.put('checkLogs', { id, period: w, checkId: c, ok: false, note: 'נזילה', at: new Date().toISOString() }); return hg.store.sync(); }, [id, work, free]);
+  for (const p of [dana, maya]) { await p.app(hg => { hg.refused = 0; hg.store.on('refused', () => hg.refused++); }); await (await see(p, title)).click(); await nap(200); await (await see(p, title)).click(); await nap(200); await p.online(true); await p.sync(); assert.equal(await p.app(hg => hg.refused), 0); }
+  let d = await b.row('checkLogs', id); assert.equal(d.ok, false); assert.equal(d.byId, 'emp-yossi'); assert.equal(d.note, 'נזילה');
+  // maya knows now: fixes it without reception, cancels, puts it back -> fixed, with the report underneath
+  await maya.sync(); await nap(300); await maya.online(false); await (await see(maya, title)).click(); await maya.page.locator('.modal-actions .primary').click(); await maya.page.waitForSelector('.modal-back', { state: 'detached' });
+  await (await see(maya, title)).click(); await maya.page.locator('.toast', { hasText: 'הסימון בוטל' }).locator('.toast-act').click(); await nap(200); await maya.online(true); await maya.sync();
+  d = await b.row('checkLogs', id); assert.equal(d.ok, true); assert.equal(d.byId, 'emp-maya'); assert.equal(d.prev.byId, 'emp-yossi');
+  // the manager cancels the fix: the report is back, and the corrections say it that way
+  await dana.sync(); await nap(300); await (await see(dana, title)).click(); await until(async () => { const r = await b.row('checkLogs', id); return r && r.ok === false && r.byId === 'emp-yossi'; }, 'the report');
+  await dana.sync(); await nap(300); await (await see(dana, title)).click(); await dana.page.locator('.ck-hist', { hasText: 'וחזר מה שרשם/ה יוסי: לא תקין' }).waitFor(); await dana.page.keyboard.press('Escape');
+});
 test('no errors along the way', () => assert.deepEqual(b.problems, []));

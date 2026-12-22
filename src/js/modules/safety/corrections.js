@@ -38,6 +38,9 @@ export function corrections(ctx, rows) {
       if (!b.action) continue;
       x.did = a.action ? ['הפעולה המתקנת שונתה: ', a.action] : 'הפעולה המתקנת נמחקה';
       x.was = [b.action];
+    } else if (b.prev && b.prev.at && b.prev.at === a.at) { // the mark over it was cancelled, and a colleague's earlier one is back
+      x.did = ['הסימון בוטל, וחזר מה שרשם/ה ', a.by || b.prev.by || '—', b.prev.ok === false ? ': לא תקין' : ''];
+      x.was = dots([b.ok === false ? '✗ לא תקין' : '✓ בוצע', b.by, clock(b.at), b.note]);
     } else if (has(b, 'ok') || has(a, 'ok') || has(a, 'at')) {
       // a field that isn't in `before` didn't change: no `by` there = it was the same person
       const wasBad = b.ok === false, turned = has(b, 'ok') && (a.ok === false) !== wasBad;

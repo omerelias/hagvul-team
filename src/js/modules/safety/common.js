@@ -22,7 +22,7 @@ export const CHECK_FIXES = ['נוקה עכשיו', 'הושלם מלאי', 'דו�
 
 // module state that survives tab switches
 // filter: null = pick by time of day on first open (opening checks in the morning, closing at night)
-export const S = { filter: null, range: 30, just: null, openAreas: new Set(), tabsScroll: 0, showDone: false, repFull: false };
+export const S = { over: new Map(), filter: null, range: 30, just: null, openAreas: new Set(), tabsScroll: 0, showDone: false, repFull: false };
 
 // ---------- time helpers ----------
 export const HOUR = 3600e3;
