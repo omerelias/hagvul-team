@@ -79,7 +79,7 @@ test('a week from empty to published: staff see nothing until then, and no wish 
   assert.equal(new Set(list.map(a => a.date + a.empId)).size, list.length, 'one shift a day');
   await until(() => yossi.app((hg, ws) => hg.store.list('assign').some(a => a.date === ws), W[1]), 'the draft on the other phone'); await has(yossi, 'הסידור עוד לא פורסם');
 
-  await dana.page.click('text=פרסום הסידור'); await dana.page.fill('.sch-pub textarea', 'שבוע עמוס'); await dana.page.click('.modal-actions .btn.wa');
+  await dana.page.click('text=פרסום הסידור'); await dana.page.fill('.sch-pub textarea', 'שבוע עמוס'); await dana.page.click('[data-how=group]'); await dana.page.click('text=לשלוח כטקסט'); await dana.page.click('text=נשלח ✓');
   const wa = decodeURIComponent((await dana.opened()).pop()); assert.match(wa, /סידור עבודה/); assert.match(wa, /שבוע עמוס/); assert.match(wa, /יוסי/);
   assert.equal((await until(() => b.row('weeks', W[1]), 'the week')).published, true);
   await yossi.page.waitForSelector('.sch-dayview'); await has(yossi, 'שבוע עמוס'); await has(yossi, 'משמרות');
@@ -199,9 +199,9 @@ test('clearing a week and undoing it brings back the open swap too', async () =>
 });
 
 test('copying last week, a note, and taking a published week back', async () => {
-  await week(dana, 4); await dana.page.click('.sch-more'); await dana.page.click('text=העתקה מהשבוע הקודם'); await toast(dana, 'הועתקו 2');
+  await week(dana, 4); await dana.page.click('.sch-more'); await dana.page.click('text=העתקה מהשבוע הקודם'); await dana.page.locator('.modal', { hasText: 'הועתקו 2' }).waitFor(); await closeSheet(dana); await toast(dana, 'הועתקו 2');
   await until(async () => await b.row('assign', key(add(W[4], 1), 'morning', 'avi')) && await b.row('assign', key(add(W[4], 2), 'evening', 'maya')), 'the copies');
-  await dana.page.click('.sch-more'); await dana.page.click('text=הערה לשבוע'); await dana.page.fill('#f_note', 'סוגרים מוקדם'); await dana.page.locator('.modal-actions .primary').click();
+  await dana.page.click('.sch-more'); await dana.page.click('text=הודעה לצוות על השבוע'); await dana.page.fill('#f_note', 'סוגרים מוקדם'); await dana.page.locator('.modal-actions .primary').click();
   await until(async () => (await b.row('weeks', W[4]) || {}).note === 'סוגרים מוקדם', 'the note'); assert.ok(!(await b.row('weeks', W[4])).published);
   await week(maya, 5); await maya.page.waitForSelector('.sch-dayview');
   await week(dana, 5); await dana.page.click('.sch-more'); await dana.page.click('text=ביטול הפרסום'); await has(maya, 'הסידור עוד לא פורסם');
