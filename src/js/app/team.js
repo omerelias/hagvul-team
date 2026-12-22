@@ -48,6 +48,7 @@ export async function editEmployee(e, { self = false } = {}) {
   if (full && mine && v.role !== 'manager' && !employees().some(x => x.id !== e.id && x.role === 'manager')) { v.role = 'manager'; toast('הניהול נשאר אצלך: חייב להיות לפחות מנהל אחד', { kind: 'warn' }); }
   const saved = e ? store.update('employees', e.id, ui.changedFields(e, v)) : store.put('employees', { active: true, color: ui.colorFor(v.name), role: 'staff', jobs: [], ...v });
   if (!saved) { toast('השם הזה כבר לא ברשימת הצוות', { kind: 'warn' }); return null; }
+  if (e && full && !mine) invites.renew(e.id, e.phone, v.phone);
   if (v.phone && !ui.phoneOk(v.phone)) toast('נשמר. כדאי לבדוק את הטלפון, הוא לא נראה שלם', { kind: 'warn', ms: 5000 });
   else toast(e ? 'נשמר' : `${saved.name} בצוות 🎉`, { kind: 'ok' });
   if (!e && store.mode !== 'local') setTimeout(() => inviteSheet(saved), 250); // the natural next step
@@ -60,16 +61,18 @@ const joinUrl = (code, id, to) => `${location.origin}${location.pathname}#j=${co
 // Personal links prepared in advance, for messages that also let the person in. A phone keeps the codes it made for
 // ten days (they live 14) and uses them again: there are at most five live codes a person, and a new one each time
 // would cancel the one that was sent.
-const LS_CODES = 'hg2:codes', KEEP = 10 * 86400e3;
+const LS_CODES = 'hg2:draft:codes', KEEP = 10 * 86400e3;
 const codes = () => { try { return JSON.parse(localStorage.getItem(LS_CODES)) || {}; } catch { return {}; } };
 const keepCodes = c => { try { localStorage.setItem(LS_CODES, JSON.stringify(c)); } catch { /* private mode */ } };
 const forget = id => { const c = codes(); delete c[id]; keepCodes(c); };
-store.on('status', () => { if (store.status === 'signed-out') { try { localStorage.removeItem(LS_CODES); } catch { /* private mode */ } } }); // they leave the phone with the person
+store.on('status', () => { if (store.status === 'signed-out') { try { localStorage.removeItem(LS_CODES); } catch { /* private mode */ } } }); // they leave the phone with the person (another person signing in: the store clears every hg2:draft:)
+// An iPhone forgets a sign-in made in the browser after a week without a visit, and the server can't tell. Such a phone doesn't count.
+const quiet = d => /^אייפ.*דפדפן/.test(d.device || '') && Date.now() - Date.parse(d.seen) > 6 * 86400e3;
 export const invites = {
   // Who has a phone signed in: a Set of ids, or null when it can't be known now (offline, demo, not a manager).
   async connected() {
     if (store.mode === 'local' || !isManager()) return null;
-    try { return new Set((await store.devices()).devices.map(d => d.emp)); } catch { return null; }
+    try { return new Set((await store.devices()).devices.filter(d => !quiet(d)).map(d => d.emp)); } catch { return null; }
   },
   // Makes sure there is a code for each of these people. Never for managers: such a link opens everything.
   async prepare(ids) {
@@ -82,7 +85,14 @@ export const invites = {
     }
   },
   // {url, code} for someone prepare() was called for, or null. `to` = the screen it opens, e.g. 'schedule/week/2026-12-27'
-  link(id, to) { const x = codes()[id]; return x && Date.now() - x.at < KEEP ? { url: joinUrl(x.code, id, to), code: pretty(x.code) } : null; },
+  // Only to a number that can be theirs: without one WhatsApp asks whom to send to.
+  link(id, to) { const x = codes()[id], e = store.get('employees', id); return x && e && e.role !== 'manager' && ui.phoneOk(e.phone) && Date.now() - x.at < KEEP ? { url: joinUrl(x.code, id, to), code: pretty(x.code) } : null; },
+  // The number was wrong and a link may already be with a stranger: it stops working, and so does a phone that used it.
+  async renew(id, was, phone) {
+    if (!codes()[id] || !ui.phoneOk(was) || ui.normPhone(was) === ui.normPhone(phone)) return;
+    forget(id);
+    try { await store.revoke({ emp: id }); } catch { toast('הקישור שנשלח למספר הקודם עוד פעיל. כדאי לנתק אותו בהגדרות, תחת "מכשירים"', { kind: 'warn', ms: 8000 }); }
+  },
 };
 
 // A personal link for one person. Opening it signs that phone in as them.
@@ -93,10 +103,11 @@ export async function inviteSheet(e) {
   try {
     await store.sync(); // a person who was added a moment ago has to reach the server first
     const { code, days } = await store.invite(e.id);
+    if (!mine && e.role !== 'manager') keepCodes({ ...codes(), [e.id]: { code, at: Date.now() } }); // the newest one always works
     const url = joinUrl(code, e.id);
     const text = `🥖 ${CONFIG.BAKERY} - אפליקציית הצוות\nהיי ${e.name.split(' ')[0]}, זה הקישור האישי שלך (לא להעביר הלאה):\n${url}\n\nאם מתבקש קוד: ${pretty(code)}`;
     ui.mount(body,
-      h('p', mine ? 'פותחים את הקישור במכשיר השני, או מקלידים בו את הקוד:' : `מי שפותח את הקישור נכנס בתור ${e.name}. שולחים אותו רק אליו/ה.`),
+      h('p', mine ? 'פותחים את הקישור במכשיר השני, או מקלידים בו את הקוד:' : `מי שפותח את הקישור נכנס בתור ${e.name}. הקישור אישי, לא להעביר הלאה.`),
       h('div', { class: 'code-big num' }, pretty(code)),
       h('p', { class: 'muted' }, `טוב ל-${days} ימים, גם ליותר ממכשיר אחד. אחרי הכניסה המכשיר נשאר מחובר.`),
       h('div', { class: 'row wrap' },

@@ -79,3 +79,31 @@ test('"got it" is the newest word until something changes; hours count, a new na
 test('"not sent after all" puts back what was there', () => {
   put(4, 'm', 'avi'); knows.markPublished(ctx, W); const was = knows.toldNow(ctx, W, 'avi'); clock('2027-01-06T10:01:00'); knows.markTold(ctx, W, 'avi'); knows.restoreTold(ctx, W, 'avi', was); assert.equal(state('avi'), 'new');
 });
+test('hours that wait for next week keep waiting when something else changes meanwhile', () => {
+  put(1, 'm', 'avi'); kinds.saveKind(ctx, 'm', { start: '07:00' }, { from: day(7) }); kinds.saveKind(ctx, 'm', { h5: '05:00-12:00' });
+  assert.deepEqual([1, 4, 5, 8, 12].map(n => hrs('m', day(n))), ['06:00-14:00', '06:00-14:00', '05:00-12:00', '07:00-14:00', '05:00-12:00']);
+  put(4, 'm', 'noa'); assert.equal(kinds.affected(ctx, 'm', { h5: '' }).length, 0, 'Thursday does not move');
+});
+test('a week the previous version published and told: still known when nothing changed, a fresh start when something did', () => {
+  put(4, 'm', 'avi'); put(5, 'm', 'noa'); const old = l => { let x = 0; for (const c of l.join()) x = (x * 31 + c.charCodeAt(0)) >>> 0; return `${l.length}-${x.toString(36)}`; };
+  const one = n => old([`${day(n)}|m|06:00-14:00`]), T = '2027-01-05T08:00:00.000Z';
+  ctx.store.put('weeks', { id: W, published: true, note: 'היי', pub: { at: T, who: { avi: one(4), noa: one(5) } }, told_avi: `${one(4)}~${T.replace('08', '09')}~${old(['היי'])}` });
+  assert.deepEqual([state('avi'), state('noa')], ['told', 'new']);
+  put(6, 'm', 'avi'); assert.equal(state('avi'), 'new', 'nobody can say what changed, so not "changed"');
+});
+test('saving again tells nobody anything new and takes nothing away; the one who publishes knows', () => {
+  put(4, 'm', 'avi'); put(4, 'm', 'dana'); knows.markPublished(ctx, W, { note: 'היי' }); assert.equal(state('dana', { ...ctx, me: () => ({ id: 'omer' }) }), 'told');
+  clock('2027-01-06T10:01:00'); knows.markTold(ctx, W, 'avi'); clock('2027-01-06T10:02:00'); knows.markPublished(ctx, W); assert.equal(state('avi'), 'told');
+});
+test('phones with a wrong clock: the last word is still the last', () => {
+  put(4, 'm', 'avi'); knows.markPublished(ctx, W); clock('2027-01-06T13:00:00'); knows.confirmSeen(ctx.as('avi'), W);
+  clock('2027-01-06T10:05:00'); put(5, 'm', 'avi'); assert.equal(state('avi'), 'changed'); knows.markTold(ctx, W, 'avi'); assert.equal(state('avi'), 'told');
+  put(6, 'm', 'avi'); knows.markPublished(ctx, W, { group: true }); assert.equal(state('avi'), 'told'); assert.equal(knows.weekStatus(ctx, W).waiting.length, 0);
+});
+test('"got it" pressed while the manager was still answering stays; constraints somebody filled in stay too', () => {
+  put(4, 'm', 'avi'); ctx.store.put('avail', { id: `${W}_avi`, weekStart: W, empId: 'avi', marks: { x: 'no' } }); knows.markPublished(ctx, W);
+  const said = { mark: knows.markOf(knows.weekShifts(ctx, W).avi), note: undefined, at: Date.now() + 1000 };
+  clock('2027-01-06T10:03:00'); knows.confirmSeen(ctx.as('avi'), W); clock('2027-01-06T10:04:00'); knows.markTold(ctx, W, 'avi', said); assert.equal(state('avi'), 'seen');
+  assert.deepEqual(ctx.store.get('avail', `${W}_avi`).marks, { x: 'no' }); const bare = ctx.store.put; let sent; ctx.store.put = (c, d) => { sent = d; return bare(c, d); };
+  delete rows.avail[`${W}_avi`]; knows.confirmSeen(ctx.as('avi'), W); assert.equal('marks' in sent, false); ctx.store.put = bare;
+});

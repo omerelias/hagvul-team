@@ -10,7 +10,7 @@ import * as ui from '../../ui/index.js';
 import { isPub, typesEver, weekDoc } from './data.js';
 import { at, durH, interval, toMin } from './time.js';
 
-const noteMark = t => { let x = 0; for (const c of String(t || '')) x = (x * 31 + c.charCodeAt(0)) >>> 0; return t ? x.toString(36) : ''; };
+export const noteMark = t => { let x = 0; for (const c of String(t || '')) x = (x * 31 + c.charCodeAt(0)) >>> 0; return t ? x.toString(36) : ''; };
 
 // everybody's week, in order: {empId: [{a, st}]}, st with the hours of that day; also shifts of a kind that was deleted since
 export function weekShifts(ctx, ws) {
@@ -38,21 +38,24 @@ export function diffOf(ctx, ws, mark, list) {
   }
   for (const x of old.values()) {
     const date = ui.addDays(ws, x.d), t = { ...(types[x.shiftId] || { id: x.shiftId, name: 'משמרת' }), start: x.start, end: x.end };
-    const e = ui.parseISO(date).getTime() + (toMin(x.end) + (toMin(x.end) <= toMin(x.start) ? 1440 : 0)) * 60000;
-    if (e > now) gone.push({ date, st: t });
+    if (interval(date, { start: x.start, end: x.end })[1] > now) gone.push({ date, st: t });
   }
   return { added, gone, moved, any: !!(added.length || gone.length || moved.length) };
 }
 
 const unpack = (s, by) => { const [mark, time, note] = String(s || '').split('~'); return mark ? { by, mark, at: time || '', note: note || '', heard: true } : null; };
+// Marks from before the shifts were spelled out were a hash of them ("2-1x9k3f"). One that still fits the shifts of today is worth
+// the same as a mark; one that doesn't says nothing about what changed, so it doesn't count.
+const oldMark = list => { let x = 0; for (const c of list.map(({ a, st }) => `${a.date}|${a.shiftId}|${st.start}-${st.end}`).join()) x = (x * 31 + c.charCodeAt(0)) >>> 0; return `${list.length}-${x.toString(36)}`; };
+const modern = (k, list) => (!/^\d+-[0-9a-z]+$/.test(k.mark) ? k : k.mark === oldMark(list) ? { ...k, mark: markOf(list), note: k.note.replace(/^1-/, '') } : null);
 // the newest thing this person knows, or null: {by: 'pub'|'told'|'seen', mark, at, note, heard}
-export function known(ctx, ws, id) {
+export function known(ctx, ws, id, list = weekShifts(ctx, ws)[id] || []) {
   const wk = weekDoc(ctx, ws) || {}, p = wk.pub && (wk.pub.who || {})[id];
   const all = [
     p ? { by: 'pub', mark: p.replace(/^\+/, ''), at: wk.pub.at || '', note: wk.pub.note || '', heard: p[0] === '+' } : null,
     unpack(wk['told_' + id], 'told'),
     unpack((ctx.store.get('avail', `${ws}_${id}`) || {}).seen, 'seen'),
-  ].filter(Boolean);
+  ].map(k => k && modern(k, list)).filter(Boolean);
   return all.sort((a, b) => a.at.localeCompare(b.at)).pop() || null;
 }
 
@@ -61,7 +64,7 @@ export function known(ctx, ws, id) {
 //   'note'     right, but the week's note is newer       'told' | 'group'  got a message | the group got it
 //   'seen'     pressed "got it" on exactly this          'none'     nothing to say: no shifts, or all of them are over
 export function standing(ctx, ws, e, list) {
-  const wk = weekDoc(ctx, ws) || {}, mark = markOf(list), k = known(ctx, ws, e.id);
+  const wk = weekDoc(ctx, ws) || {}, mark = markOf(list), k = known(ctx, ws, e.id, list);
   const diff = k ? diffOf(ctx, ws, k.mark, list) : { added: [], gone: [], moved: [], any: false };
   let state;
   if (diff.any) state = 'changed';
@@ -84,10 +87,14 @@ export function weekStatus(ctx, ws) {
 }
 
 // ---------- writing it down ----------
-const stamp = (mark, note) => `${mark}~${new Date().toISOString()}~${noteMark(note)}`;
-// the manager says this person got their message. said = {mark, note}: what it said, when things may have changed since (default: as they are now)
+// Every phone has its own clock. What is written now is newer than what was known before, whatever that phone's clock said.
+const after = (k, t = Date.now()) => new Date(Math.max(t, k ? (Date.parse(k.at) || 0) + 1 : 0)).toISOString();
+const stamp = (mark, note, at) => `${mark}~${at}~${noteMark(note)}`;
+// the manager says this person got their message. said = {mark, note, at}: what it said and when, as things may have changed since
+// (default: as they are now). Whoever pressed "got it" on the same thing in the meantime stays the newest.
 export function markTold(ctx, ws, id, said = { mark: markOf(weekShifts(ctx, ws)[id]), note: (weekDoc(ctx, ws) || {}).note }) {
-  ctx.store.update('weeks', ws, { ['told_' + id]: stamp(said.mark, said.note) });
+  const k = known(ctx, ws, id), same = k && k.heard && k.mark === said.mark && k.note === noteMark(said.note);
+  ctx.store.update('weeks', ws, { ['told_' + id]: stamp(said.mark, said.note, after(same ? null : k, said.at)) });
 }
 // "not sent after all": back to exactly what was there before
 export const toldNow = (ctx, ws, id) => (weekDoc(ctx, ws) || {})['told_' + id] || '';
@@ -100,18 +107,22 @@ export function iKnow(ctx, ws) {
 // "got it" from the person themselves
 export function confirmSeen(ctx, ws) {
   const me = ctx.me(), id = `${ws}_${me.id}`, wk = weekDoc(ctx, ws) || {};
-  ctx.store.put('avail', { marks: {}, ...ctx.store.get('avail', id), id, weekStart: ws, empId: me.id, seen: stamp(markOf(weekShifts(ctx, ws)[me.id]), wk.note) });
+  ctx.store.put('avail', { ...ctx.store.get('avail', id), id, weekStart: ws, empId: me.id, seen: stamp(markOf(weekShifts(ctx, ws)[me.id]), wk.note, after(known(ctx, ws, me.id))) });
 }
 // group: true = the whole schedule went to the group, so everybody knows. Otherwise it is only visible in the app now,
 // and whoever knew something else still has to hear.
 export function markPublished(ctx, ws, { group = false, note } = {}) {
-  const wk = weekDoc(ctx, ws) || {}, all = weekShifts(ctx, ws), now = new Date().toISOString(), who = {};
+  const wk = weekDoc(ctx, ws) || {}, all = weekShifts(ctx, ws), who = {};
+  let now = after(null);
   for (const e of ctx.employees()) {
-    const k = group ? null : known(ctx, ws, e.id), mark = markOf(all[e.id]);
+    const k = known(ctx, ws, e.id, all[e.id]), mark = markOf(all[e.id]);
+    if (!group && k && k.by !== 'pub') continue; // a message or their own "got it" says it better, note and all
+    if (k && k.at >= now) now = after(k);
     who[e.id] = group ? '+' + mark : k ? (k.heard ? '+' : '') + k.mark : mark;
   }
   const text = note === undefined ? wk.note : note;
   ctx.store.put('weeks', { ...wk, id: ws, published: true, publishedAt: now, publishedBy: (ctx.me() || {}).name || '', ...(text !== undefined ? { note: text } : {}), pub: { at: now, note: group ? noteMark(text) : (wk.pub || {}).note || '', who } });
+  iKnow(ctx, ws);
 }
 // The note alone, never "not published": a colleague may have published the week and this phone hasn't heard yet.
 export function saveNote(ctx, ws, note) { ctx.store.put('weeks', { ...weekDoc(ctx, ws), id: ws, note }); }

@@ -33,6 +33,7 @@ export const canSee = (ctx, ws) => ctx.isManager() || isPub(ctx, ws);
 export const liveSwap = s => s.status === 'open' || s.status === 'taken';
 // a swap is still relevant while its shift has not ended
 export function swapAhead(ctx, s) {
+  if (!canSee(ctx, ui.weekStart(s.date))) return false; // a week that went back to being a draft
   const st = ctx.store.get('shiftTypes', s.shiftId);
   return st ? interval(s.date, st)[1] > Date.now() : s.date >= ui.todayISO();
 }
@@ -42,7 +43,7 @@ export function buildData(ctx, ws) {
   const tById = Object.fromEntries(types.map(t => [t.id, t]));
   const days = weekDays(ws);
   const from = ui.addDays(ws, -1), to = ui.addDays(ws, 7);
-  const range = ctx.store.list('assign').filter(a => a.date >= from && a.date <= to && tById[a.shiftId]);
+  const range = ctx.store.list('assign').filter(a => a.date >= from && a.date <= to && tById[a.shiftId] && canSee(ctx, ui.weekStart(a.date))); // the day on each side may belong to a draft
   const week = range.filter(a => a.date >= ws && a.date <= days[6]);
   const all = ctx.allEmployees();
   const eById = Object.fromEntries(all.map(e => [e.id, e]));
@@ -72,7 +73,7 @@ export function evalCand(D, e, date, st) {
   const av = D.avail[e.id];
   const mark = ((av || {}).marks || {})[date + '|' + st.id] || null;
   const issues = [];
-  if (mark === 'no') issues.push({ k: 'no', t: 'ביקש/ה לא לעבוד במשמרת הזו' });
+  if (mark === 'no') issues.push({ k: 'no', t: 'יש בקשה לא לעבוד במשמרת הזו' });
   const same = others.find(a => a.date === date);
   if (same) issues.push({ k: 'day', t: `כבר ב${D.tById[same.shiftId].name} באותו יום` });
   const [s0, e0] = interval(date, st);
@@ -85,7 +86,7 @@ export function evalCand(D, e, date, st) {
     const dn = ui.DAYS[ui.dayOfWeek(a.date)];
     issues.push({ k: 'rest', t: gap < 0 ? `חופף ל${ost.name} של ${dn}` : s1 < s0 ? `רק ${fmtH(gap / 3600e3)} שע׳ מנוחה אחרי ${ost.name} של ${dn}` : `רק ${fmtH(gap / 3600e3)} שע׳ מנוחה לפני ${ost.name} של ${dn}` });
   }
-  if (!assigned && shifts >= max) issues.push({ k: 'max', t: max === 0 ? 'לא משובץ/ת בדרך כלל' : `כבר ${shifts}/${max} משמרות השבוע` });
+  if (!assigned && shifts >= max) issues.push({ k: 'max', t: max === 0 ? 'בדרך כלל לא בסידור' : `כבר ${shifts}/${max} משמרות השבוע` });
   if (st.jobs && st.jobs.length && !(e.jobs || []).some(j => st.jobs.includes(j))) issues.push({ k: 'job', t: `המשמרת צריכה: ${st.jobs.join(' / ')}` });
   return { e, assigned, hours, shifts, max, mark, submitted: !!(av && av.submittedAt), issues, ok: !issues.length };
 }

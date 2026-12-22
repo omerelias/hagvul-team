@@ -146,7 +146,7 @@ window.addEventListener('popstate', e => {
     // leaving a spent entry changes nothing on screen, so that press owes one more step
     press = { extra: !!(left && left.hgSpent && leftHref === location.href), steps: 0 };
     // the person went back: close every sheet above the entry we landed on
-    const at = (e.state && e.state.hgModal) || 0;
+    const at = (e.state && (e.state.hgModal || e.state.hgUnder)) || 0;
     for (const m of openModals.slice().reverse()) if (m.id > at) { m.close(true); closed = true; }
     if (closed) press.extra = false;
   }
@@ -177,7 +177,7 @@ export function modal({ title, body, actions = [], sheet = true, wide = false, o
     window.removeEventListener('hashchange', onRoute);
     // closed by a button: its history entry is spent (unless the page already moved on)
     if (fromHistory !== true && history.state && history.state.hgModal === id) {
-      const st = { ...history.state, hgSpent: true }; delete st.hgModal;
+      const st = { ...history.state, hgSpent: true, hgUnder: openModals.length ? openModals[openModals.length - 1].id : 0 }; // what is still open below delete st.hgModal;
       history.replaceState(st, '');
     }
     onClose && onClose();
