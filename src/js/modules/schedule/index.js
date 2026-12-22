@@ -56,7 +56,8 @@ export default {
         S.ws = ws; S.day = ws === ui.weekStart(t) ? ui.dayOfWeek(t) : mine ? ui.dayOfWeek(mine.a.date) : 0;
       }
     }
-    if (!S.view) S.view = localStorage.getItem('hg:sch:view') || (matchMedia('(min-width: 700px)').matches ? 'grid' : 'day');
+    // what was looked at last; the first time a manager sees the whole week, everyone else their own shifts
+    if (!S.view) S.view = localStorage.getItem('hg:sch:view') || (ctx.isManager() ? 'grid' : 'mine');
     let tab;
     const paint = () => {
       tab = VIEWS[ctx.params[0]] ? ctx.params[0] : 'week';
