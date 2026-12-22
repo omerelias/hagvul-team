@@ -1,8 +1,8 @@
 // Adding fast: the text and voice bar, the one-tap chips, and the sheet behind the home shortcut.
 import * as ui from '../../ui/index.js';
-import { guessEmoji, parseOne, splitItems, qtyTxt } from './text.js';
+import { parseOne, splitItems, qtyTxt } from './text.js';
 import { cartList, frequentProducts, rankProducts, resolveItem, supOf, usageMap, wordBank } from './data.js';
-import { plusQ, toastOnce } from './parts.js';
+import { chevron, plusQ, prodSign, toastOnce } from './parts.js';
 import { addMany, addToCart } from './cart.js';
 const { h, mount, modal, fmtQty } = ui;
 
@@ -11,7 +11,7 @@ export function quickAdd(ctx, { autofocus = false } = {}) {
   let opts = [], sel = 0, rec = null, hideT = null;
   const input = h('input', {
     class: 'qa-input', type: 'text', autocomplete: 'off', enterkeyhint: 'enter', autofocus: autofocus || null,
-    placeholder: 'מה חסר? "10 קמח, 2 שמרים"…', 'aria-label': 'הוספה מהירה לרשימה',
+    placeholder: 'מה חסר? "10 קמח, 2 שמרים"', 'aria-label': 'הוספה מהירה לרשימה',
     onInput: () => refresh(),
     onFocus: () => { clearTimeout(hideT); refresh(); },
     onBlur: () => { hideT = setTimeout(() => { drop.hidden = true; }, 220); },
@@ -22,8 +22,8 @@ export function quickAdd(ctx, { autofocus = false } = {}) {
     },
   });
   const drop = h('div', { class: 'qa-drop', hidden: true, role: 'listbox' });
-  const mic = SR ? h('button', { class: 'qa-mic', type: 'button', 'aria-label': 'הוספה בקול', title: 'להגיד מה חסר', onClick: () => listen() }, '🎤') : null;
-  const addBtn = h('button', { class: 'qa-add', type: 'button', 'aria-label': 'הוספה', onMousedown: e => e.preventDefault(), onClick: () => commit() }, '+');
+  const mic = SR ? h('button', { class: 'qa-mic', type: 'button', 'aria-label': 'הוספה בקול', title: 'להגיד מה חסר', onClick: () => listen() }, ui.icon('mic')) : null;
+  const addBtn = h('button', { class: 'qa-add', type: 'button', 'aria-label': 'הוספה', onMousedown: e => e.preventDefault(), onClick: () => commit() }, ui.icon('plus'));
   const el = h('div', { class: 'qa' }, h('div', { class: 'qa-box' }, mic, input, addBtn), drop);
 
   function refresh() {
@@ -56,20 +56,20 @@ export function quickAdd(ctx, { autofocus = false } = {}) {
       const go = { onMousedown: e => e.preventDefault(), onClick: () => choose(o) };
       if (o.kind === 'all') {
         return h('div', { class: 'qa-all' },
-          h('div', { class: 'qa-all-t' }, `🗣️ זיהינו ${ui.plural(o.items.length, 'פריט אחד', 'פריטים')}:`),
-          o.items.map(it => h('div', { class: 'qa-all-i' }, h('span', { class: 'e' }, (it.product && it.product.emoji) || guessEmoji(it.name) || '📝'),
+          h('div', { class: 'qa-all-t' }, `זיהינו ${ui.plural(o.items.length, 'פריט אחד', 'פריטים')}`),
+          o.items.map(it => h('div', { class: 'qa-all-i' }, prodSign(it.product && it.product.emoji, it.name),
             h('span', { class: 'n' }, it.name, !it.product && h('small', ' · חדש')), plusQ(it.qty, it.unit))),
           h('button', { class: 'btn primary block' + (i === sel ? ' sel' : ''), type: 'button', ...go }, `להוסיף הכול (${o.items.length})`));
       }
       if (o.kind === 'prod') {
         const c = inCart(o.p.id), sup = supOf(ctx, o.p.supplierId);
         return h('button', { class: cls, type: 'button', role: 'option', ...go },
-          h('span', { class: 'e' }, o.p.emoji || guessEmoji(o.p.name) || '📦'),
+          prodSign(o.p.emoji, o.p.name),
           h('span', { class: 'n' }, o.p.name, h('small', [sup ? sup.name : 'בלי ספק', c ? ` · ברשימה ${qtyTxt(c.qty, c.unit)}` : ''].join(''))),
           plusQ(o.qty, o.unit));
       }
       return h('button', { class: cls + ' free', type: 'button', role: 'option', ...go },
-        h('span', { class: 'e' }, '✍️'),
+        h('span', { class: 'mo-pic' }, ui.icon('plus')),
         h('span', { class: 'n' }, `להוסיף "${o.name}"`, h('small', 'פריט חדש, נשייך לספק אחר כך')),
         plusQ(o.qty, o.unit));
     });
@@ -104,11 +104,11 @@ export function quickAdd(ctx, { autofocus = false } = {}) {
         refresh();
       };
       rec.onerror = e => {
-        if (e.error === 'not-allowed' || e.error === 'service-not-allowed') toastOnce('צריך לאשר גישה למיקרופון 🎤', { kind: 'warn' });
+        if (e.error === 'not-allowed' || e.error === 'service-not-allowed') toastOnce('צריך לאשר גישה למיקרופון', { kind: 'warn' });
         else if (e.error === 'no-speech') toastOnce('לא שמעתי כלום… ננסה שוב?');
         else if (e.error !== 'aborted') toastOnce('לא הצלחתי לשמוע, אפשר להקליד', { kind: 'warn' });
       };
-      rec.onend = () => { rec = null; mic.classList.remove('on'); input.placeholder = 'מה חסר? "10 קמח, 2 שמרים"…'; if (input.value.trim()) { input.focus({ preventScroll: true }); refresh(); } };
+      rec.onend = () => { rec = null; mic.classList.remove('on'); input.placeholder = 'מה חסר? "10 קמח, 2 שמרים"'; if (input.value.trim()) { input.focus({ preventScroll: true }); refresh(); } };
       rec.start();
       mic.classList.add('on');
       input.placeholder = 'מקשיב… "10 קמח ו-2 שמרים"';
@@ -124,20 +124,20 @@ export function freqChips(ctx, n = 8) {
   const list = frequentProducts(ctx, n);
   if (!list.length) return null;
   return h('div', { class: 'mo-freq' },
-    h('div', { class: 'mo-freq-t' }, 'בלחיצה אחת:'),
+    h('div', { class: 'mo-freq-t' }, 'מוזמנים הרבה'),
     h('div', { class: 'chips' }, list.map(p => h('button', { class: 'chip', type: 'button', onClick: () => addToCart(ctx, { productId: p.id }) },
-      h('span', p.emoji || guessEmoji(p.name) || '📦'), p.name, h('small', { class: 'muted num' }, '+' + fmtQty(Number(p.step) || 1))))));
+      p.name, h('small', { class: 'muted num' }, '+' + fmtQty(Number(p.step) || 1))))));
 }
 
 export function openQuickSheet(ctx) {
   const count = h('div', { class: 'mo-sheet-sum' });
   const paintCount = () => {
     const n = cartList(ctx).length;
-    mount(count, n ? h('button', { class: 'btn ghost block', type: 'button', onClick: () => { m.close(); ctx.nav('orders'); } }, `🧺 ברשימה ${ui.plural(n, 'פריט אחד', 'פריטים')} · לרשימה ←`) : h('p', { class: 'muted' }, 'הרשימה ריקה כרגע. מה שתוסיפו יופיע אצל כולם מיד.'));
+    mount(count, n ? h('button', { class: 'btn ghost block', type: 'button', onClick: () => { m.close(); ctx.nav('orders'); } }, `ברשימה ${ui.plural(n, 'פריט אחד', 'פריטים')}`, chevron()) : h('p', { class: 'muted' }, 'הרשימה ריקה כרגע. מה שתוסיפו יופיע אצל כולם מיד.'));
   };
   const qa = quickAdd(ctx, { autofocus: true });
   const body = h('div', { class: 'm-orders' }, qa, freqChips(ctx), count);
   const off = ctx.store.on('cart', paintCount);
   paintCount();
-  const m = modal({ title: 'מה צריך להזמין? 🧺', body, onClose: () => { off(); qa.stopVoice(); } });
+  const m = modal({ title: 'מה צריך להזמין?', body, onClose: () => { off(); qa.stopVoice(); } });
 }

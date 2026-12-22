@@ -88,8 +88,8 @@ export function addToCart(ctx, item = {}, { silent = false, guess = true, onUndo
   if (!silent) {
     ui.haptic(12);
     const msg = r.prev
-      ? `נוסף לרשימה ✓ ${r.saved.name} +${qtyTxt(r.added, r.saved.unit)} (סה״כ ${qtyTxt(r.saved.qty, r.saved.unit)})`
-      : `נוסף לרשימה ✓ ${r.saved.name} · ${qtyTxt(r.saved.qty, r.saved.unit)}`;
+      ? `נוסף לרשימה: ${r.saved.name} +${qtyTxt(r.added, r.saved.unit)} (סה״כ ${qtyTxt(r.saved.qty, r.saved.unit)})`
+      : `נוסף לרשימה: ${r.saved.name} · ${qtyTxt(r.saved.qty, r.saved.unit)}`;
     toastOnce(msg, { kind: 'ok', action: 'ביטול', onAction: () => { undoAdds(ctx, [r]); onUndo && onUndo(); } });
   }
   return r.saved;
@@ -98,7 +98,7 @@ export function addMany(ctx, items, msg, onUndo) {
   const r = addQuietly(ctx, items);
   if (!r.n) return;
   ui.haptic(18);
-  toastOnce(msg || (r.n === 1 ? 'פריט אחד נוסף לרשימה ✓' : `נוספו לרשימה ${r.n} פריטים ✓`), { kind: 'ok', action: 'ביטול', onAction: () => { r.undo(); onUndo && onUndo(); }, ms: 4200 });
+  toastOnce(msg || (r.n === 1 ? 'פריט אחד נוסף לרשימה' : `נוספו לרשימה ${r.n} פריטים`), { kind: 'ok', action: 'ביטול', onAction: () => { r.undo(); onUndo && onUndo(); }, ms: 4200 });
 }
 
 // ---------- removing ----------
@@ -140,10 +140,4 @@ export function groupsOf(ctx) {
   };
   groups.sort((a, b) => { const x = rank(a), y = rank(b); return x[0] - y[0] || x[1] - y[1] || byName(a.sup || {}, b.sup || {}); });
   return groups;
-}
-// everyone who has something on the list: [{name, id}]
-export function whoAdded(items) {
-  const seen = new Map();
-  for (const c of items) { const k = c.addedById || c.addedBy; if (c.addedBy && !seen.has(k)) seen.set(k, { name: c.addedBy, id: c.addedById }); }
-  return [...seen.values()];
 }

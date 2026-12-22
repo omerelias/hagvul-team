@@ -54,7 +54,7 @@ export function resumePending(ctx) {
   if (!p || document.querySelector('.modal-back')) return;
   const sup = supOf(ctx, p.supplierId);
   if (!sup || !Array.isArray(p.lines) || p.byId !== meOf(ctx).id || Date.now() - p.at > PENDING_MS || !stillThere(ctx, p).length) { forgetPending(); return; }
-  confirmDialog(`${p.how === 'copy' ? 'העתקנו את ההזמנה' : 'פתחנו ווצאפ להזמנה'} מ${sup.name}. היא נשלחה? אם כן, הפריטים עוברים להיסטוריה.`, { ok: 'כן, נשלח ✓', title: 'רגע, נשלח?' })
+  confirmDialog(`${p.how === 'copy' ? 'העתקנו את ההזמנה' : 'פתחנו ווצאפ להזמנה'} מ${sup.name}. היא נשלחה? אם כן, הפריטים עוברים להיסטוריה.`, { ok: 'כן, נשלח', title: 'ההזמנה נשלחה?' })
     .then(yes => { if (yes) markSent(ctx, p); else notSent(ctx, p.supplierId); });
 }
 
@@ -79,25 +79,12 @@ export function markSent(ctx, p) {
     if (more > 0) { store.update('cart', cur.id, { qty: more, addedAt: nowISO() }); left.push(`${cur.name} ${qtyTxt(more, cur.unit)}`); }
     else store.remove('cart', cur.id);
   }
-  confetti();
   ui.haptic(30);
   const gone = p.lines.length - there.length;
-  toastOnce(`ההזמנה מ${sup.name} יצאה 🎉${left.length ? ` · נשאר ברשימה: ${left.join(', ')}` : ''}${gone ? ` · ${gone === 1 ? 'פריט אחד כבר לא היה' : gone + ' פריטים כבר לא היו'} ברשימה ולא נרשמו` : ''}`, {
+  toastOnce(`ההזמנה מ${sup.name} נשלחה${left.length ? ` · נשאר ברשימה: ${left.join(', ')}` : ''}${gone ? ` · ${gone === 1 ? 'פריט אחד כבר לא היה' : gone + ' פריטים כבר לא היו'} ברשימה ולא נרשמו` : ''}`, {
     kind: 'ok', ms: left.length || gone ? 8000 : 4500, action: 'ביטול',
     onAction: () => { store.remove('orders', order.id); there.forEach(({ l, cur }) => putBack(ctx, { ...cur, qty: l.qty })); },
   });
-}
-function confetti() {
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const E = ['🥐', '🥖', '🧀', '🌾', '✨', '🥨', '🎉'];
-  const box = h('div', { class: 'm-orders mo-confetti', 'aria-hidden': 'true' });
-  for (let i = 0; i < 22; i++) {
-    const sp = h('span', { style: { left: Math.random() * 100 + '%', animationDelay: Math.random() * 0.35 + 's', animationDuration: 1.1 + Math.random() * 0.8 + 's', fontSize: 18 + Math.random() * 16 + 'px' } }, E[i % E.length]);
-    sp.style.setProperty('--r', (Math.random() * 720 - 360).toFixed(0) + 'deg'); // custom properties need setProperty
-    box.appendChild(sp);
-  }
-  document.body.appendChild(box);
-  setTimeout(() => box.remove(), 2400);
 }
 
 // ---------- the same lines sent twice ----------
@@ -115,12 +102,12 @@ export function twinOf(o, orders) {
 export const mayCancel = (ctx, o) => ctx.isManager() || (!!o.sentById && o.sentById === meOf(ctx).id);
 export function cancelTwin(ctx, id) {
   const o = ctx.store.get('orders', id), t = o && twinOf(o, ctx.store.list('orders'));
-  if (!t) { toastOnce('ההזמנה הכפולה כבר בוטלה ✓'); return; }
+  if (!t) { toastOnce('ההזמנה הכפולה כבר בוטלה'); return; }
   const covered = new Set(t.other.lines.map(l => l.from)), only = o.lines.filter(l => !covered.has(l.from));
   ctx.store.remove('orders', id);
   // whatever was only in this one still has to be ordered
   const back = addQuietly(ctx, only.map(l => ({ productId: l.productId, name: l.name, qty: l.qty, unit: l.unit, note: l.note, supplierId: o.supplierId })));
-  toastOnce(`ההזמנה הכפולה בוטלה ✓${back.n ? ` ${only.map(l => l.name).join(', ')} חזרו לרשימה` : ''}`, { kind: 'ok', ms: 6000, action: 'ביטול', onAction: () => { back.undo(); ctx.store.put('orders', clean(o)); } });
+  toastOnce(`ההזמנה הכפולה בוטלה${back.n ? ` · ${only.map(l => l.name).join(', ')} חזרו לרשימה` : ''}`, { kind: 'ok', ms: 6000, action: 'ביטול', onAction: () => { back.undo(); ctx.store.put('orders', clean(o)); } });
 }
 export function tellSupplierTwice(ctx, supId) {
   const sup = supOf(ctx, supId) || {};
@@ -147,10 +134,10 @@ export function watchTwins(ctx) {
   };
   const ask = (o, other) => modal({
     title: 'ההזמנה נרשמה פעמיים',
-    body: h('div', { class: 'm-orders' }, h('div', { class: 'snd-ask' }, h('div', { class: 'snd-ask-art', 'aria-hidden': 'true' }, '👯'),
+    body: h('div', { class: 'm-orders' }, h('div', { class: 'snd-ask' }, h('div', { class: 'empty-emoji' }, ui.icon('copy')),
       h('h3', `גם ${firstName(other.sentBy) || 'מישהו'} שלח/ה ל${o.supplierName} את אותם פריטים`),
       h('p', { class: 'muted' }, `ב-${ui.fmtTime(other.sentAt)}, כמעט יחד איתך. אם שתי ההודעות יצאו, כדאי להגיד לספק להתייחס רק לאחת.`),
-      h('button', { class: 'btn ghost sm', type: 'button', onClick: () => tellSupplierTwice(ctx, o.supplierId) }, '💬 לעדכן את הספק'))),
+      h('button', { class: 'btn ghost sm', type: 'button', onClick: () => tellSupplierTwice(ctx, o.supplierId) }, 'לעדכן את הספק'))),
     actions: [{ label: 'להשאיר את שתיהן', kind: 'ghost' }, { label: 'לבטל את הכפולה', kind: 'primary', onClick: () => cancelTwin(ctx, o.id) }],
   });
   const off = ctx.store.on('orders', check);
