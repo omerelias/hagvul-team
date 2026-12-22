@@ -4,7 +4,7 @@ import store from '../core/store.js';
 import * as ui from '../ui/index.js';
 import { ctx, isManager, employees } from './context.js';
 import { bestPhone, cleanName, nicePhone, parsePeople, review } from './team-parse.js';
-const { h, mount, toast, modal, avatar } = ui;
+const { h, icon, mount, toast, modal, avatar } = ui;
 
 let draft = null; // what was typed and not saved: closing the sheet by accident loses nothing
 store.on('status', () => { if (store.status === 'signed-out') draft = null; });
@@ -63,14 +63,14 @@ export function addTeam({ back = false } = {}) {
   const found = h('div', { class: 'tm-found', 'aria-live': 'polite' });
   const pasteEl = h('div', { class: 'tm-paste' }, h('div', { class: 'tm-k' }, 'רשימה מווצאפ, מפתק או מאנשי הקשר'),
     h('p', { class: 'muted' }, 'כל אחד בשורה, עם טלפון או בלי. הסדר לא חשוב.'), pasteBox, found);
-  const pasteBtn = h('button', { class: 'btn ghost', onClick: () => { openPaste(); pasteBox.focus(); } }, '📋 הדבקת רשימה');
+  const pasteBtn = h('button', { class: 'btn ghost', onClick: () => { openPaste(); pasteBox.focus(); } }, 'הדבקת רשימה');
   function openPaste() { d.paste = true; pasteBox.value = d.text; refresh(); pasteEl.scrollIntoView({ block: 'nearest' }); }
   // only some phones can (Android); it has to be asked for inside the tap
   const contactsBtn = navigator.contacts && navigator.contacts.select && h('button', { class: 'btn ghost', onClick: async () => {
     let list = [];
     try { list = await navigator.contacts.select(['name', 'tel'], { multiple: true }); } catch { /* closed without choosing */ }
     for (const c of list || []) fill(null, { name: cleanName((c.name || [])[0]), phone: nicePhone(bestPhone(c.tel || [])) });
-  } }, '👥 מאנשי הקשר');
+  } }, 'מאנשי הקשר');
 
   const missEl = lacking.length ? h('div', { class: 'tm-miss' }, h('div', { class: 'tm-k' }, `כבר בצוות, חסר טלפון · ${lacking.length}`), lacking.map(e => {
     const note = h('small', { class: 'tm-note' });
@@ -97,7 +97,7 @@ export function addTeam({ back = false } = {}) {
     }
     pasteEl.hidden = !d.paste; pasteBtn.hidden = d.paste;
     mount(found, pasted.length ? pasted.map(r => h('div', { class: 'tm-p ' + (r.kind === 'new' || r.kind === 'fill' ? 'in' : '') },
-      h('span', { class: 'tm-p-ic', 'aria-hidden': 'true' }, r.kind === 'new' || r.kind === 'fill' ? '✓' : r.kind === 'nameless' ? '?' : '·'),
+      h('span', { class: 'tm-p-ic', 'aria-hidden': 'true' }, r.kind === 'new' || r.kind === 'fill' ? icon('check') : r.kind === 'nameless' ? '?' : '·'),
       h('b', r.name || 'בלי שם'), h('span', { class: 'num' }, r.phone),
       h('small', { class: tone(r) }, r.kind === 'nameless' ? 'חסר שם, לא ייכנס' : about(r) || (r.phone ? '' : 'בלי טלפון בינתיים')))) : null);
     const n = all.filter(r => r.kind === 'new').length, f = all.filter(r => r.kind === 'fill').length + phonesToSave().length;
@@ -120,7 +120,7 @@ export function addTeam({ back = false } = {}) {
     const left = employees().filter(e => !ui.phoneOk(e.phone)), ready = store.list('shiftTypes').length > 0;
     ui.haptic(20);
     mount(body, h('div', { class: 'tm-done' },
-      h('div', { class: 'tm-done-e', 'aria-hidden': 'true' }, '🎉'),
+      h('div', { class: 'tm-done-e' }, icon('ok')),
       h('h3', added.length === 1 ? `${added[0].name} בצוות` : `${added.length} נוספו לצוות`),
       h('p', { class: 'tm-faces' }, added.slice(0, 8).map(r => avatar(r.name)), added.length > 8 ? h('b', `+${added.length - 8}`) : null),
       fills ? h('p', { class: 'muted' }, fills === 1 ? 'והושלם טלפון אחד.' : `והושלמו ${fills} טלפונים.`) : null,

@@ -4,7 +4,7 @@
 import * as ui from '../../ui/index.js';
 import { COL, KINDS, HANDOFF_FIELDS, lines, workDay, handoffText, missingText } from './posts.js';
 import { findProduct } from './supply.js';
-import { toast, pop, burst } from './feedback.js';
+import { toast } from './feedback.js';
 
 const { formDialog, confirmDialog, haptic } = ui;
 
@@ -20,7 +20,7 @@ export function newPost(ctx, fields) {
     ...fields,
   });
 }
-export function toggleAck(ctx, p, ev) {
+export function toggleAck(ctx, p) {
   const m = ctx.me();
   const cur = ctx.store.get(COL, p.id); if (!cur) return;
   const set = new Set(cur.acks || []);
@@ -28,8 +28,6 @@ export function toggleAck(ctx, p, ev) {
   on ? set.add(m.id) : set.delete(m.id);
   ctx.store.update(COL, p.id, { acks: [...set] });
   haptic(on ? 14 : 6);
-  if (on && ev && ev.currentTarget) pop(ev.currentTarget);
-  if (on && p.kind === 'praise' && ev) burst(ev.clientX, ev.clientY, 10);
 }
 export async function deletePost(ctx, p) {
   if (!await confirmDialog('למחוק את ההודעה מהלוח?', { danger: true, ok: 'מחיקה', title: 'מחיקה' })) return;
@@ -39,16 +37,16 @@ export async function deletePost(ctx, p) {
   toast('נמחק', { action: 'ביטול', ms: 5000, onAction: () => {
     // the version the server deleted, with a "ראיתי" that arrived at the last moment: only an exact copy keeps its writer
     ctx.store.put(COL, ctx.store.list(COL, { includeDeleted: true }).find(x => x.id === p.id) || saved);
-    toast('חזר ללוח 👌', { kind: 'ok' });
+    toast('ההודעה חזרה ללוח', { kind: 'ok' });
   } });
 }
 export function togglePin(ctx, p) {
   if (!ctx.store.update(COL, p.id, { pinned: !p.pinned })) { goneToast(); return; }
-  toast(p.pinned ? 'הנעיצה בוטלה' : 'ננעץ בראש הלוח 📌', { kind: 'ok' });
+  toast(p.pinned ? 'הנעיצה בוטלה' : 'ננעץ בראש הלוח', { kind: 'ok' });
 }
 export async function editPost(ctx, p) {
   let fields;
-  if (p.kind === 'handoff') fields = HANDOFF_FIELDS.map(f => ({ key: f.key, label: `${f.emoji} ${f.label}`, type: 'textarea', rows: 2, value: p[f.key] || '' }));
+  if (p.kind === 'handoff') fields = HANDOFF_FIELDS.map(f => ({ key: f.key, label: f.label, type: 'textarea', rows: 2, value: p[f.key] || '' }));
   else if (p.kind === 'missing') fields = [{ key: 'item', label: 'מה חסר', value: p.item || '', required: true }, { key: 'note', label: 'כמה / הערה', value: p.note || '' }];
   else fields = [{ key: 'text', label: 'הטקסט', type: 'textarea', rows: 5, value: p.text || '', required: true }];
   const v = await formDialog('עריכה', fields, { ok: 'שמירה' });

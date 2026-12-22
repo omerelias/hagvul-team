@@ -8,7 +8,7 @@ const schedule = ctx => { try { return ctx.module('schedule') || null; } catch {
 const toMin = s => { const [a, b] = String(s || '0:0').split(':').map(Number); return (a || 0) * 60 + (b || 0); };
 
 export function whoAvatar(ctx, p, small) {
-  if (p.byId === 'system') return h('span', { class: 'avatar bd-sys' + (small ? ' sm' : '') }, '🥖');
+  if (p.byId === 'system') return h('span', { class: 'avatar bd-sys' + (small ? ' sm' : '') }, ui.icon('wheat'));
   const e = p.byId && ctx.store.get('employees', p.byId);
   const a = avatar(p.by || (e && e.name) || '?', e && e.color);
   if (small) a.classList.add('sm');
@@ -60,9 +60,6 @@ export function shiftStrip(ctx) {
         h('span', { class: 'bd-sh-dot', style: { background: c.shift.color || 'var(--gold)' } }),
         h('b', c.shift.name || 'משמרת'),
         h('span', { class: 'bd-sh-hrs num' }, `${c.shift.start || ''}–${c.shift.end || ''}`),
-        h('span', { class: 'bd-sh-emps' }, c.emps.slice(0, 6).map(e => {
-          const a = avatar(e.name, e.color); a.classList.add('sm'); a.title = e.name; return a;
-        })),
         h('span', { class: 'bd-sh-names' }, c.emps.map(e => (e.id === m.id ? 'אני' : firstName(e.name))).join(', '))));
     }
   }
@@ -77,7 +74,7 @@ export function shiftStrip(ctx) {
     return `המשמרת הבאה שלך: ${day} · ${next.shift.name || ''} ${next.shift.start || ''}`;
   })() : null;
   return h('div', { class: 'bd-strip' },
-    parts.length ? h('div', { class: 'bd-strip-lab' }, '🟢 במשמרת עכשיו') : null,
+    parts.length ? h('div', { class: 'bd-strip-lab' }, 'במשמרת עכשיו') : null,
     parts,
-    nextTxt ? h('div', { class: 'bd-strip-next' }, '🗓️ ', nextTxt) : null);
+    nextTxt ? h('div', { class: 'bd-strip-next' }, nextTxt) : null);
 }

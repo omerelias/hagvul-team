@@ -52,11 +52,11 @@ function startCard(ctx) {
   ];
   const next = steps.find(x => !x.done);
   return { order: 9, el: h('div', { class: 'card m-team tm-start' },
-    h('div', { class: 'card-head' }, h('h3', 'מתחילים לעבוד עם הסידור'), h('span', { class: 'muted num' }, `${steps.filter(x => x.done).length}/4`)),
+    h('div', { class: 'card-head' }, h('h3', 'מתחילים לעבוד עם הסידור'), h('span', { class: 'tm-count num' }, `${steps.filter(x => x.done).length}/4`)),
     h('div', { class: 'tm-steps' }, steps.map((x, i) => h(x === next ? 'div' : 'button', { class: 'tm-step' + (x.done ? ' done' : '') + (x === next ? ' next' : ''), onClick: x === next ? null : x.go },
-      h('span', { class: 'tm-tick', 'aria-label': x.done ? 'בוצע' : null }, x.done ? '✓' : String(i + 1)),
+      h('span', { class: 'tm-tick', 'aria-label': x.done ? 'בוצע' : null }, x.done ? ui.icon('check') : String(i + 1)),
       h('span', { class: 'tm-step-t' }, h('b', x.t), h('small', x.s)),
-      x === next ? h('button', { class: 'btn primary', onClick: x.go }, x.b) : h('span', { class: 'tm-chev', 'aria-hidden': 'true' }, '‹'))))) };
+      x === next ? h('button', { class: 'btn primary', onClick: x.go }, x.b) : ui.icon('left', 'tm-chev'))))) };
 }
 
 export function renderHome(el, ctx) {

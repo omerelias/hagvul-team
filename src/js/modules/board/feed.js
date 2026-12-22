@@ -50,11 +50,11 @@ export function render(root, ctx) {
 
   const stripEl = h('div', { class: 'bd-strip-wrap' });
   const composer = createComposer(ctx, { onPosted: () => { if (filter !== 'all' && filter !== 'mine') { filter = 'all'; } paintFeed(); } });
-  const filtersEl = h('div', { class: 'bd-filters', role: 'tablist' });
+  const filtersEl = h('div', { class: 'tabs bd-filters', role: 'tablist' });
   const feedEl = h('div', { class: 'bd-feed', 'aria-live': 'polite' });
   const fab = h('button', { class: 'fab bd-fab', 'aria-label': 'הודעה חדשה', hidden: true, onClick: () => {
     composer.el.scrollIntoView({ behavior: 'smooth', block: 'center' }); setTimeout(composer.focus, 350);
-  } }, '✍️');
+  } }, ui.icon('pencil'));
   mount(root, stripEl, composer.el, filtersEl, feedEl, fab);
 
   if (param === 'handoff' || param === 'new') composer.setKind(param === 'handoff' ? 'handoff' : 'note', true);
@@ -65,19 +65,19 @@ export function render(root, ctx) {
     mount(filtersEl, FILTERS.map(f => {
       const n = f.id === 'urgent' ? c.urgent : f.id === 'missing' ? c.missing : 0;
       return h('button', {
-        class: 'chip bd-fchip' + (filter === f.id ? ' on' : ''), role: 'tab', 'aria-selected': filter === f.id ? 'true' : 'false',
+        class: 'tab bd-fchip' + (filter === f.id ? ' on' : ''), role: 'tab', 'aria-selected': filter === f.id ? 'true' : 'false',
         onClick: () => { filter = f.id; shown = PAGE; paintFeed(); feedEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); },
-      }, f.label, n ? h('span', { class: 'bd-fcount' + (f.id === 'urgent' ? ' bad' : '') }, n) : null);
+      }, f.label, n ? h('span', { class: 'badge' + (f.id === 'urgent' ? ' bad' : '') }, n) : null);
     }));
   }
 
   function toComposer(k) { composer.setKind(k); composer.el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
   function emptyFor(f) {
-    if (f === 'handoff') return empty('🔄', 'עוד לא היו מסירות. בסוף המשמרת: חצי דקה, ומי שבא אחרייך יודע הכול.', h('button', { class: 'btn primary', onClick: () => toComposer('handoff') }, '🔄 למסור משמרת'));
-    if (f === 'urgent') return empty('😌', 'אין שום דבר דחוף. ככה אנחנו אוהבים.');
-    if (f === 'missing') return empty('🙌', 'לא חסר כלום. איזה כיף!', h('button', { class: 'btn ghost', onClick: () => toComposer('missing') }, '📦 משהו נגמר?'));
-    if (f === 'mine') return empty('✍️', 'עוד לא כתבת כלום בלוח. מה שלומך היום?', h('button', { class: 'btn ghost', onClick: () => toComposer('note') }, 'לכתוב משהו'));
-    return empty('🥐', 'הלוח עוד ריק. כתבו את ההודעה הראשונה - למשל מה כבר נאפה הבוקר.', h('button', { class: 'btn primary', onClick: () => toComposer('note') }, '✍️ לכתוב ללוח'));
+    if (f === 'handoff') return empty('clipboard', 'עוד אין מסירות. בסוף משמרת כותבים כאן מה הוכן, מה חסר ומה לעשות.', h('button', { class: 'btn', onClick: () => toComposer('handoff') }, 'למסור משמרת'));
+    if (f === 'urgent') return empty('ok', 'אין הודעות דחופות.');
+    if (f === 'missing') return empty('ok', 'אין חסרים ברשימה.', h('button', { class: 'btn', onClick: () => toComposer('missing') }, 'משהו נגמר?'));
+    if (f === 'mine') return empty('message', 'עוד לא כתבת בלוח.', h('button', { class: 'btn', onClick: () => toComposer('note') }, 'לכתוב משהו'));
+    return empty('message', 'הלוח עוד ריק. כאן כותבים מה שכל הצוות צריך לדעת.', h('button', { class: 'btn', onClick: () => toComposer('note') }, 'לכתוב ללוח'));
   }
 
   function paintFeed() {
@@ -93,15 +93,15 @@ export function render(root, ctx) {
     const card = p => { const c = postCard(ctx, p, { unread: unread(p), isNew: !firstPaint && !rendered.has(p.id) }); rendered.add(p.id); return c; };
     const out = [];
     if (!list.length) out.push(emptyFor(filter));
-    if (pinned.length) out.push(h('div', { class: 'bd-group' }, h('div', { class: 'bd-day' }, h('span', '📌 נעוץ')), pinned.map(card)));
+    if (pinned.length) out.push(h('div', { class: 'bd-group' }, h('div', { class: 'bd-day' }, ui.icon('pin'), 'נעוץ'), pinned.map(card)));
     let lastDay = null, group = null;
     for (const p of rest.slice(0, shown)) {
       const lab = filter === 'missing' && p.handled ? 'טופלו' : dayLabel(ts(p));
-      if (lab !== lastDay) { lastDay = lab; group = h('div', { class: 'bd-group' }, h('div', { class: 'bd-day' }, h('span', lab))); out.push(group); }
+      if (lab !== lastDay) { lastDay = lab; group = h('div', { class: 'bd-group' }, h('div', { class: 'bd-day' }, lab)); out.push(group); }
       group.appendChild(card(p));
     }
     if (rest.length > shown) out.push(h('button', { class: 'btn ghost block bd-moreposts', onClick: () => { shown += PAGE; paintFeed(); } }, `להציג עוד (${rest.length - shown})`));
-    else if (rest.length > 6) out.push(h('div', { class: 'bd-end' }, '🥖 זה הכול. משמרת טובה!'));
+    else if (rest.length > 6) out.push(h('div', { class: 'bd-end' }, 'אין הודעות נוספות'));
     const y = window.scrollY;
     mount(feedEl, out);
     window.scrollTo(0, y);

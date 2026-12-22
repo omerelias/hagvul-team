@@ -119,7 +119,7 @@ test('"נגמר" without ordering: not posted twice; a colleague sends it to the
   await until(() => dana.app((hg, i) => hg.store.get('posts', i).note, id), 'the amount on the manager\'s phone');
   await dana.go('home'); await dana.page.locator('.bd-w-miss', { hasText: 'נרות חג' }).locator('.btn.gold').click();
   await until(async () => (await post(id)).handledById === 'emp-dana', 'handled'); const c = (await b.rows('cart')).filter(x => x.name === 'נרות חג'); assert.equal(c.length, 1); assert.equal(c[0].qty, 2);
-  await card(yossi, 'נרות חג').locator('text=✓ בהזמנה · דנה').waitFor(); assert.equal(await card(yossi, 'נרות חג').locator('.btn.gold').count(), 0);
+  await card(yossi, 'נרות חג').locator('text=בהזמנה · דנה').waitFor(); assert.equal(await card(yossi, 'נרות חג').locator('.btn.gold').count(), 0);
   await card(yossi, 'נרות חג').locator('.bd-undo').click(); await until(async () => (await post(id)).handled === false, 'back to the missing list');
   await card(maya, 'נרות חג').locator('text=הוספתי להזמנה').click(); await until(async () => (await post(id)).handledById === 'emp-maya', 'marked by hand'); assert.equal((await b.rows('cart')).find(x => x.name === 'נרות חג').qty, 2);
 });

@@ -49,7 +49,7 @@ export async function editEmployee(e, { self = false } = {}) {
   const saved = e ? store.update('employees', e.id, ui.changedFields(e, v)) : store.put('employees', { active: true, color: ui.colorFor(v.name), role: 'staff', jobs: [], ...v });
   if (!saved) { toast('השם הזה כבר לא ברשימת הצוות', { kind: 'warn' }); return null; }
   if (v.phone && !ui.phoneOk(v.phone)) toast('נשמר. כדאי לבדוק את הטלפון, הוא לא נראה שלם', { kind: 'warn', ms: 5000 });
-  else toast(e ? 'נשמר' : `${saved.name} בצוות 🎉`, { kind: 'ok' });
+  else toast(e ? 'נשמר' : `${saved.name} בצוות`, { kind: 'ok' });
   if (!e && store.mode !== 'local') setTimeout(() => inviteSheet(saved), 250); // the natural next step
   return saved;
 }
@@ -118,12 +118,11 @@ export async function devicesSheet(e) {
       const list = (await store.devices()).devices.filter(d => d.emp === e.id);
       ui.mount(body,
         list.length ? list.map(d => h('div', { class: 'row line' },
-          h('span', { class: 'li-emoji', 'aria-hidden': 'true' }, /מחשב/.test(d.device) ? '💻' : '📱'),
           h('div', { class: 'grow' }, h('b', d.device || 'מכשיר'), d.current && h('span', { class: 'muted' }, ' (המכשיר הזה)'),
             h('div', { class: 'muted' }, `פעיל ${ui.relTime(d.seen)} · מחובר מ-${ui.fmtDateTime(d.since)}`)),
           !d.current && h('button', { class: 'btn ghost sm', onClick: async () => { try { await store.revoke({ sid: d.sid }); toast('המכשיר נותק', { kind: 'ok' }); } catch (x) { toast(x.message, { kind: 'warn' }); } paint(); } }, 'ניתוק')))
           : h('p', { class: 'muted' }, 'אין מכשיר מחובר.'),
-        list.some(d => !d.current) && h('button', { class: 'btn danger ghost', style: { marginTop: '12px' }, onClick: async () => {
+        list.some(d => !d.current) && h('button', { class: 'btn danger ghost set-remove', onClick: async () => {
           if (!(await confirmDialog(mine ? 'לנתק את כל המכשירים האחרים שלך? גם קישורים שלא נוצלו יתבטלו.' : `לנתק את ${e.name} מכל המכשירים? גם קישורים שלא נוצלו יתבטלו.`, { danger: true, ok: 'ניתוק' }))) return;
           try { await store.revoke({ emp: e.id }); forget(e.id); toast('נותק', { kind: 'ok' }); } catch (x) { toast(x.message, { kind: 'warn' }); }
           paint();
