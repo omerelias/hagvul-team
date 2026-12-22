@@ -84,9 +84,9 @@ export function weekStatus(ctx, ws) {
 
 // ---------- writing it down ----------
 const stamp = (mark, note) => `${mark}~${new Date().toISOString()}~${noteMark(note)}`;
-// the manager says this person got their message (what it said: the shifts as they are now)
-export function markTold(ctx, ws, id) {
-  ctx.store.update('weeks', ws, { ['told_' + id]: stamp(markOf(weekShifts(ctx, ws)[id]), (weekDoc(ctx, ws) || {}).note) });
+// the manager says this person got their message. said = {mark, note}: what it said, when things may have changed since (default: as they are now)
+export function markTold(ctx, ws, id, said = { mark: markOf(weekShifts(ctx, ws)[id]), note: (weekDoc(ctx, ws) || {}).note }) {
+  ctx.store.update('weeks', ws, { ['told_' + id]: stamp(said.mark, said.note) });
 }
 // "not sent after all": back to exactly what was there before
 export const toldNow = (ctx, ws, id) => (weekDoc(ctx, ws) || {})['told_' + id] || '';
