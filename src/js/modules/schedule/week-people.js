@@ -11,7 +11,7 @@ import { shortNames } from './parts.js';
 const { h, plural } = ui;
 const open = new Set(); // whose shifts are unfolded; survives a repaint
 
-const KNOWS = { seen: '✓ אישרו שראו את זה', told: '✓ ההודעה נשלחה', group: '✓ נשלח בקבוצה', changed: 'השתנה מאז ההודעה האחרונה', note: 'ההערה לשבוע חדשה', new: 'עוד לא נשלחה הודעה' };
+const KNOWS = { seen: 'אישרו שראו את זה', told: 'ההודעה נשלחה', group: 'נשלח בקבוצה', changed: 'השתנה מאז ההודעה האחרונה', note: 'ההערה לשבוע חדשה', new: 'עוד לא נשלחה הודעה' };
 
 export function peopleView(ctx, D) {
   const all = weekShifts(ctx, D.ws), names = shortNames(D), today = ui.todayISO();
@@ -52,7 +52,7 @@ function details(ctx, D, e, list, name, warn) {
   const ws = D.ws, me = (ctx.me() || {}).id === e.id, r = standing(ctx, ws, e, list), over = ui.addDays(ws, 6) < ui.todayISO();
   const send = !me && !over && r.state !== 'none';
   return h('div', { class: 'wk-more-in' },
-    warn.map(t => h('p', { class: 'wk-warn' }, '⚠️ ', t)),
+    warn.map(t => h('p', { class: 'wk-warn' }, t)),
     list.map(({ a, st }) => h('button', { class: 'wk-sh', disabled: !D.tById[st.id], onClick: () => openPicker(ctx, a.date, D.tById[st.id]) },
       withC(h('span', { class: 'wk-sh-e' }, shiftIcon(st)), st.color),
       h('b', `יום ${ui.DAYS[ui.dayOfWeek(a.date)]} `, h('span', { class: 'num' }, dm(a.date))), h('span', { class: 'grow' }, st.name), hrsEl(st))),

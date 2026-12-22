@@ -8,7 +8,7 @@ import { crosses, durH, fmtH, shiftEmoji, toMin } from './time.js';
 const { h, mount } = ui;
 
 export const JOBS = ['אופה', 'בצקים', 'קופה', 'דלפק', 'ניקיון', 'משלוחים', 'אחראי משמרת'];
-const EMOJI = ['☀️', '🌇', '🌙', '🥖', '🥐', '🧁', '☕', '🚚', '🧹', '⭐'];
+const EMOJI = ['☀️', '🌇', '🌙', '🥖', '🧁', '☕', '🚚', '🧹', '⭐'];
 export const IDEAS = [
   { name: 'בוקר', start: '06:00', end: '14:00', emoji: '☀️' }, { name: 'ערב', start: '14:00', end: '22:00', emoji: '🌇' }, { name: 'לילה', start: '22:00', end: '03:00', emoji: '🌙' },
   { name: 'בצקים', start: '03:00', end: '09:00', emoji: '🥖' }, { name: 'משלוחים', start: '07:00', end: '12:00', emoji: '🚚' }, { name: 'תגבור', start: '10:00', end: '14:00', emoji: '⭐' }, { name: 'ניקיון', start: '20:00', end: '23:00', emoji: '🧹' },
@@ -22,7 +22,7 @@ export function timePair(v0, onChange, { ids = {}, of = '' } = {}) {
   const v = { ...v0 }, ins = {}, long = h('div', { class: 'kinds-long', 'aria-live': 'polite' }), next = h('span', { class: 'kinds-next' }, 'למחרת');
   const paint = () => {
     const whole = okTime(ins.start.value) && okTime(ins.end.value), H = durH(v), same = v.start === v.end;
-    mount(long, h('b', !whole ? '?' : same ? 'אותה שעה' : fmtH(H)), whole && !same ? h('span', H === 1 ? 'שעה' : 'שעות') : null, h('i', { 'aria-hidden': 'true' }, '←'));
+    mount(long, h('b', !whole ? '?' : same ? 'אותה שעה' : fmtH(H)), whole && !same ? h('span', H === 1 ? 'שעה' : 'שעות') : null);
     long.classList.toggle('odd', !whole || same || H > 12);
     next.classList.toggle('show', whole && !same && crosses(v) && v.end !== '00:00');
   };
@@ -54,7 +54,7 @@ export function looks(d, onChange) {
     const tap = fn => () => { fn(); paint(); onChange(); };
     mount(el,
       h('div', { class: 'kinds-f' }, h('span', { class: 'field-label' }, 'סמל'), h('div', { class: 'kinds-pick' }, [...new Set([sign, ...EMOJI])].sort((a, b) => EMOJI.indexOf(a) - EMOJI.indexOf(b)).map(e =>
-        h('button', { type: 'button', class: 'kinds-em' + (e === sign ? ' on' : ''), 'aria-label': `סמל ${e}`, 'aria-pressed': e === sign ? 'true' : 'false', onClick: tap(() => { d.emoji = e === guess ? '' : e; }) }, e)))),
+        h('button', { type: 'button', class: 'kinds-em' + (e === sign ? ' on' : ''), 'aria-label': `סמל ${e}`, 'aria-pressed': e === sign ? 'true' : 'false', onClick: tap(() => { d.emoji = e === guess ? '' : e; }) }, ui.glyph(e))))),
       h('div', { class: 'kinds-f' }, h('span', { class: 'field-label' }, 'צבע'), h('div', { class: 'kinds-pick' }, PALETTE.map((c, i) =>
         withC(h('button', { type: 'button', class: 'kinds-sw' + (c === d.color ? ' on' : ''), 'aria-label': `צבע ${i + 1}`, 'aria-pressed': c === d.color ? 'true' : 'false', onClick: tap(() => { d.color = c; }) }), c)))),
       h('div', { class: 'kinds-f' }, h('span', { class: 'field-label' }, 'רק למי שיש לו אחד מהתפקידים (לא חובה)'), h('div', { class: 'kinds-pick' }, [...new Set([...JOBS, ...d.jobs])].map(j =>

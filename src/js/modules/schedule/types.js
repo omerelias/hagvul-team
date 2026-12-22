@@ -6,8 +6,8 @@ import { anyDay, clock, dayOf, dayRow, drawBar, gapText, needOn, overText, usual
 import { editType } from './kind-form.js';
 import { afterSave, hits, impactText } from './kind-save.js';
 import { firstDay, saveKind } from './kinds.js';
-import { withC } from './parts.js';
-import { at, dm, durH, fmtH, hoursIn, hoursText, plural, shiftEmoji, toMin } from './time.js';
+import { shiftIcon, withC } from './parts.js';
+import { at, dm, durH, fmtH, hoursIn, hoursText, plural, toMin } from './time.js';
 
 export { editType };
 const { h, mount, toast, empty, confirmDialog } = ui;
@@ -22,7 +22,7 @@ let picked = null; // the day in the picture; it stays while the screen is drawn
 
 export function createDefaults(ctx) {
   for (const t of DEFAULT_TYPES) if (!ctx.store.get('shiftTypes', t.id)) ctx.store.put('shiftTypes', t);
-  toast('בוקר, ערב ולילה מוכנים 🥖 אפשר לשבץ', { kind: 'ok' });
+  toast('בוקר, ערב ולילה מוכנים. אפשר לשבץ', { kind: 'ok' });
 }
 
 // "צריך 3 · בשישי 4", "צריך 2 · ד׳-ו׳ 3 · בשבת אין"
@@ -54,7 +54,7 @@ async function runFix(ctx, { st, end, patch, label }) {
     if ((ctx.store.get('shiftTypes', st.id) || {}).since !== saved.since) return;
     ctx.store.update('shiftTypes', st.id, { ...Object.fromEntries(Object.keys(patch).map(k => [k, was[k] || ''])), was: was.was || null, since: was.since || '' });
   };
-  afterSave(ctx, list, `${st.name} עד ${end} ✓`, { action: 'ביטול', onAction: undo, ms: 7000 });
+  afterSave(ctx, list, `${st.name} עד ${end}`, { action: 'ביטול', onAction: undo, ms: 7000 });
 }
 
 function dayCard(ctx, types) {
@@ -65,10 +65,10 @@ function dayCard(ctx, types) {
     const day = days[picked];
     mount(body,
       dayRow(d => ({ mark: !!(days[d] && days[d].gaps.length), say: !days[d] ? 'אין משמרות' : days[d].gaps.length ? 'יש שעות בלי אף אחד' : '' }), picked, d => { picked = d; paint(); ui.haptic(6); }),
-      !day ? h('div', { class: 'kinds-closed' }, h('span', '😴'), `ב${ui.DAYS[picked]} לא צריך אף אחד`) : [drawBar(day),
+      !day ? h('div', { class: 'kinds-closed' }, `ב${ui.DAYS[picked]} לא צריך אף אחד`) : [drawBar(day),
         h('div', { class: 'kinds-notes' },
-          day.gaps.map(g => { const fix = gapFix(types, g, picked); return h('div', { class: 'kinds-gap' }, h('b', gapText(g)), h('button', { class: 'btn sm', onClick: () => runFix(ctx, fix) }, fix.label)); }),
-          !day.gaps.length && h('p', { class: 'kinds-fine' }, '✓ אין שעות ריקות' + (day.to - day.from < 1440 ? `, מ-${clock(day.from)} עד ${clock(day.to)}` : '')),
+          day.gaps.map(g => { const fix = gapFix(types, g, picked); return h('div', { class: 'kinds-gap' }, h('b', gapText(g)), h('button', { class: 'btn', onClick: () => runFix(ctx, fix) }, fix.label)); }),
+          !day.gaps.length && h('p', { class: 'kinds-fine' }, ui.icon('check'), 'אין שעות ריקות' + (day.to - day.from < 1440 ? `, מ-${clock(day.from)} עד ${clock(day.to)}` : '')),
           day.overs.map(o => h('p', { class: 'kinds-over' }, overText(o))))]);
   };
   paint();
@@ -80,8 +80,8 @@ function kindRow(ctx, st0) {
   const hrs = hoursIn(st, days), today = ui.todayISO(), first = firstDay(st0);
   // new hours that wait for a later day, and single days ahead with their own
   const later = (st0.was || []).filter(x => x.until >= first).pop(), once = Object.keys(st0).filter(k => k.startsWith('on_') && st0[k] && k.slice(3) >= today).map(k => k.slice(3)).sort();
-  return withC(h('button', { class: 'card sch-type kinds-row', dataset: { kind: st0.id }, onClick: () => editType(ctx, st0) },
-    h('span', { class: 'kinds-e' }, shiftEmoji(st0)),
+  return withC(h('button', { class: 'sch-type kinds-row', dataset: { kind: st0.id }, onClick: () => editType(ctx, st0) },
+    h('span', { class: 'kinds-e' }, shiftIcon(st0)),
     h('span', { class: 'kinds-main' },
       h('span', { class: 'kinds-top' }, h('b', { class: 'kinds-name' }, st0.name), h('span', { class: 'muted' }, `${fmtH(durH(hrs[0].st))} שעות`)),
       h('span', { class: 'kinds-hrs' }, hoursText(st, days).split(' · ').map((t, i) => [i ? ' · ' : null, h('span', t)])),
@@ -98,19 +98,19 @@ function teamCard(ctx, types) {
   if (!total) return null;
   const team = ctx.employees().filter(e => maxOf(e) > 0), can = team.reduce((s, e) => s + Math.min(7, maxOf(e)), 0), one = maxOf({});
   const short = total - can, want = team.length + Math.ceil(short / one), needs = `הסידור צריך ${plural(total, 'משמרת אחת', 'משמרות')} בשבוע`;
-  if (short <= 0) return h('p', { class: 'kinds-team ok' }, `${needs}. בצוות ${team.length === 1 ? 'יש אדם אחד' : `יש ${team.length} אנשים`}, וזה אמור להספיק ✓`);
+  if (short <= 0) return h('p', { class: 'kinds-team ok' }, `${needs}. בצוות ${team.length === 1 ? 'יש אדם אחד' : `יש ${team.length} אנשים`}, וזה אמור להספיק.`);
   return h('div', { class: 'card kinds-team' }, h('p', `${needs}, בערך `, h('b', want === 1 ? 'אדם אחד' : `${want} אנשים`), '. בצוות ', h('b', team.length ? `יש ${team.length}` : 'עוד אין אף אחד'), '.'),
-    h('button', { class: 'btn primary', onClick: () => (ctx.addTeam ? ctx.addTeam() : ctx.editEmployee(null)) }, '+ להוסיף אנשים'));
+    h('button', { class: 'btn gold', onClick: () => (ctx.addTeam ? ctx.addTeam() : ctx.editEmployee(null)) }, '+ להוסיף אנשים'));
 }
 
 export function viewTypes(el, ctx) {
   const types = getTypes(ctx).sort((a, b) => toMin(a.start) - toMin(b.start));
   if (!types.length) {
-    el.append(empty('🕰️', 'עוד אין משמרות. רוב המאפיות מתחילות עם בוקר, ערב ולילה:', h('div', { class: 'sch-empty-acts' },
-      h('button', { class: 'btn primary big', onClick: () => createDefaults(ctx) }, '☀️ בוקר · 🌇 ערב · 🌙 לילה'),
+    el.append(empty('clock', 'עוד אין משמרות. רוב המאפיות מתחילות עם בוקר, ערב ולילה:', h('div', { class: 'sch-empty-acts' },
+      h('button', { class: 'btn primary big', onClick: () => createDefaults(ctx) }, 'בוקר · ערב · לילה'),
       h('button', { class: 'btn ghost', onClick: () => editType(ctx, null) }, 'משמרת בהתאמה אישית'))));
     return;
   }
-  el.append(dayCard(ctx, types), ...types.map(st => kindRow(ctx, st)), h('button', { class: 'btn ghost block kinds-new', onClick: () => editType(ctx, null) }, '+ משמרת חדשה'));
+  el.append(dayCard(ctx, types), h('div', { class: 'card kinds-list' }, types.map(st => kindRow(ctx, st))), h('button', { class: 'btn ghost block kinds-new', onClick: () => editType(ctx, null) }, '+ משמרת חדשה'));
   const team = teamCard(ctx, types); if (team) el.append(team);
 }

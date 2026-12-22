@@ -41,7 +41,7 @@ export function afterSave(ctx, list, msg, opts = {}) {
   const label = ws => weekLabel(ws) || `השבוע של ${dm(ws)}`, tell = w => openPersonal(ctx, w.ws, { only: w.who.map(e => e.id) });
   const one = weeks.length === 1 && weeks[0];
   modal({ // with several weeks it stays underneath, for the next one
-    title: 'נשמר ✓',
+    title: 'נשמר',
     body: h('div', { class: 'm-schedule kinds-tell' }, h('p', 'ההודעה שכבר נשלחה הייתה עם שעות אחרות:'),
       weeks.map(w => h('div', { class: 'kinds-tell-w' }, h('div', { class: 'grow' }, h('b', names(w.who)), h('span', { class: 'muted' }, label(w.ws))),
         one ? null : h('button', { class: 'btn primary', onClick: ev => { const x = ev.currentTarget; tell(w); x.textContent = 'שוב'; x.className = 'btn ghost'; } }, 'לעדכן')))),

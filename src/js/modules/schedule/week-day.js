@@ -14,7 +14,7 @@ export function dayView(ctx, D, paint) {
     let dot = null;
     if (mgr) {
       const ahead = D.types.filter(st => needOf(st, d) && interval(d, st)[1] > Date.now());
-      if (ahead.length) dot = h('i', { class: ahead.some(st => holes(D, d, st)) ? 'bad' : 'ok' });
+      if (ahead.length) dot = h('i', { class: !ahead.some(st => holes(D, d, st)) ? 'ok' : D.week.some(a => a.date === d) ? 'bad' : 'none' });
     } else if (D.week.some(a => a.date === d && a.empId === meId)) dot = h('i', { class: 'me' });
     return h('button', {
       class: 'sch-day' + (i === S.day ? ' on' : '') + (d === today ? ' today' : '') + (d < today ? ' past' : ''),
@@ -25,7 +25,7 @@ export function dayView(ctx, D, paint) {
   const date = D.days[S.day];
   const cards = D.types.map(st => shiftCard(ctx, D, date, st)).filter(Boolean);
   const list = h('div', { class: 'sch-dayview' + (S.swipe > 0 ? ' in-next' : S.swipe < 0 ? ' in-prev' : '') },
-    cards.length ? cards : empty('😴', `אין משמרות ביום ${ui.DAYS[S.day]}.`));
+    cards.length ? cards : empty('calendar', `אין משמרות ביום ${ui.DAYS[S.day]}.`));
   const wrap = h('div', { class: 'sch-daywrap' }, strip, list);
   let x0 = null, y0 = 0;
   wrap.addEventListener('touchstart', e => { const t = e.touches[0]; x0 = t.clientX; y0 = t.clientY; }, { passive: true });
@@ -48,7 +48,7 @@ function personChip(ctx, D, a) {
   return popIn(h('span', { class: 'sch-chip' + (a.empId === (ctx.me() || {}).id ? ' me' : '') + (gone ? ' gone' : ''), title: gone ? 'כבר לא בצוות' : e.name },
     smAvatar(e.name, e.color), h('span', { class: 'sch-chip-n' }, e.name),
     a.job ? h('small', a.job) : null,
-    D.swaps[a.id] ? h('span', { class: 'sch-chip-sw', title: 'יש בקשת החלפה' }, '🔁') : null), a);
+    D.swaps[a.id] ? h('span', { class: 'sch-chip-sw', title: 'יש בקשת החלפה' }, ui.icon('swap')) : null), a);
 }
 
 function shiftCard(ctx, D, date, st0) {
@@ -60,7 +60,7 @@ function shiftCard(ctx, D, date, st0) {
   const live = now >= s && now < e, past = e <= now, mine = list.some(a => a.empId === meId);
   const open = () => (mgr ? openPicker(ctx, date, st0) : openShiftSheet(ctx, date, st0));
   return withC(h('div', {
-    class: 'card sch-shift wk-card' + (live ? ' live' : '') + (past ? ' past' : '') + (mine ? ' mine' : '') + (!n && !have ? ' off' : ''),
+    class: 'card sch-shift wk-card' + (live ? ' live' : '') + (past ? ' past' : '') + (mine ? ' mine' : '') + (!n && !have ? ' off' : '') + (miss && !have ? ' none' : ''),
     role: 'button', tabindex: '0', onClick: open, onKeydown: ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); open(); } },
   },
   h('div', { class: 'sch-shift-top' },

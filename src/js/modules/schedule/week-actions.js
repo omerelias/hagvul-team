@@ -16,26 +16,26 @@ export function openMore(ctx, ws) {
   const D = buildData(ctx, ws), full = D.week.length > 0;
   const groups = [
     ['לספר לצוות', [
-      ['💬', 'לשלוח לכל אחד את המשמרות שלו', 'הודעה אישית בווצאפ', () => openPersonal(ctx, ws)],
-      full && ['🖼️', 'תמונה של השבוע לקבוצה', 'כל הסידור בתמונה אחת', () => openPublish(ctx, ws, { how: 'group' })],
-      full && ['🖨️', 'הדפסה לתלייה במטבח', 'דף אחד, גדול וברור', () => openPrint(ctx, ws)],
-      ['📝', 'הודעה לצוות על השבוע', (weekDoc(ctx, ws) || {}).note || 'מופיעה בראש הסידור ובכל מה ששולחים', () => editNote(ctx, ws)],
+      ['message', 'לשלוח לכל אחד את המשמרות שלו', 'הודעה אישית בווצאפ', () => openPersonal(ctx, ws)],
+      full && ['image', 'תמונה של השבוע לקבוצה', 'כל הסידור בתמונה אחת', () => openPublish(ctx, ws, { how: 'group' })],
+      full && ['printer', 'הדפסה לתלייה במטבח', 'דף אחד, גדול וברור', () => openPrint(ctx, ws)],
+      ['note', 'הודעה לצוות על השבוע', (weekDoc(ctx, ws) || {}).note || 'מופיעה בראש הסידור ובכל מה ששולחים', () => editNote(ctx, ws)],
     ]],
     ['לבנות את השבוע', [
-      ui.addDays(ws, 6) >= ui.todayISO() && ['✨', 'שיבוץ אוטומטי', 'משלים מה שחסר, או בונה מחדש', () => openAuto(ctx, ws)],
-      ['📋', 'העתקה מהשבוע הקודם', 'אותם אנשים באותן משמרות, רק איפה שפנוי', () => copyPrev(ctx, ws)],
-      ['🕰️', 'סוגי המשמרות והשעות', 'שמות, שעות, וכמה אנשים צריך בכל יום', () => ctx.nav('schedule/types')],
+      ui.addDays(ws, 6) >= ui.todayISO() && ['sparkles', 'שיבוץ אוטומטי', 'משלים מה שחסר, או בונה מחדש', () => openAuto(ctx, ws)],
+      ['copy', 'העתקה מהשבוע הקודם', 'אותם אנשים באותן משמרות, רק איפה שפנוי', () => copyPrev(ctx, ws)],
+      ['clock', 'סוגי המשמרות והשעות', 'שמות, שעות, וכמה אנשים צריך בכל יום', () => ctx.nav('schedule/types')],
     ]],
     ['לחזור אחורה', [
-      full && ['🧹', 'ניקוי השבוע', 'מוריד את כל מי ששובץ למשמרות שעוד לא התחילו', () => clearWeek(ctx, ws)],
-      isPub(ctx, ws) && ['🙈', 'ביטול הפרסום', 'השבוע חוזר להיות טיוטה, והצוות לא רואה אותו', () => unpublish(ctx, ws)],
+      full && ['eraser', 'ניקוי השבוע', 'מוריד את כל מי ששובץ למשמרות שעוד לא התחילו', () => clearWeek(ctx, ws)],
+      isPub(ctx, ws) && ['eye-off', 'ביטול הפרסום', 'השבוע חוזר להיות טיוטה, והצוות לא רואה אותו', () => unpublish(ctx, ws)],
     ]],
   ];
   const m = modal({
     title: 'עוד פעולות',
     body: h('div', { class: 'm-schedule' }, groups.map(([title, items]) => { const l = items.filter(Boolean); return l.length ? [h('div', { class: 'pub-sec' }, title),
       h('div', { class: 'list' }, l.map(([e, t, s, fn]) => h('button', { class: 'li sch-menu-li', onClick: () => { m.close(); fn(); } },
-        h('span', { class: 'li-emoji' }, e), h('span', { class: 'li-main pub-menu' }, h('span', { class: 'li-title' }, t), h('span', { class: 'li-sub' }, s)))))] : null; })),
+        ui.icon(e), h('span', { class: 'li-main pub-menu' }, h('span', { class: 'li-title' }, t), h('span', { class: 'li-sub' }, s)))))] : null; })),
   });
 }
 
@@ -56,5 +56,5 @@ async function editNote(ctx, ws) {
   const v = await ui.formDialog('הודעה לצוות', [{ key: 'note', label: 'מופיעה בראש הסידור ובכל מה ששולחים', type: 'textarea', value: was, placeholder: 'למשל: ביום שישי סוגרים ב-15:00' }]);
   if (!v || v.note === was) return;
   saveNote(ctx, ws, v.note);
-  toast(v.note ? 'נשמר ✓' : 'ההודעה הוסרה', { kind: 'ok' });
+  toast(v.note ? 'נשמר' : 'ההודעה הוסרה', { kind: 'ok' });
 }

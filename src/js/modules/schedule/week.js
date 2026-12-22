@@ -28,7 +28,7 @@ export function viewWeek(el, ctx, paint) {
       ? empty('clock', 'עוד אין משמרות מוגדרות. נתחיל מהבסיס?', h('div', { class: 'sch-empty-acts' },
         h('button', { class: 'btn primary big', onClick: () => createDefaults(ctx) }, 'בוקר · ערב · לילה'),
         h('button', { class: 'btn ghost', onClick: () => editType(ctx, null) }, 'משמרת בהתאמה אישית')))
-      : empty('clock', 'המשמרות עוד לא הוגדרו. בקרוב הסידור יופיע כאן!'));
+      : empty('clock', 'המשמרות עוד לא הוגדרו. הסידור יופיע כאן בקרוב.'));
     return;
   }
   if (!mgr && !pub) { viewMine(el, ctx, paint); return; } // says so, and shows what is already out in other weeks
@@ -63,8 +63,8 @@ function statusLine(ctx, D, pub) {
   const ws = D.ws, s = weekStatus(ctx, ws);
   const miss = D.days.reduce((n, d) => n + D.types.reduce((m, st) => m + holes(D, d, st), 0), 0);
   const past = s.over || ui.addDays(ws, 6) < ui.todayISO();
-  const btn = (label, kind, onClick) => h('button', { class: 'btn ' + kind, onClick }, ui.iconed(label));
-  const auto = miss ? btn('✨ שיבוץ אוטומטי', 'gold wk-auto', () => openAuto(ctx, ws)) : null;
+  const btn = (label, kind, onClick) => h('button', { class: 'btn ' + kind, onClick }, label);
+  const auto = miss ? btn('שיבוץ אוטומטי', 'gold wk-auto', () => openAuto(ctx, ws)) : null;
   const heard = `${s.heard} מתוך ${s.total} יודעים`;
   let st, title, sub = '', act = null, below = null;
   if (past) { st = 'over'; title = pub ? 'פורסם' : 'לא פורסם'; }

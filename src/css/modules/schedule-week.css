@@ -15,9 +15,11 @@
 .m-schedule .wk-stat.known .wk-stat-t b{color:var(--ok)}
 .m-schedule .wk-stat.over{min-height:42px}
 .m-schedule .wk-stat.over .wk-stat-t b{color:var(--muted);font-size:14.5px}
-.m-schedule .wk-stat-below{flex:1 0 100%;display:flex;align-items:center;gap:10px;padding-top:6px;border-top:1px solid var(--line-2)}
-.m-schedule .wk-stat-below .btn{flex:1}
-.m-schedule .wk-note{align-items:flex-start;margin-bottom:8px;overflow-wrap:anywhere}
+.m-schedule .wk-stat-below{flex:1 0 100%;display:flex;align-items:center;justify-content:space-between;gap:10px;padding-top:6px;border-top:1px solid var(--line)}
+.m-schedule .wk-note{align-items:flex-start;margin-bottom:8px;padding:9px 12px;border-radius:var(--r);overflow-wrap:anywhere}
+.m-schedule .wk-note .ic{color:var(--muted)}
+.m-schedule .wk-sh .grow{color:var(--muted)}
+.m-schedule .wk-sh .sch-hrs{font-weight:500}
 .m-schedule .wk-note>span:last-child{flex:1;min-width:0;white-space:pre-line}
 .m-schedule .wk-bar{display:flex;align-items:center;gap:8px;margin-bottom:10px}
 .m-schedule .wk-seg{flex:1;min-width:0;display:flex;background:var(--paper-2);border-radius:11px;padding:2px}
@@ -34,8 +36,8 @@
 .m-schedule .sch-tab-week .sch-strip{margin-bottom:10px}
 .m-schedule .sch-tab-week .sch-day{min-height:58px;padding:7px 0 11px}
 .m-schedule .wk-card{margin-bottom:10px}
-.m-schedule .wk-card .sch-mine-tag{font-size:12px;padding:5px 9px}
-.m-schedule .wk-card .wk-hole{min-height:34px;padding:0 13px;font-size:14px}
+.m-schedule .wk-card.none .wk-hole{color:var(--muted)}
+.m-schedule .wk-card .wk-hole{min-height:28px;font-size:14px}
 
 /* the table */
 .m-schedule .wk-grid{display:grid;grid-template-columns:48px repeat(var(--n),minmax(0,1fr));gap:4px}
@@ -78,39 +80,40 @@
 
 /* by person */
 .m-schedule .wk-row{display:grid;grid-template-columns:minmax(62px,2.1fr) repeat(7,minmax(0,1fr)) 42px;align-items:center;gap:3px;width:100%;text-align:start}
-.m-schedule .wk-ppl-head{padding:0 0 4px;font:700 13px/1.2 var(--sans);color:var(--muted);text-align:center}
+.m-schedule .wk-ppl-head{padding:0 0 4px;font:500 13px/1.2 var(--sans);color:var(--muted);text-align:center}
 .m-schedule .wk-ppl-head .today{justify-self:center;width:26px;line-height:26px;margin:-3px 0;border-radius:50%;background:var(--brand);color:var(--on-brand)}
 .m-schedule .wk-person{border-top:1px solid var(--line)}
 .m-schedule .wk-person .wk-row{min-height:50px;padding:5px 0}
 .m-schedule .wk-who{min-width:0;line-height:1.2}
 .m-schedule .wk-who b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;font-size:15px;color:var(--ink)}
-.m-schedule .wk-who small{display:block;font-size:11px;font-weight:600;color:var(--warn);line-height:1.15}
+.m-schedule .wk-who small{display:block;font-size:11.5px;color:var(--warn);line-height:1.2}
 .m-schedule .wk-sq{display:flex;flex-direction:column;gap:2px;height:36px;border-radius:9px;overflow:hidden;background:none}
 .m-schedule .wk-sq:empty::before{content:"";width:4px;height:4px;margin:auto;border-radius:50%;background:var(--line-2)}
 .m-schedule .wk-sq i{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;font-style:normal;font-size:13px;line-height:1;color:color-mix(in srgb,var(--c) 85%,var(--ink));background:color-mix(in srgb,var(--c) 13%,var(--card))}
 .m-schedule .wk-sq i+i,.m-schedule .wk-sq i:not(:only-child){font-size:11.5px}
 .m-schedule .wk-sq i.past{opacity:.5}
 .m-schedule .wk-sum{text-align:center;line-height:1.15;color:var(--brown)}
-.m-schedule .wk-sum b{display:block;font-weight:700;font-size:16px}
-.m-schedule .wk-sum small{display:block;font-size:11px;font-weight:500;color:var(--muted);white-space:nowrap}
+.m-schedule .wk-sum b{display:block;font-weight:600;font-size:16px}
+.m-schedule .wk-sum small{display:block;font-size:11.5px;color:var(--muted);white-space:nowrap}
 .m-schedule .wk-sum.over b{color:var(--warn)}
-.m-schedule .wk-ppl-idle{margin-top:14px;padding-bottom:6px;font-weight:600;font-size:13.5px;color:var(--muted)}
-.m-schedule .wk-more-in{padding:2px 12px 12px;margin-bottom:8px;border-radius:14px;background:var(--card);border:1px solid var(--line)}
+.m-schedule .wk-ppl-idle{margin-top:16px;padding-bottom:6px;font-weight:600;font-size:13px;color:var(--muted)}
+.m-schedule .wk-more-in{padding:2px 12px 12px;margin-bottom:8px;border-radius:12px;background:var(--card);border:1px solid var(--line)}
 .m-schedule .wk-more-in>p{padding-top:10px;font-size:14px}
-.m-schedule .wk-warn{color:var(--warn);font-weight:500}
-.m-schedule .wk-knows{font-weight:500;color:var(--brown-2)}
+.m-schedule .wk-warn{color:var(--warn)}
+.m-schedule .wk-knows{color:var(--muted)}
 .m-schedule .wk-knows.ok{color:var(--ok)}
-.m-schedule .wk-sh{display:flex;align-items:center;gap:9px;width:100%;min-height:46px;text-align:start;border-bottom:1px solid var(--line);font-size:14.5px}
-.m-schedule .wk-sh b{flex:none;color:var(--brown)}
+.m-schedule .wk-sh{display:flex;align-items:center;gap:10px;width:100%;min-height:46px;text-align:start;border-bottom:1px solid var(--line);font-size:14.5px}
+.m-schedule .wk-sh b{flex:none;font-weight:500;color:var(--brown)}
 .m-schedule .wk-sh .grow{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.m-schedule .wk-sh-e{flex:none;width:30px;height:30px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:14px;color:var(--c);background:color-mix(in srgb,var(--c) 13%,var(--card))}
+.m-schedule .wk-sh-e{flex:none;display:flex;font-size:15px;color:var(--c)}
 .m-schedule .wk-acts{display:flex;gap:8px;margin-top:10px}
 .m-schedule .wk-acts .btn:not(:last-child){flex:1;min-width:0}
 
 @media (prefers-color-scheme:dark){
-  .m-schedule .wk-seg button.on{background:#3a3733}
-  .m-schedule .wk-sq i,.m-schedule .wk-sh-e{color:color-mix(in srgb,var(--c) 45%,#fff);background:color-mix(in srgb,var(--c) 34%,var(--card))}
-  .m-schedule .wk-head-e{color:color-mix(in srgb,var(--c) 45%,#fff)}
+  .m-schedule .wk-seg button.on,.m-schedule .sch-seg button.on{background:#3a3733}
+  .m-schedule .wk-sq i{color:color-mix(in srgb,var(--c) 45%,#fff);background:color-mix(in srgb,var(--c) 34%,var(--card))}
+  .m-schedule .wk-head-e,.m-schedule .wk-sh-e,.m-schedule .sch-emoji,.m-schedule .sch-h-shift>.ic{color:color-mix(in srgb,var(--c) 45%,#fff)}
+  .m-schedule .sch-emoji{background:color-mix(in srgb,var(--c) 28%,var(--card))}
 }
 @media (max-width:374px){
   .m-schedule .wk-stat .btn{padding:0 11px;font-size:14.5px}
@@ -120,5 +123,5 @@
 /* iPhones before iOS 16.2 don't know color-mix() */
 @supports not (background:color-mix(in srgb,red,blue)){
   .m-schedule .wk-sq{background:var(--line)}
-  .m-schedule .wk-sq i,.m-schedule .wk-sh-e{background:var(--c);color:#fff}
+  .m-schedule .wk-sq i{background:var(--c);color:#fff}
 }

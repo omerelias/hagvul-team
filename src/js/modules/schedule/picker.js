@@ -4,12 +4,12 @@ import { assign, needOf } from './data.js';
 import { NONE, ask, dayName, ended, justOff, lineup } from './fit.js';
 import { markOf, weekShifts } from './knows.js';
 import { openShiftSheet } from './one-shift.js';
-import { hrsEl, withC } from './parts.js';
+import { hrsEl } from './parts.js';
 import { openReplace, takeOff, tell, unaware } from './replace.js';
 import { editType } from './types.js';
-import { dm, durH, firstName, fmtH, interval, shiftEmoji, upcoming } from './time.js';
+import { dm, durH, firstName, fmtH, interval, upcoming } from './time.js';
 
-const { h, mount, toast, modal, confirmDialog, avatar, empty, pill } = ui;
+const { h, mount, toast, modal, confirmDialog, avatar, empty } = ui;
 
 export function openPicker(ctx, date, st0) {
   const body = h('div', { class: 'm-schedule sch-picker' }), meId = (ctx.me() || {}).id;
@@ -34,9 +34,9 @@ export function openPicker(ctx, date, st0) {
   const words = (c, past) => {
     const why = past ? (c.issues.some(i => i.k === 'day') ? c.why.find(w => /באותו יום/.test(w)) : '') : c.main;
     return [
-      why ? h('div', { class: 'ch-why' + (past ? '' : ' bad') }, why) : !past && !c.assigned && c.mark === 'prefer' ? h('div', { class: 'ch-why good' }, '🟢 משמרת מועדפת') : null,
+      why ? h('div', { class: 'ch-why' + (past ? '' : ' bad') }, why) : !past && !c.assigned && c.mark === 'prefer' ? h('div', { class: 'ch-why good' }, 'משמרת מועדפת') : null,
       why === NONE ? null : h('div', { class: 'ch-load' }, c.load),
-      c.note && !past ? h('div', { class: 'ch-note' }, '📝 ', c.note) : null];
+      c.note && !past ? h('div', { class: 'ch-note' }, ui.icon('note'), c.note) : null];
   };
   const title = c => h('div', { class: 'li-title' }, c.e.name, c.e.id === meId ? h('small', { class: 'sch-you' }, ' (אני)') : null, c.gone ? h('small', { class: 'sch-gone-tag' }, ' · כבר לא בצוות') : null);
 
@@ -44,18 +44,18 @@ export function openPicker(ctx, date, st0) {
     const on = openId === a.empId, n = firstName(c.e.name);
     return h('div', { class: 'ch-in' + (on ? ' open' : ''), dataset: { emp: a.empId } },
       h('button', { class: 'sch-cand on', 'aria-expanded': on ? 'true' : 'false', onClick: () => { openId = on ? null : a.empId; paint(); } },
-        avatar(c.e.name, c.e.color), h('div', { class: 'li-main' }, title(c), words(c, past), sw && !past ? pill('🔁 יש בקשת החלפה', 'warn') : null),
-        h('span', { class: 'ch-chev', 'aria-hidden': 'true' }, '⌄')),
+        avatar(c.e.name, c.e.color), h('div', { class: 'li-main' }, title(c), words(c, past), sw && !past ? h('div', { class: 'ch-why bad' }, 'יש בקשת החלפה') : null),
+        h('span', { class: 'ch-chev', 'aria-hidden': 'true' }, ui.icon('down'))),
       on && h('div', { class: 'ch-acts' },
-        h('button', { class: 'ch-big', onClick: () => { openId = null; paint(); openReplace(ctx, date, st0, a, { touched }); } }, h('span', { 'aria-hidden': 'true' }, '🔁'), h('b', 'להחליף'), h('small', past ? 'מישהו אחר היה במקום' : `מישהו אחר במקום ${n}`)),
-        h('button', { class: 'ch-big', onClick: () => { openId = null; touched.add(a.empId); takeOff(ctx, a); paint(); } }, h('span', { 'aria-hidden': 'true' }, '➖'), h('b', 'להוריד'), h('small', past ? 'השעות ירדו מהחישוב' : 'המקום יתפנה')),
+        h('button', { class: 'ch-big', onClick: () => { openId = null; paint(); openReplace(ctx, date, st0, a, { touched }); } }, h('b', 'להחליף'), h('small', past ? 'מישהו אחר היה במקום' : `מישהו אחר במקום ${n}`)),
+        h('button', { class: 'ch-big', onClick: () => { openId = null; touched.add(a.empId); takeOff(ctx, a); paint(); } }, h('b', 'להוריד'), h('small', past ? 'השעות ירדו מהחישוב' : 'המקום יתפנה')),
         a.empId === meId && upcoming(date, st0) ? h('button', { class: 'ch-link', onClick: () => { m.close(); openShiftSheet(ctx, date, st0); } }, 'או לבקש מהצוות שמישהו יחליף אותי') : null));
   };
   const candRow = (c, past) => h('div', { class: 'ch-row', dataset: { emp: c.e.id } },
     h('button', { class: 'sch-cand' + (c.ok || past ? '' : ' blocked'), 'aria-label': `לשבץ את ${c.e.name}`, onClick: () => add(c) },
-      avatar(c.e.name, c.e.color), h('div', { class: 'li-main' }, title(c), words(c, past)), h('span', { class: 'sch-tg', 'aria-hidden': 'true' }, '+')),
+      avatar(c.e.name, c.e.color), h('div', { class: 'li-main' }, title(c), words(c, past)), h('span', { class: 'sch-tg', 'aria-hidden': 'true' }, ui.icon('plus'))),
     full && !past ? h('div', { class: 'ch-full' }, c.more.map(t => h('div', null, t)),
-      c.e.id !== meId ? h('button', { class: 'btn ghost', onClick: () => ask(ctx, c.e, date, lineup(ctx, date, st0).st, { place: true }) }, '💬 לשאול קודם') : null) : null);
+      c.e.id !== meId ? h('button', { class: 'btn ghost', onClick: () => ask(ctx, c.e, date, lineup(ctx, date, st0).st, { place: true }) }, 'לשאול קודם') : null) : null);
 
   const paint = () => {
     const { D, st, inside, free, rest, byName } = lineup(ctx, date, st0);
@@ -65,19 +65,18 @@ export function openPicker(ctx, date, st0) {
     const more = h('button', { class: 'ch-fullb', 'aria-pressed': full ? 'true' : 'false', onClick: () => { full = !full; paint(); } }, full ? 'פחות פרטים' : 'עוד פרטים');
     const fill = () => { const L = lineup(ctx, date, st0); for (const c of L.free.slice(0, Math.max(0, needOf(L.st, date) - L.inside.filter(x => !x.c.gone).length))) { touched.add(c.e.id); assign(ctx, date, L.st, c.e); } ui.haptic(18); };
     mount(body,
-      withC(h('div', { class: 'ch-head' },
+      h('div', { class: 'ch-head' },
         h('div', { class: 'ch-head-t' }, h('div', { class: 'ch-hrs' }, hrsEl(st)), h('div', { class: 'ch-dur' }, `${fmtH(durH(st))} שעות`, live ? h('span', { class: 'sch-live' }, 'עכשיו') : null)),
-        kind() ? h('button', { class: 'btn ghost ch-edit', onClick: () => { m.close(); editType(ctx, kind(), { date }); } }, '✏️ שעות') : null), st.color),
+        kind() ? h('button', { class: 'btn ghost ch-edit', onClick: () => { m.close(); editType(ctx, kind(), { date }); } }, ui.icon('pencil'), 'שעות') : null),
       past ? h('p', { class: 'ch-past' }, 'המשמרת הסתיימה. אפשר לתקן כאן מי באמת היה, וזה מתעדכן בחישוב השעות.')
         : h('div', { class: 'ch-count' }, h('b', null, n ? `${have} מתוך ${n}` : plural(have)),
-          h('div', { class: 'sch-segbar', 'aria-hidden': 'true' }, Array.from({ length: Math.min(12, Math.max(n, have)) }, (_, i) => h('i', { class: i < have ? (i < n ? 'f' : 'x') : '' }))),
-          n || have ? h('span', { class: 'ch-state ' + (miss > 0 ? 'miss' : 'full') }, miss > 0 ? ui.plural(miss, 'חסר עוד אחד', 'חסרים').replace(/^(\d+) חסרים$/, 'חסרים עוד $1') : miss ? `${-miss} מעל המתוכנן` : 'מלא ✓') : null),
+          n || have ? h('span', { class: 'ch-state ' + (miss > 0 ? 'miss' : 'full') }, miss > 0 ? ui.plural(miss, 'חסר עוד אחד', 'חסרים').replace(/^(\d+) חסרים$/, 'חסרים עוד $1') : miss ? `${-miss} מעל המתוכנן` : 'מלא') : null),
       sec(past ? 'מי היה' : 'במשמרת'),
-      inside.length ? inside.map(x => insideRow(x, D.swaps[x.a.id], past)) : h('p', { class: 'muted ch-none' }, past ? 'לא רשום אף אחד.' : 'עוד אין כאן אף אחד. לחיצה על שם מוסיפה.'),
+      inside.length ? h('div', { class: 'ch-ins' }, inside.map(x => insideRow(x, D.swaps[x.a.id], past))) : h('p', { class: 'muted ch-none' }, past ? 'לא רשום אף אחד.' : 'עוד אין כאן אף אחד. לחיצה על שם מוסיפה.'),
       past ? (byName.length ? [sec('להוסיף מי שהיה ולא רשום'), byName.map(c => candRow(c, true))] : null) : [
-        free.length ? [sec(`פנויים ב${dayName(date)}`, more), miss > 1 && free.length > 1 ? h('button', { class: 'btn gold block ch-fill', onClick: fill }, `✨ לשבץ את ${Math.min(miss, free.length)} הראשונים`) : null, free.map(c => candRow(c))] : null,
+        free.length ? [sec(`פנויים ב${dayName(date)}`, more), miss > 1 && free.length > 1 ? h('button', { class: 'btn gold block ch-fill', onClick: fill }, `לשבץ את ${Math.min(miss, free.length)} הראשונים`) : null, free.map(c => candRow(c))] : null,
         rest.length ? [sec('אפשר, אבל', free.length ? null : more), rest.map(c => candRow(c))] : null],
-      !D.emps.length ? empty('👥', 'עוד אין אנשים בצוות.') : null,
+      !D.emps.length ? empty('users', 'עוד אין אנשים בצוות.') : null,
       h('button', { class: 'ch-link', onClick: () => { if (ctx.addTeam) ctx.addTeam(); else ctx.editEmployee(null); } }, '+ להוסיף לצוות'));
     const ids = toTell();
     tellBtn.hidden = !ids.length;
@@ -85,7 +84,7 @@ export function openPicker(ctx, date, st0) {
   };
   const off = ctx.store.on(['assign', 'employees', 'avail', 'shiftTypes', 'swaps', 'weeks'], paint);
   paint();
-  const m = modal({ title: `${shiftEmoji(st0)} ${st0.name} · ${dayName(date)} ${dm(date)}`, body, onClose: off, actions: [{ label: 'סיום', kind: 'primary' }] });
+  const m = modal({ title: `${st0.name} · ${dayName(date)} ${dm(date)}`, body, onClose: off, actions: [{ label: 'סיום', kind: 'primary' }] });
   m.el.querySelector('.modal-actions').prepend(tellBtn); // beside "done", so its coming and going moves nothing
 }
 const plural = n => (n ? ui.plural(n, 'אחד במשמרת', 'במשמרת') : 'לא תוכננה משמרת ביום הזה');

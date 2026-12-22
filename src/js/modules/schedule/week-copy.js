@@ -37,7 +37,7 @@ export function copyPrev(ctx, ws) {
   if (!list.length) { toast(any ? 'אין מה להעתיק, הכול כבר משובץ' : 'בשבוע הקודם לא היו שיבוצים'); return; }
   const added = list.map(x => assign(ctx, x.date, x.st, x.e));
   const undo = () => { added.forEach(a => ctx.store.remove('assign', a.id)); toast('ההעתקה בוטלה'); };
-  const said = `${added.length === 1 ? 'הועתק שיבוץ אחד' : `הועתקו ${added.length} שיבוצים`} 📋`;
+  const said = added.length === 1 ? 'הועתק שיבוץ אחד' : `הועתקו ${added.length} שיבוצים`;
   const later = () => toast(said, { kind: 'ok', ms: 6000, action: 'ביטול', onAction: undo });
   ui.haptic(18);
   const holes = missing(ctx, ws).reduce((s, x) => s + x.n, 0);
@@ -46,12 +46,12 @@ export function copyPrev(ctx, ws) {
   modal({
     title: said,
     body: h('div', { class: 'm-schedule' },
-      cant ? h('p', { class: 'pub-line' }, `✋ ${cant === 1 ? 'שיבוץ אחד לא הועתק' : `${cant} שיבוצים לא הועתקו`}, כי הוגש שם "לא יכול".`) : null,
+      cant ? h('p', { class: 'pub-line' }, `${cant === 1 ? 'שיבוץ אחד לא הועתק' : `${cant} שיבוצים לא הועתקו`}, כי הוגש שם "לא יכול".`) : null,
       h('p', { class: 'pub-line' }, holes ? `${ui.plural(holes, 'נשאר עוד מקום אחד ריק', 'מקומות עוד ריקים')}. השיבוץ האוטומטי יציע מי מתאים, ולא נוגע במה שכבר הועתק.` : 'כל המקומות מאוישים.')),
     onClose: () => { if (!chosen) later(); }, // closing it any other way still leaves a way back
     actions: [
       { label: 'ביטול ההעתקה', kind: 'ghost', onClick: () => { chosen = true; undo(); } },
-      holes ? { label: '✨ השלמת החסרים', kind: 'gold', onClick: close => { chosen = true; close(); openAuto(ctx, ws); } } : { label: 'סיום', kind: 'primary' },
+      holes ? { label: 'השלמת החסרים', kind: 'gold', onClick: close => { chosen = true; close(); openAuto(ctx, ws); } } : { label: 'סיום', kind: 'primary' },
     ],
   });
 }
