@@ -28,7 +28,7 @@ const week = () => b.row('weeks', W);
 const done = async () => { await dana.page.locator('.modal-actions .btn.primary').last().click(); await dana.page.waitForSelector('.modal-back', { state: 'detached' }); };
 
 test('from publishing to a message each: only their own shifts, a missing number is asked for, the list remembers', async () => {
-  await nextWeek(); await dana.page.click('text=פרסום הסידור'); await dana.page.fill('.sch-pub textarea', 'מתחילים בזמן'); await dana.page.click('text=לשלוח לכל אחד את המשמרות שלו');
+  await nextWeek(); await dana.page.click('.wk-stat >> text=פרסום'); await dana.page.fill('.sch-pub textarea', 'מתחילים בזמן'); await dana.page.click('text=לשלוח לכל אחד את המשמרות שלו');
   await person('avi').waitFor(); assert.equal(await dana.page.locator('.sch-each-p').count(), 2, 'avi and noa; not me, and nobody without shifts');
   assert.ok(!(await until(week, 'the note')).published, 'still a draft until the first one goes out');
   await person('avi').locator('.sch-each-who').click(); assert.match(await person('avi').innerText(), /22:00-03:00/);
@@ -38,15 +38,15 @@ test('from publishing to a message each: only their own shifts, a missing number
   await person('noa').getByText('+ טלפון').click(); await person('noa').locator('input').fill('052-444556'); await person('noa').getByText('שמירה ושליחה').click(); await dana.page.locator('.toast', { hasText: 'לא נראה שלם' }).waitFor();
   await person('noa').locator('input').fill('052-4445566'); await person('noa').getByText('שמירה ושליחה').click(); assert.match(await last(), /wa\.me\/972524445566[\s\S]*משמרת אחת · 8 שעות/);
   await dana.page.waitForSelector('text=כולם קיבלו'); await until(async () => (await b.row('employees', 'emp-noa')).phone === '052-4445566', 'the number'); await done();
-  await dana.page.waitForSelector('text=פורסם'); assert.equal(await dana.page.locator('.sch-banner.warn').count(), 0);
+  await dana.page.waitForSelector('text=פורסם'); assert.equal(await dana.page.locator('.wk-stat.changed').count(), 0);
 });
 test('a change: whoever it touches comes first and hears that it is a change; also someone who has no shifts any more', async () => {
   await dana.app((hg, [w, d2]) => { hg.store.remove('assign', `${d2}_sht-evening_emp-noa`); hg.store.put('assign', { id: `${w}_sht-morning_emp-tal`, date: w, shiftId: 'sht-morning', empId: 'emp-tal' }); }, [W, add(W, 1)]);
-  await nextWeek(); await dana.page.locator('.sch-banner.warn').waitFor(); await dana.page.click('.sch-more'); await dana.page.click('text=לשלוח לכל אחד את המשמרות שלו');
+  await nextWeek(); await dana.page.locator('.wk-stat.changed').waitFor(); await dana.page.click('.sch-more'); await dana.page.click('text=לשלוח לכל אחד את המשמרות שלו');
   assert.deepEqual(await dana.page.locator('.sch-each-p').evaluateAll(l => l.map(x => x.dataset.emp)), ['emp-tal', 'emp-noa', 'emp-avi']);
   await person('noa').getByText('שליחה', { exact: true }).click(); assert.match(await last(), /עדכון בסידור שלך[\s\S]*אין לך משמרות/); await person('noa').waitFor({ state: 'detached' });
   await person('tal').getByText('שליחה', { exact: true }).click(); assert.match(await last(), /עדכון בסידור שלך\*[\s\S]*היי טל/); await dana.page.waitForSelector('text=כולם קיבלו'); await done();
-  await dana.page.locator('.sch-banner.warn').waitFor({ state: 'detached' });
+  await dana.page.locator('.wk-stat.changed').waitFor({ state: 'detached' });
 });
 test('new hours for a kind of shift: from here on. Past weeks keep theirs, and whoever was told hears again', async () => {
   const hours = () => dana.app((hg, d) => hg.modules.schedule.shiftsOn(hg.ctx, d).find(x => x.shift.id === 'sht-morning').shift.start, add(LAST, 1));
@@ -56,11 +56,11 @@ test('new hours for a kind of shift: from here on. Past weeks keep theirs, and w
   await dana.page.locator('.sch-type', { hasText: 'פתיחה' }).getByText('עריכה').click(); await dana.page.fill('#f_start', '05:30'); await dana.page.locator('.modal-actions .primary').click();
   await until(async () => (await b.row('shiftTypes', 'sht-morning')).start === '05:30', 'corrected'); assert.equal((await b.row('shiftTypes', 'sht-morning')).was.length, 1); assert.equal(await hours(), '06:00');
   await dana.go('schedule/hours'); await dana.page.click('.sch-arrow[aria-label="שבוע קודם"]'); assert.match(await dana.page.locator('.sch-h-li', { hasText: 'אבי' }).innerText(), /16/, 'two shifts of eight hours, as they were');
-  await nextWeek(); await dana.page.locator('.sch-banner.warn').waitFor(); await dana.page.click('.sch-more'); await dana.page.click('text=לשלוח לכל אחד את המשמרות שלו'); await person('avi').getByText('השתנה מאז').waitFor();
+  await nextWeek(); await dana.page.locator('.wk-stat.changed').waitFor(); await dana.page.click('.sch-more'); await dana.page.click('text=לשלוח לכל אחד את המשמרות שלו'); await person('avi').getByText('השתנה מאז').waitFor();
   await person('avi').getByText('שליחה', { exact: true }).click(); assert.match(await last(), /פתיחה 05:30-15:00/); await done();
 });
 test('from a shift straight to its hours', async () => {
-  await nextWeek(); await dana.page.locator('.sch-shift', { hasText: 'ערב' }).first().click(); await dana.page.click('text=שעות ופרטים של ערב'); await dana.page.waitForSelector('.sch-type-form'); assert.equal(await dana.page.inputValue('#f_start'), '14:00'); await dana.page.locator('.modal-head .icon-btn').last().click();
+  await nextWeek(); await dana.page.click('[data-view=day]'); await dana.page.locator('.sch-shift', { hasText: 'ערב' }).first().click(); await dana.page.click('text=שעות ופרטים של ערב'); await dana.page.waitForSelector('.sch-type-form'); assert.equal(await dana.page.inputValue('#f_start'), '14:00'); await dana.page.locator('.modal-head .icon-btn').last().click();
 });
 test('a narrow phone: nothing wider than the screen', async () => {
   const x = await b.phone('dana', { width: 360, height: 740, reducedMotion: 'reduce' }); await x.go('schedule'); await x.page.click('.sch-arrow[aria-label="שבוע הבא"]'); await x.page.click('.sch-more'); await x.page.click('text=לשלוח לכל אחד'); await x.page.waitForSelector('.sch-each-p');

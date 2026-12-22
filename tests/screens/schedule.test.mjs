@@ -34,7 +34,7 @@ async function week(p, n, day) {
   await p.go('schedule');
   const back = p.page.locator('.sch-today-chip'); if (await back.count()) await back.click();
   for (let i = 0; i < n; i++) await p.page.click('.sch-arrow[aria-label="שבוע הבא"]');
-  if (day != null && await p.page.locator('.sch-day').count()) await p.page.locator('.sch-day').nth(day).click();
+  if (day != null && await p.page.locator('.wk-seg').count()) { await p.page.click('[data-view=day]'); await p.page.locator('.sch-day').nth(day).click(); }
 }
 const card = (p, name) => p.page.locator('.sch-shift', { has: p.page.locator('.sch-shift-name', { hasText: name }) });
 const swap = (p, note) => p.page.locator('.sch-swap', { hasText: note });
@@ -79,17 +79,17 @@ test('a week from empty to published: staff see nothing until then, and no wish 
   assert.equal(new Set(list.map(a => a.date + a.empId)).size, list.length, 'one shift a day');
   await until(() => yossi.app((hg, ws) => hg.store.list('assign').some(a => a.date === ws), W[1]), 'the draft on the other phone'); await has(yossi, 'הסידור עוד לא פורסם');
 
-  await dana.page.click('text=פרסום הסידור'); await dana.page.fill('.sch-pub textarea', 'שבוע עמוס'); await dana.page.click('.modal-actions .btn.wa');
+  await dana.page.click('.wk-stat >> text=פרסום'); await dana.page.fill('.sch-pub textarea', 'שבוע עמוס'); await dana.page.click('.modal-actions .btn.wa');
   const wa = decodeURIComponent((await dana.opened()).pop()); assert.match(wa, /סידור עבודה/); assert.match(wa, /שבוע עמוס/); assert.match(wa, /יוסי/);
   assert.equal((await until(() => b.row('weeks', W[1]), 'the week')).published, true);
-  await yossi.page.waitForSelector('.sch-dayview'); await has(yossi, 'שבוע עמוס'); await has(yossi, 'משמרות');
+  await yossi.page.waitForSelector('.wk-seg'); await has(yossi, 'שבוע עמוס');
 });
 
 test('"changed since publishing" appears only after a real change, whatever the clocks say', async () => {
   await b.server.sql("update public.hagvul_docs set updated_at = now() + interval '1 hour', rev = nextval('public.hagvul_rev') where col = 'assign' and data ->> 'date' >= $1 and data ->> 'date' <= $2", [W[1], add(W[1], 6)]);
-  await dana.sync(); await week(dana, 1, 3); await nap(100); assert.equal(await dana.page.locator('.sch-banner.warn').count(), 0);
+  await dana.sync(); await week(dana, 1, 3); await nap(100); assert.equal(await dana.page.locator('.wk-stat.changed').count(), 0);
   await card(dana, 'לילה').click(); await dana.page.locator('.sch-cand', { hasNotText: 'דנה' }).first().click(); await closeSheet(dana);
-  await dana.page.locator('.sch-banner.warn', { hasText: 'היו שינויים' }).waitFor();
+  await dana.page.locator('.wk-stat.changed', { hasText: 'השתנה ל' }).waitFor();
 });
 
 test('the manager picks people by hand, and is asked before going against a wish', async () => {
@@ -183,7 +183,7 @@ test('whoever asked can change their mind', async () => {
 
 test('what staff can\'t do is not offered', async () => {
   await week(yossi, 2, 1);
-  assert.equal(await yossi.page.locator('.sch-actions, .sch-more, .sch-hint').count(), 0); assert.doesNotMatch(await yossi.text('.tabs'), /משמרות/);
+  assert.equal(await yossi.page.locator('.wk-stat, .sch-more, .wk-hole, .sch-need').count(), 0); assert.doesNotMatch(await yossi.text('.tabs'), /משמרות/);
   await card(yossi, 'ערב').click(); await yossi.page.locator('.modal .li', { hasText: 'מאיה' }).waitFor(); // someone else's shift: who is there, nothing to press
   assert.equal(await yossi.page.locator('.sch-cand, .sch-swap-box').count(), 0); await closeSheet(yossi);
   await yossi.go('schedule/types'); await yossi.page.waitForSelector('.sch-tab-week'); assert.equal(await yossi.page.locator('.sch-type').count(), 0); // the address by hand
@@ -204,7 +204,7 @@ test('copying last week, a note, and taking a published week back', async () => 
   await until(async () => await b.row('assign', key(add(W[4], 1), 'morning', 'avi')) && await b.row('assign', key(add(W[4], 2), 'evening', 'maya')), 'the copies');
   await dana.page.click('.sch-more'); await dana.page.click('text=הערה לשבוע'); await dana.page.fill('#f_note', 'סוגרים מוקדם'); await dana.page.locator('.modal-actions .primary').click();
   await until(async () => (await b.row('weeks', W[4]) || {}).note === 'סוגרים מוקדם', 'the note'); assert.ok(!(await b.row('weeks', W[4])).published);
-  await week(maya, 5); await maya.page.waitForSelector('.sch-dayview');
+  await week(maya, 5); await maya.page.waitForSelector('.wk-seg');
   await week(dana, 5); await dana.page.click('.sch-more'); await dana.page.click('text=ביטול הפרסום'); await has(maya, 'הסידור עוד לא פורסם');
 });
 

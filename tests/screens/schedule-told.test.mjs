@@ -29,7 +29,7 @@ const list = async (p, n) => { await goWeek(p, n); await p.page.click('.sch-more
 const row = (p, id) => p.page.locator(`.sch-each-p[data-emp="emp-${id}"]`);
 const send = async (p, id) => { await row(p, id).getByText('שליחה', { exact: true }).click(); return decodeURIComponent((await p.opened()).pop()); };
 const done = async p => { await p.page.locator('.modal-actions .btn.primary').last().click(); await p.page.waitForSelector('.modal-back', { state: 'detached' }); };
-const banner = p => p.page.locator('.sch-banner.warn', { hasText: 'היו שינויים' });
+const banner = p => p.page.locator('.wk-stat.changed');
 const settled = p => until(async () => !(await p.app(hg => hg.store.pending)), 'everything sent');
 const both = async () => { await settled(dana); await settled(rami); await dana.sync(); await rami.sync(); };
 
@@ -38,7 +38,7 @@ test('published by the app as it was before: no false alarm, a real change is st
   await dana.app((hg, d) => hg.store.put('assign', { id: `${d}_sht-morning_emp-maya`, date: d, shiftId: 'sht-morning', empId: 'emp-maya' }), add(W[2], 2)); await banner(dana).waitFor();
 });
 test('told in the group, then taken off: is on the list, and the notice stays until told', async () => {
-  await goWeek(dana, 1); await dana.page.click('text=פרסום הסידור'); await dana.page.click('.modal-actions .btn.wa'); await until(async () => (await b.row('weeks', W[1]) || {}).published, 'published');
+  await goWeek(dana, 1); await dana.page.click('.wk-stat >> text=פרסום'); await dana.page.click('.modal-actions .btn.wa'); await until(async () => (await b.row('weeks', W[1]) || {}).published, 'published');
   await dana.app((hg, id) => hg.store.remove('assign', id), key(add(W[1], 1), 'evening', 'noa')); await banner(dana).waitFor();
   await list(dana, 1); await send(dana, 'avi'); await row(dana, 'noa').getByText('ירד/ה מהסידור').waitFor(); assert.equal(await dana.page.locator('text=כולם קיבלו').count(), 0); await done(dana); assert.equal(await banner(dana).count(), 1);
 });
@@ -64,18 +64,18 @@ test('my own shift changed: the notice goes once I have seen that nobody else is
 });
 test('a new note is worth a message; renaming a kind of shift is not', async () => {
   await dana.app(hg => hg.store.update('shiftTypes', 'sht-evening', { name: 'אחר הצהריים' })); await list(dana, 1); await dana.page.waitForSelector('text=כולם קיבלו'); await done(dana);
-  await goWeek(dana, 1); await dana.page.click('text=שליחה בווצאפ'); await dana.page.fill('.sch-pub textarea', 'סוגרים מוקדם'); await dana.page.click('text=לשלוח לכל אחד את המשמרות שלו');
+  await goWeek(dana, 1); await dana.page.click('.sch-more'); await dana.page.click('text=הערה לשבוע'); await dana.page.fill('#f_note', 'סוגרים מוקדם'); await done(dana); await dana.page.click('.wk-stat.changed >> text=לעדכן');
   await row(dana, 'avi').getByText('ההערה חדשה').waitFor(); assert.match(await send(dana, 'avi'), /סוגרים מוקדם/); await row(dana, 'avi').getByText('✓ נשלח').waitFor(); await done(dana);
 });
 test('taken back to a draft, changed, and one person told: the others are still waiting', async () => {
-  await goWeek(dana, 1); await dana.page.click('.sch-more'); await dana.page.click('text=ביטול הפרסום'); await dana.page.waitForSelector('text=פרסום הסידור');
+  await goWeek(dana, 1); await dana.page.click('.sch-more'); await dana.page.click('text=ביטול הפרסום'); await dana.page.waitForSelector('.wk-stat.draft');
   await dana.app((hg, d) => { for (const e of ['avi', 'maya']) hg.store.put('assign', { id: `${d}_sht-night_emp-${e}`, date: d, shiftId: 'sht-night', empId: 'emp-' + e }); }, add(W[1], 0));
   await list(dana, 1); await send(dana, 'avi'); await row(dana, 'maya').getByText('השתנה מאז').waitFor(); await done(dana); assert.equal(await banner(dana).count(), 1);
 });
 test('a note written without reception does not take back what a colleague published', async () => {
   await both(); await rami.online(false);
-  await goWeek(dana, 3); await dana.page.click('text=פרסום הסידור'); await dana.page.click('.modal-actions .btn.primary'); await until(async () => (await b.row('weeks', W[3]) || {}).published, 'published');
-  await goWeek(rami, 3); await rami.page.click('text=פרסום הסידור'); await rami.page.fill('.sch-pub textarea', 'מביאים סינר'); await rami.page.click('text=לשלוח לכל אחד את המשמרות שלו'); await done(rami); await rami.online(true);
+  await goWeek(dana, 3); await dana.page.click('.wk-stat >> text=פרסום'); await dana.page.click('.modal-actions .btn.primary'); await until(async () => (await b.row('weeks', W[3]) || {}).published, 'published');
+  await goWeek(rami, 3); await rami.page.click('.wk-stat >> text=פרסום'); await rami.page.fill('.sch-pub textarea', 'מביאים סינר'); await rami.page.click('text=לשלוח לכל אחד את המשמרות שלו'); await done(rami); await rami.online(true);
   const w = await until(async () => { const x = await b.row('weeks', W[3]); return x.note === 'מביאים סינר' && x; }, 'the note', 15000); assert.equal(w.published, true);
 });
 test('two managers in the same form: each changes only what they touched', async () => {
@@ -85,8 +85,8 @@ test('two managers in the same form: each changes only what they touched', async
   const t = await until(async () => { const x = await b.row('shiftTypes', 'sht-morning'); return x.start === '05:00' && x; }, 'the hours'); assert.equal(t.need[0], 9); assert.equal(t.was.length, 1);
 });
 test('past weeks show the hours they had: in the table, on the shift, in the swaps', async () => {
-  const maya = await b.phone('maya', { reducedMotion: 'reduce' }); await goWeek(maya, -1); await maya.page.click('text=כל השבוע'); assert.match(await maya.page.locator('.sch-gst').first().innerText(), /06:00–14:00/);
-  await maya.page.locator('.sch-grid tbody tr').first().locator('td').nth(1).click(); assert.match(await maya.page.locator('.sch-sheet').innerText(), /06:00–14:00[\s\S]*8 שע/); await maya.close();
+  const maya = await b.phone('maya', { reducedMotion: 'reduce' }); await goWeek(maya, -1); await maya.page.click('[data-view=grid]'); assert.match(await maya.page.locator('.wk-head').first().innerText(), /06:00–14:00/);
+  await maya.page.locator(`[data-cell="${add(LAST, 1)}|sht-morning"]`).click(); assert.match(await maya.page.locator('.sch-sheet').innerText(), /06:00–14:00[\s\S]*8 שע/); await maya.close();
   await dana.go('schedule/swaps'); await dana.page.click('.sch-hist summary'); assert.match(await dana.page.locator('.sch-swap', { hasText: 'יוסי' }).first().innerText(), /06:00–14:00/);
 });
 test('deleting a kind of shift changes nothing for weeks that were', async () => {
@@ -95,7 +95,7 @@ test('deleting a kind of shift changes nothing for weeks that were', async () =>
 });
 test('taken off, told, and put back: that is news again', async () => {
   const id = key(add(W[4], 1), 'morning', 'avi'), put = () => dana.app((hg, [i, d]) => hg.store.put('assign', { id: i, date: d, shiftId: 'sht-morning', empId: 'emp-avi' }), [id, add(W[4], 1)]);
-  await put(); await goWeek(dana, 4); await dana.page.click('text=פרסום הסידור'); await dana.page.click('.modal-actions .btn.primary'); await until(async () => (await b.row('weeks', W[4]) || {}).published, 'published');
+  await put(); await goWeek(dana, 4); await dana.page.click('.wk-stat >> text=פרסום'); await dana.page.click('.modal-actions .btn.primary'); await until(async () => (await b.row('weeks', W[4]) || {}).published, 'published');
   await dana.app((hg, i) => hg.store.remove('assign', i), id); await list(dana, 4); assert.match(await send(dana, 'avi'), /אין לך משמרות/); await done(dana); await banner(dana).waitFor({ state: 'detached' });
   await put(); await banner(dana).waitFor(); await list(dana, 4); await row(dana, 'avi').getByText('השתנה מאז').waitFor(); await done(dana);
 });
