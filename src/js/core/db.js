@@ -54,7 +54,8 @@ export async function openDb() {
     // One step of syncing: confirmed rows in, finished changes out, cursor forward. All or nothing.
     // -> false, and nothing is written, when the saved copy isn't the one this step was made for: emptied for
     // another person (epoch), or moved on by another tab (was = the cursor this step started from; null = none).
-    // A change is removed only if it is still the one that was sent (it may have been extended meanwhile).
+    // A change is removed only if it is still the one that was sent (another tab may have extended it), or when
+    // it is this tab's own (force): then what is saved can only be an older version of what was sent.
     commit({ rows = [], drop = [], cursor = null, clear = false, epoch = '', was }) {
       return run(['rows', 'ops', 'meta'], 'readwrite', async t => {
         const end = done(t); end.catch(() => {});
@@ -65,7 +66,7 @@ export async function openDb() {
           if (clear) { R.clear(); M.delete('cursor'); for (const r of rows) R.put(r); }
           else for (const r of rows) { const g = R.get([r.c, r.i]); g.onsuccess = () => { if (!g.result || g.result.r < r.r) R.put(r); }; }
           if (cursor) M.put({ k: 'cursor', ...cursor });
-          for (const { seq, op } of drop) { const g = O.get(seq); g.onsuccess = () => { if (g.result && g.result.op === op) O.delete(seq); }; }
+          for (const { seq, op, force } of drop) { const g = O.get(seq); g.onsuccess = () => { if (g.result && (force || g.result.op === op)) O.delete(seq); }; }
         } catch (e) { try { t.abort(); } catch { /* already over */ } throw e; } // half a step must never stay
         await end;
         return true;
@@ -93,7 +94,7 @@ export function memoryDb() {
     async load() { return { rows: [], ops: [], cursor: null, epoch: '' }; },
     async ops() { return ops.map(o => ({ ...o })); },
     async putOp(op) { ops = [...ops.filter(o => o.seq !== op.seq), op]; },
-    async commit({ drop = [] }) { ops = ops.filter(o => !drop.some(d => d.seq === o.seq && d.op === o.op)); return true; },
+    async commit({ drop = [] }) { ops = ops.filter(o => !drop.some(d => d.seq === o.seq && (d.force || d.op === o.op))); return true; },
     async removeRows() {},
     async wipe({ ops: all } = {}) { if (all) ops = []; return ''; },
   };

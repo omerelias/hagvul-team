@@ -145,6 +145,29 @@ test('a manager turns a swap down, closes one, or takes one', async () => {
   await until(async () => (await swapRow('טיול')).status === 'approved', 'approved');
 });
 
+test('a manager who is a moment late does not move the shift', async () => {
+  await ask(yossi, 4, 'מאוחר'); await swap(dana, 'מאוחר').waitFor(); await dana.online(false); await swap(dana, 'מאוחר').getByText('אני אקח').click(); const yes = dana.page.locator('.modal-actions .primary'); await yes.click({ timeout: 800 }).catch(() => {});
+  await maya.go('schedule/swaps'); await swap(maya, 'מאוחר').getByText('אני אקח').click(); await maya.page.locator('.modal-actions .primary').click({ timeout: 800 }).catch(() => {}); await until(async () => (await swapRow('מאוחר')).toEmp === 'emp-maya', 'maya to get it');
+  await dana.online(true); await toast(dana, 'משהו השתנה בינתיים'); await dana.sync();
+  const r = await swapRow('מאוחר'); assert.equal(r.status, 'taken'); assert.equal(r.toEmp, 'emp-maya'); const d = add(W[2], 4); assert.ok(await b.row('assign', key(d, 'morning', 'yossi'))); assert.equal(await b.row('assign', key(d, 'morning', 'dana')), null);
+  await b.server.sql("update public.hagvul_docs set data = data || '{\"status\":\"cancelled\"}', rev = nextval('public.hagvul_rev') where col = 'swaps' and data ->> 'note' = 'מאוחר'"); await Promise.all([dana.sync(), maya.sync(), yossi.sync()]);
+});
+
+test('constraints that were not handed in yet survive closing the app', async () => {
+  await maya.go('schedule/avail'); await maya.page.locator('.sch-av-cell:not([disabled])').last().click(); await maya.page.locator('.sch-av-note textarea').fill('עוד לא שלחתי'); await maya.page.reload(); await maya.page.waitForSelector('.sch-av-note textarea');
+  assert.equal(await maya.page.locator('.sch-av-note textarea').inputValue(), 'עוד לא שלחתי'); await maya.page.getByText('✏️').first().waitFor(); await maya.page.locator('.card .btn.primary.big').click(); await nap(200);
+  assert.equal(await maya.page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('hg2:avail:')).length), 0);
+});
+
+test('a narrow phone: nothing wider than the screen, the open tab is in sight', async () => {
+  const s = await b.phone('dana', { width: 360, height: 640 });
+  for (const r of ['schedule', 'schedule/types', 'orders/history', 'safety/report', 'docs', 'board', 'settings', 'home']) {
+    await s.go(r); await nap(150); const m = await s.page.evaluate(() => { const t = document.querySelector('.tab.on'), q = t && t.getBoundingClientRect(); return { w: document.documentElement.scrollWidth, l: q ? q.left : 0, r: q ? q.right : 0 }; });
+    assert.ok(m.w <= 360, `${r}: ${m.w}`); assert.ok(m.l >= -1 && m.r <= 361, `${r}: tab ${m.l}..${m.r}`);
+  }
+  await s.close();
+});
+
 test('whoever asked can change their mind', async () => {
   await ask(yossi, 3, 'אולי'); await yossi.page.locator('.sch-shift.mine').click(); await yossi.page.click('.modal >> text=ביטול הבקשה'); await closeSheet(yossi);
   await until(async () => (await swapRow('אולי')).status === 'cancelled', 'cancelled'); assert.ok(await b.row('assign', key(add(W[2], 3), 'morning', 'yossi')));

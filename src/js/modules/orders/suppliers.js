@@ -53,7 +53,7 @@ export async function editSupplier(ctx, s) {
     np.forEach(p => ctx.store.update('products', p.id, { supplierId: null }));
     nc.forEach(c => ctx.store.update('cart', c.id, { supplierId: null }));
     ctx.store.remove('suppliers', s.id);
-    toastOnce(`${s.name} נמחק${nc.length ? ` · ${nc.length} פריטים ברשימה עברו ל"בלי ספק"` : ''}`, {
+    toastOnce(`${s.name} נמחק${nc.length ? nc.length === 1 ? ' · פריט אחד ברשימה עבר ל"בלי ספק"' : ` · ${nc.length} פריטים ברשימה עברו ל"בלי ספק"` : ''}`, {
       ms: 6000, action: 'ביטול',
       onAction: () => {
         ctx.store.put('suppliers', keep);

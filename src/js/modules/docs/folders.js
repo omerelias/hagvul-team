@@ -75,7 +75,7 @@ const isValid = f => !f.replacedBy && (!f.expires || f.expires >= todayISO());
 const daysSince = iso => iso ? daysBetween(iso, todayISO()) : 1e9;
 export const fmtSize = b => !b ? '' : b < 1048576 ? `${Math.max(1, Math.round(b / 1024))}KB` : `${(b / 1048576).toFixed(1)}MB`;
 export const safeName = s => String(s || 'מסמך').replace(/[\\/:*?"<>|\n\r]+/g, ' ').trim().slice(0, 80) || 'מסמך';
-export const plural = (n, one, many) => n === 1 ? one : `${n} ${many}`;
+export { plural } from '../../ui/index.js';
 
 export function expiryInfo(f) {
   if (!f.expires) return null;

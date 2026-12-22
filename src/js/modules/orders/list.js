@@ -77,7 +77,7 @@ function groupEl(ctx, g) {
     emojiDot(sup ? sup.emoji || '🚚' : '❔', 'lg'),
     h('div', { class: 'grow' },
       h('h3', sup ? sup.name : 'בלי ספק'),
-      h('div', { class: 'og-pills' }, ui.pill(`${items.length} ${items.length === 1 ? 'פריט' : 'פריטים'}`, ''), sending && ui.pill(`📨 בשליחה עכשיו: ${firstName(sending.by)}`, 'warn'), supPills(sup))),
+      h('div', { class: 'og-pills' }, ui.pill(ui.plural(items.length, 'פריט אחד', 'פריטים'), ''), sending && ui.pill(`📨 בשליחה עכשיו: ${firstName(sending.by)}`, 'warn'), supPills(sup))),
     sup && ctx.isManager() && h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'עריכת ספק', onClick: () => editSupplier(ctx, sup) }, '✎'));
   const foot = sup
     ? h('div', { class: 'og-foot' },
@@ -105,7 +105,7 @@ export function renderList(body, ctx) {
       mount(listEl, h('div', { class: 'card mo-empty' },
         h('div', { class: 'mo-empty-art', 'aria-hidden': 'true' }, '🧺'),
         h('h3', sentToday ? 'הרשימה ריקה. הכול יצא! 🎉' : 'הרשימה ריקה'),
-        h('p', { class: 'muted' }, sentToday ? `נשלחו היום ${sentToday} הזמנות. מה שייגמר, מוסיפים כאן.` : 'משהו נגמר? כותבים למעלה או לוחצים 🎤. כל הצוות רואה את אותה רשימה בזמן אמת.'),
+        h('p', { class: 'muted' }, sentToday ? `${sentToday === 1 ? 'הזמנה אחת נשלחה היום' : `נשלחו היום ${sentToday} הזמנות`}. מה שייגמר, מוסיפים כאן.` : 'משהו נגמר? כותבים למעלה או לוחצים 🎤. כל הצוות רואה את אותה רשימה בזמן אמת.'),
         h('div', { class: 'row wrap mo-empty-acts' },
           h('button', { class: 'btn gold', type: 'button', onClick: () => openCount(ctx) }, '📋 ספירת מלאי'),
           h('button', { class: 'btn ghost', type: 'button', onClick: () => ctx.nav('orders/catalog') }, '📒 לקטלוג')),

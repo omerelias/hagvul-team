@@ -40,9 +40,9 @@ export async function takeSwap(ctx, sw) {
   if (hard.length && !(await confirmDialog(`שימו לב: ${hard.join(' · ')}. לקחת בכל זאת?`, { ok: 'לקחת בכל זאת' }))) return;
   const now = ctx.store.get('swaps', sw.id);
   if (!now || now.status !== 'open') { toast('מישהו הקדים אותך 🙌'); return; }
+  if (ctx.isManager()) { approveSwap(ctx, now, { taker: me.id }); return; } // taken and approved in one go
   ctx.store.update('swaps', sw.id, { status: 'taken', toEmp: me.id, takenAt: new Date().toISOString() });
   ui.haptic(15);
-  if (ctx.isManager()) { approveSwap(ctx, now, { checked: true }); return; }
   const from = ctx.store.get('employees', sw.fromEmp) || {};
   toast('איזה מלאך 😇 מחכה לאישור מנהל', {
     kind: 'ok', ms: 6000, action: `לעדכן את ${firstName(from.name)}`,
@@ -54,15 +54,17 @@ export async function takeSwap(ctx, sw) {
     },
   });
 }
-export async function approveSwap(ctx, { id }, { checked = false } = {}) {
-  const sw = ctx.store.get('swaps', id); // as it is now, not as it was when the button was drawn
-  if (!sw || sw.status !== 'taken') { toast('הבקשה השתנתה בינתיים'); return; }
+// taker: a manager who takes an open request themselves
+export async function approveSwap(ctx, { id }, { taker = null } = {}) {
+  const cur = ctx.store.get('swaps', id); // as it is now, not as it was when the button was drawn
+  const sw = cur && { ...cur, toEmp: taker || cur.toEmp };
+  if (!sw || sw.status !== (taker ? 'open' : 'taken')) { toast('הבקשה השתנתה בינתיים'); return; }
   const a = ctx.store.get('assign', sw.assignId);
   if (!a || !sw.toEmp) { ctx.store.update('swaps', sw.id, { status: 'cancelled' }); toast('המשמרת כבר לא קיימת, הבקשה נסגרה', { kind: 'warn' }); return; }
   const toE = ctx.store.get('employees', sw.toEmp);
   if (!toE || toE.active === false) { rejectSwap(ctx, sw); return; }
   if (inThatShift(ctx, sw, sw.toEmp)) { ctx.store.update('swaps', sw.id, { status: 'open', toEmp: null }); toast(`${firstName(toE.name)} כבר במשמרת הזו, הבקשה חזרה להיות פתוחה`, { kind: 'warn' }); return; }
-  if (!checked) {
+  if (!taker) {
     const D = buildData(ctx, ui.weekStart(a.date));
     const st0 = D.tById[a.shiftId];
     const issues = st0 ? evalCand(D, toE, a.date, st0).issues : [];
@@ -70,22 +72,30 @@ export async function approveSwap(ctx, { id }, { checked = false } = {}) {
     const now = ctx.store.get('swaps', id);
     if (!now || now.status !== 'taken' || now.toEmp !== sw.toEmp || !ctx.store.get('assign', a.id)) { toast('הבקשה השתנתה בינתיים'); return; }
   }
-  ctx.store.remove('assign', a.id);
+  // One change in three parts, and the swap itself goes first: if someone else was faster, the server refuses it
+  // and then the shift doesn't move either.
+  const grp = `swap-${sw.id}-${Date.now().toString(36)}`, now = new Date().toISOString();
   const nid = assignKey(a.date, a.shiftId, sw.toEmp);
   const doc = { id: nid, date: a.date, shiftId: a.shiftId, empId: sw.toEmp };
   if (a.job) doc.job = a.job;
-  ctx.store.put('assign', doc);
+  ctx.store.update('swaps', sw.id, { status: 'approved', toEmp: sw.toEmp, ...(taker ? { takenAt: now } : {}), approvedBy: (ctx.me() || {}).name || '', approvedAt: now, newAssignId: nid },
+    { grp, if: taker ? { status: 'open' } : { status: 'taken', toEmp: sw.toEmp } });
+  ctx.store.remove('assign', a.id, { grp });
+  ctx.store.put('assign', doc, { grp });
   S.recent.set(nid, Date.now());
-  ctx.store.update('swaps', sw.id, { status: 'approved', approvedBy: (ctx.me() || {}).name || '', approvedAt: new Date().toISOString(), newAssignId: nid });
   const st = ctx.store.get('shiftTypes', a.shiftId) || {};
   const to = ctx.store.get('employees', sw.toEmp) || {};
   ui.haptic(20);
   toast('ההחלפה אושרה ✓', {
     kind: 'ok', ms: 6000, action: `לעדכן את ${firstName(to.name)}`,
-    onAction: () => ui.openWhatsApp(to.phone, `✓ ההחלפה אושרה: את/ה ב${st.name} ביום ${ui.DAYS[ui.dayOfWeek(a.date)]} ${dm(a.date)} (${st.start}-${st.end}). תודה! 🥖`),
+    onAction: () => {
+      const s = ctx.store.get('swaps', sw.id); // the server may have refused it by now
+      if (!s || s.status !== 'approved' || s.toEmp !== sw.toEmp) { toast('הבקשה השתנתה בינתיים'); return; }
+      ui.openWhatsApp(to.phone, `✓ ההחלפה אושרה: את/ה ב${st.name} ביום ${ui.DAYS[ui.dayOfWeek(a.date)]} ${dm(a.date)} (${st.start}-${st.end}). תודה! 🥖`);
+    },
   });
 }
-function rejectSwap(ctx, sw) { ctx.store.update('swaps', sw.id, { status: 'open', toEmp: null }); toast('הבקשה חזרה להיות פתוחה'); }
+function rejectSwap(ctx, sw) { ctx.store.update('swaps', sw.id, { status: 'open', toEmp: null }, { if: { status: 'taken', toEmp: sw.toEmp } }); toast('הבקשה חזרה להיות פתוחה'); }
 
 export function swapCard(ctx, sw, actions, { compact = false } = {}) {
   const st = ctx.store.get('shiftTypes', sw.shiftId) || { name: '?', start: '', end: '' };

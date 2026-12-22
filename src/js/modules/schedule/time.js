@@ -16,7 +16,7 @@ export function interval(date, st) {
 export const upcoming = (date, st) => interval(date, st)[0] > Date.now();
 export const shiftEmoji = st => { const hr = toMin(st.start) / 60; return hr >= 4 && hr < 11 ? '☀️' : hr >= 11 && hr < 18 ? '🌇' : '🌙'; };
 export const fmtH = n => { const r = Math.round(n * 10) / 10; return Number.isInteger(r) ? String(r) : r.toFixed(1); };
-export const plural = (n, one, many) => (n === 1 ? one : `${n} ${many}`);
+export { plural } from '../../ui/index.js';
 export const firstName = n => String(n || '').trim().split(/\s+/)[0] || '?';
 export const dm = iso => { const d = ui.parseISO(iso); return `${d.getDate()}.${d.getMonth() + 1}`; };
 export const monthName = d => d.toLocaleDateString('he-IL', { month: 'long' });

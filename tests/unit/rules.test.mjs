@@ -107,7 +107,8 @@ test('food-safety records: yours the same day, a reading never changes, everythi
   const id = `${today}_c1`, mk = extra => op('checkLogs', id, 'new', { set: { period: today, checkId: 'c1', ok: true, note: '', ...extra } });
   assert.deepEqual(await push(ann, op('checkLogs', 'other', 'new', { set: { period: today, checkId: 'c1', ok: true } })), ['bad_id']);
   await push(ann, mk());
-  assert.deepEqual(await push(ben, op('checkLogs', id, 'del'), op('checkLogs', id, 'set', { set: { note: 'x' } })), ['forbidden', 'forbidden']);
+  assert.deepEqual(await push(ben, op('checkLogs', id, 'del'), op('checkLogs', id, 'set', { set: { note: 'x' } })), ['forbidden', 'ok']);
+  assert.equal((await doc('checkLogs', id)).data.note, 'Ben: x', 'words of someone else are added, with their name');
   assert.deepEqual(await push(ann, op('checkLogs', id, 'del')), ['ok']);
   const back = (await doc('checkLogs', id)).data;
   assert.deepEqual(await push(ben, op('checkLogs', id, 'new', { set: { ...back, note: 'mine now' } })), ['ok'], 'a new mark is allowed, under the name of whoever makes it');
@@ -174,11 +175,13 @@ test('attack: rewriting, claiming or back-filling food-safety marks', async () =
   await push(ben, op('checkLogs', id, 'set', { set: { ok: true, note: 'תוקן' } })); // a real fix is signed by whoever made it, now
   const d = (await doc('checkLogs', id)).data; assert.equal(d.byId, 'ben'); assert.ok(Date.now() - Date.parse(d.at) < 60000);
   await at0('checkLogs', id, past(2));
-  assert.deepEqual(await push(ben, op('checkLogs', id, 'set', { set: { note: 'אחר' } }), op('checkLogs', id, 'set', { unset: ['period'] }), op('checkLogs', id, 'set', { set: { checkId: 'zz' } }), op('checkLogs', id, 'del')), ['forbidden', 'bad_id', 'bad_id', 'forbidden']);
+  assert.deepEqual(await push(ben, op('checkLogs', id, 'set', { set: { note: 'אחר' } }), op('checkLogs', id, 'set', { unset: ['period'] }), op('checkLogs', id, 'set', { set: { checkId: 'zz' } }), op('checkLogs', id, 'del')), ['ok', 'bad_id', 'bad_id', 'forbidden']);
+  assert.equal((await doc('checkLogs', id)).data.note, 'תוקן · Ben: אחר');
   const old = past(40).slice(0, 10);
   assert.deepEqual(await push(ben, op('checkLogs', `${old}_x1`, 'new', { set: { period: old, checkId: 'x1', ok: true, at: past(40) } }), op('checkLogs', 'junk', 'new', { set: { ok: true } })), ['too_late', 'bad_id']);
-  await push(ben, op('temps', 'bd', 'new', { set: { fridgeId: 'f', value: 3, at: past(200) } }), op('temps', 'inf', 'new', { set: { fridgeId: 'f', value: 3, at: '-infinity' } }), op('temps', 'late', 'new', { set: { fridgeId: 'f', value: 3, at: past(1), savedAt: 'x' } }));
-  for (const i of ['bd', 'inf']) assert.ok(Date.now() - Date.parse((await doc('temps', i)).data.at) < 60000, i);
+  assert.deepEqual(await push(ben, op('temps', 'bd', 'new', { set: { fridgeId: 'f', value: 3, at: past(4) } })), ['too_late']); assert.equal(await doc('temps', 'bd'), undefined);
+  await push(ben, op('temps', 'inf', 'new', { set: { fridgeId: 'f', value: 3, at: '-infinity' } }), op('temps', 'late', 'new', { set: { fridgeId: 'f', value: 3, at: past(1), savedAt: 'x' } }));
+  assert.ok(Date.now() - Date.parse((await doc('temps', 'inf')).data.at) < 60000);
   const late = (await doc('temps', 'late')).data; assert.equal(late.at.slice(0, 16), past(1).slice(0, 16)); assert.ok(late.savedAt, 'entered later is written on it');
 });
 test('two people mark the same check at once: the first keeps it, and it is no correction', async () => {
@@ -234,6 +237,50 @@ test('someone who left: the live channel changes its name, and staff no longer s
 test('the same product added by two phones that did not know of each other: one line, the larger amount, nothing lost', async () => {
   await push(ann, op('cart', 'sum', 'new', { set: { name: 'סוכר', unit: 'ק״ג', qty: 10, note: 'חום', addedBy: 'Ann' } })); await push(ben, op('cart', 'sum', 'new', { set: { name: 'סוכר', unit: 'ק״ג', qty: 5, note: '', addedBy: 'Ben' } }));
   const d = (await doc('cart', 'sum')).data; assert.equal(d.qty, 10); assert.equal(d.note, 'חום'); assert.equal(d.addedBy, 'Ann');
+});
+// ---- what a second review found
+test('an OK from a phone that did not know of a problem does not make the problem go away', async () => {
+  const id = `${today}_y1`, mk = (ok, note, at) => op('checkLogs', id, 'new', { set: { period: today, checkId: 'y1', ok, note, at } });
+  await push(ben, mk(false, 'נזילה', past(0.04)));
+  assert.deepEqual(await push(ann, mk(true, '', past(0.1))), ['ok']); let d = (await doc('checkLogs', id)).data; assert.equal(d.ok, false); assert.equal(d.by, 'Ben'); assert.equal(d.note, 'נזילה');
+  assert.deepEqual(await push(ann, mk(false, 'גם רטוב', past(0.01))), ['ok']); d = (await doc('checkLogs', id)).data; assert.equal(d.note, 'נזילה · Ann: גם רטוב'); assert.equal(d.byId, 'ben');
+  assert.deepEqual(await push(ann, op('checkLogs', id, 'set', { set: { by: 'Ann', byId: 'ann', at: past(0), note: 'נזילה · Ann: גם רטוב, החמיר' } }), op('checkLogs', id, 'set', { set: { note: '' } })), ['ok', 'forbidden']);
+  d = (await doc('checkLogs', id)).data; assert.equal(d.note, 'נזילה · Ann: גם רטוב · Ann: החמיר'); assert.equal(d.byId, 'ben');
+  // whoever fixed it may take the fix back; the report underneath is not theirs to delete
+  assert.deepEqual(await push(ann, op('checkLogs', id, 'set', { set: { ok: true, note: 'תוקן' } }), op('checkLogs', id, 'del')), ['ok', 'ok']);
+  d = await doc('checkLogs', id); assert.equal(d.deleted, false); assert.equal(d.data.ok, false); assert.equal(d.data.byId, 'ben'); assert.equal(d.data.prev, undefined);
+  assert.deepEqual(await push(ann, op('checkLogs', id, 'del')), ['forbidden']); assert.deepEqual(await push(boss, op('checkLogs', id, 'del')), ['ok']); assert.equal((await doc('checkLogs', id)).deleted, true);
+  assert.deepEqual(await push(ann, op('checkLogs', `${today}_y2`, 'new', { set: { period: today, checkId: 'y2', ok: true, note: '', prev: { ok: false, by: 'Boss' } } })), ['bad_value']);
+});
+test('entered by mistake without reception and taken back: it is taken back here too', async () => {
+  assert.deepEqual(await push(ann, op('temps', 'w1', 'new', { set: { fridgeId: 'f', value: 40, at: past(0.4) } }), op('temps', 'w1', 'del')), ['ok', 'ok']); assert.equal((await doc('temps', 'w1')).deleted, true);
+  const day = past(1).slice(0, 10), id = `${day}_y3`;
+  assert.deepEqual(await push(ann, op('checkLogs', id, 'new', { set: { period: day, checkId: 'y3', ok: true, note: '', at: past(1.1) } }), op('checkLogs', id, 'del')), ['ok', 'ok']); assert.equal((await doc('checkLogs', id)).deleted, true);
+});
+test('approving a swap is one thing: all of it or none', async () => {
+  const a = { date: '2027-02-01', shiftId: 'm', empId: 'ann' };
+  await push(boss, op('assign', 'g1', 'new', { set: a })); await push(ann, op('swaps', 'gs', 'new', { set: { assignId: 'g1', fromEmp: 'ann', status: 'open' } })); await push(ben, op('swaps', 'gs', 'set', { set: { status: 'taken', toEmp: 'ben' } }));
+  const move = (who, iff) => { const grp = 'g' + ++n; return [op('swaps', 'gs', 'set', { grp, if: iff, set: { status: 'approved', toEmp: who } }), op('assign', 'g1', 'del', { grp }), op('assign', 'g1-' + who, 'new', { grp, set: { ...a, empId: who } })]; };
+  assert.deepEqual(await push(boss, ...move('boss', { status: 'open' }), op('cart', 'after', 'new', { set: { name: 'x', qty: 1 } })), ['changed', 'linked', 'linked', 'ok']);
+  assert.equal((await doc('assign', 'g1')).deleted, false); assert.equal(await doc('assign', 'g1-boss'), undefined); assert.equal((await doc('swaps', 'gs')).data.toEmp, 'ben');
+  assert.deepEqual(await push(boss, ...move('ben', { status: 'taken', toEmp: 'ben' })), ['ok', 'ok', 'ok']); assert.equal((await doc('assign', 'g1')).deleted, true); assert.equal((await doc('swaps', 'gs')).data.status, 'approved');
+  await push(boss, op('assign', 'g2', 'new', { set: a })); await push(ann, op('swaps', 'gt', 'new', { set: { assignId: 'g2', fromEmp: 'ann', status: 'open' } })); await push(boss, op('assign', 'g2', 'del'));
+  assert.deepEqual(await push(boss, op('swaps', 'gt', 'set', { set: { status: 'approved', toEmp: 'ben' } })), ['gone']);
+});
+test('the same product in two units stays two lines', async () => {
+  await push(ann, op('cart', 'fl', 'new', { set: { name: 'קמח', unit: 'שק', qty: 5, note: 'לבן', productId: 'fl' } }));
+  assert.deepEqual(await push(ben, op('cart', 'fl', 'new', { set: { name: 'קמח', unit: 'ק״ג', qty: 3, productId: 'fl' } }), op('cart', 'fl', 'set', { set: { qty: 4 } })), ['ok', 'ok']);
+  const one = (await doc('cart', 'fl')).data, two = (await doc('cart', 'fl-ק״ג')).data; assert.deepEqual([one.qty, one.unit, one.note], [5, 'שק', 'לבן']); assert.deepEqual([two.qty, two.unit, two.productId], [4, 'ק״ג', null]);
+  await push(ben, op('cart', 'fl', 'new', { set: { name: 'קמח', unit: '', qty: 7 } })); assert.deepEqual([(await doc('cart', 'fl')).data.qty, (await doc('cart', 'fl')).data.unit], [7, 'שק']);
+});
+test('attack: a colleague\'s words, a sent order, a phone number, broken lines', async () => {
+  await push(ann, op('posts', 'mi', 'new', { set: { kind: 'missing', text: 'ביצים' } })); await push(ben, op('posts', 'mi', 'set', { set: { note: 'שניים' } })); assert.equal((await doc('posts', 'mi')).data.editedBy, 'Ben');
+  const line = { name: 'קמח', qty: 2, unit: 'שק' }; await push(boss, op('orders', 'oz', 'new', { set: { supplierId: 'flour', lines: [line], status: 'sent', text: 'א' } }));
+  assert.deepEqual(await push(ben, op('orders', 'oz', 'set', { set: { text: 'ב' } }), op('orders', 'oz', 'set', { set: { lines: [] } }), op('orders', 'oz', 'set', { set: { deliveryDate: 5 } }), op('orders', 'oz', 'set', { set: { status: 'received', lines: [{ name: {} }] } }), op('orders', 'oz', 'set', { set: { status: 'partial', lines: [{ ...line, recv: 'partial', recvQty: 1 }], issues: 'חסר', receivedAt: past(0) } }), op('orders', 'oz', 'set', { set: { missingAddedAt: past(0) } })), ['forbidden', 'forbidden', 'bad_value', 'bad_value', 'ok', 'ok']);
+  const got = (await s.rpc('push', { p_ops: [op('employees', 'tm2', 'set', { set: {} })] }, ann)).rows[0]; assert.equal(got.i, 'tm2'); assert.equal(got.d.phone, undefined);
+});
+test('lists a manager sets up: days, needs, jobs', async () => {
+  assert.deepEqual(await push(boss, op('shiftTypes', 'st', 'new', { set: { name: 'בוקר', need: [1, 1, 1, 1, 1, 1, 1], jobs: ['א'] } }), op('suppliers', 'sd', 'new', { set: { name: 'ירקות', days: [0, 2], phone: '' } }), op('suppliers', 'sd', 'set', { set: { days: [[1]] } })), ['ok', 'ok', 'bad_value']);
 });
 test('guessing codes: a whole IPv6 home counts as one', async () => {
   const guess = ip => s.asPhone({ 'cf-connecting-ip': ip }, tx => tx.query("select public.hagvul_login('AAAAABBBBB') v")).then(r => r.rows[0].v.error);

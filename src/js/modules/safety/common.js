@@ -65,7 +65,7 @@ export const MARK_HOURS = 24, READING_HOURS = 6;
 // Whoever wrote it, for a while; a manager always. Judged by byId only: rows from before personal sign-in
 // have a name but no byId, and for those the server listens only to a manager.
 export const isMine = (ctx, doc) => !!doc.byId && doc.byId === (ctx.me() || {}).id;
-export const canCancel = (ctx, doc, hours) => ctx.isManager() || (isMine(ctx, doc) && Date.now() - Date.parse(doc.at) < hours * HOUR);
+export const canCancel = (ctx, doc, hours) => ctx.isManager() || (isMine(ctx, doc) && Date.now() - Math.max(Date.parse(doc.at), Date.parse(doc.savedAt || doc.at)) < hours * HOUR);
 export const canEditNote = (ctx, log) => canCancel(ctx, log, MARK_HOURS);
 // what has to be done, a visit's details: whoever wrote it, or a manager (closing, taking on, portal: anyone)
 export const canEdit = (ctx, doc) => ctx.isManager() || isMine(ctx, doc);

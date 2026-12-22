@@ -65,7 +65,7 @@ export function confetti() {
   setTimeout(() => wrap.remove(), 3200);
 }
 
-export function docsLink(ctx, sub = 'רישיון עסק, דוח הביקורת, דוחות הדברה — הכול סרוק ומוכן לפקח') {
+export function docsLink(ctx, sub = 'רישיון העסק, דוח הביקורת, דוחות ההדברה: במקום אחד, לפקח') {
   if (!ctx.module('docs')) return null; // no dead end while the documents folder isn't installed
   return h('button', { class: 'card doc-link no-print', onClick: () => ctx.nav('docs') },
     h('span', { class: 'doc-emoji' }, '📁'),

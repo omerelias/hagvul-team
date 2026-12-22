@@ -10,7 +10,8 @@
 .m-schedule .sch-arrow{flex:none;width:44px;height:44px;border-radius:50%;border:1.5px solid var(--line-2);font:700 26px/1 var(--sans);color:var(--brown);display:flex;align-items:center;justify-content:center;background:var(--card);padding-bottom:3px;transition:transform .1s}
 .m-schedule .sch-arrow:active{transform:scale(.9)}
 .m-schedule .sch-actions{display:flex;gap:8px;margin-bottom:10px}
-.m-schedule .sch-actions .btn{flex:1;padding:0 10px}
+.m-schedule .sch-actions .btn{flex:1;min-width:0;padding:0 10px}
+@media (max-width:374px){.m-schedule .sch-actions{gap:6px}.m-schedule .sch-actions .btn{padding:0 6px;font-size:14px;letter-spacing:-.01em}}
 .m-schedule .sch-more{flex:none;width:44px;height:44px;border-radius:50%;border:1.5px solid var(--line-2);font:900 20px/1 var(--sans);color:var(--brown)}
 .m-schedule .sch-banner{display:flex;align-items:center;gap:10px;padding:9px 13px;border-radius:12px;background:var(--line);color:var(--brown-2);font-weight:600;font-size:14px;margin-bottom:10px}
 .m-schedule .sch-banner.warn{background:var(--warn-bg);color:var(--warn);justify-content:space-between}

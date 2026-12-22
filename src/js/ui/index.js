@@ -314,11 +314,20 @@ export function empty(emoji, text, action) {
   return h('div', { class: 'empty' }, h('div', { class: 'empty-emoji' }, emoji), h('p', text), action || null);
 }
 export function tabs(items, active, onPick) {
-  return h('div', { class: 'tabs', role: 'tablist' }, items.map(t => h('button', {
+  const el = h('div', { class: 'tabs', role: 'tablist' }, items.map(t => h('button', {
     class: 'tab' + (t.id === active ? ' on' : ''), role: 'tab', 'aria-selected': t.id === active ? 'true' : 'false',
     onClick: () => onPick(t.id),
   }, t.label, t.badge ? h('span', { class: 'badge' }, t.badge) : null)));
+  // the open tab is always in sight, also on a narrow phone
+  requestAnimationFrame(() => {
+    const on = el.querySelector('.tab.on'); if (!on || !el.isConnected) return;
+    const r = on.getBoundingClientRect(), box = el.getBoundingClientRect();
+    if (r.left < box.left) el.scrollLeft += r.left - box.left - 14; else if (r.right > box.right) el.scrollLeft += r.right - box.right + 14;
+  });
+  return el;
 }
+// "פריט אחד" / "3 פריטים"
+export const plural = (n, one, many) => (n === 1 ? one : `${n} ${many}`);
 export function section(title, ...children) {
   return h('section', { class: 'sec' }, h('h2', { class: 'sec-title' }, h('span', { class: 'dia' }), title, h('span', { class: 'ln' })), ...children);
 }

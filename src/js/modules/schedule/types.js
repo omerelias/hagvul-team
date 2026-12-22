@@ -57,7 +57,7 @@ export function editType(ctx, st) {
 async function deleteType(ctx, st) {
   const today = ui.todayISO();
   const fut = ctx.store.list('assign').filter(a => a.shiftId === st.id && a.date >= today);
-  const ok = await confirmDialog(`למחוק את משמרת "${st.name}"?${fut.length ? ` ${fut.length} שיבוצים עתידיים יימחקו איתה.` : ''} ההיסטוריה נשמרת בשעות.`, { danger: true, ok: 'מחיקה' });
+  const ok = await confirmDialog(`למחוק את משמרת "${st.name}"?${fut.length ? fut.length === 1 ? ' שיבוץ עתידי אחד יימחק איתה.' : ` ${fut.length} שיבוצים עתידיים יימחקו איתה.` : ''} ההיסטוריה נשמרת בשעות.`, { danger: true, ok: 'מחיקה' });
   if (!ok) return;
   fut.forEach(a => unassign(ctx, a));
   ctx.store.remove('shiftTypes', st.id);

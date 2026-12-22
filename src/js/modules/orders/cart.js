@@ -87,7 +87,7 @@ export function addMany(ctx, items, msg, onUndo) {
   const r = addQuietly(ctx, items);
   if (!r.n) return;
   ui.haptic(18);
-  toastOnce(msg || `נוספו לרשימה ${r.n} פריטים ✓`, { kind: 'ok', action: 'ביטול', onAction: () => { r.undo(); onUndo && onUndo(); }, ms: 4200 });
+  toastOnce(msg || (r.n === 1 ? 'פריט אחד נוסף לרשימה ✓' : `נוספו לרשימה ${r.n} פריטים ✓`), { kind: 'ok', action: 'ביטול', onAction: () => { r.undo(); onUndo && onUndo(); }, ms: 4200 });
 }
 
 // ---------- removing ----------

@@ -201,9 +201,10 @@ begin
 end $$;
 
 -- ---------------------------------------------------------------- reading
-create or replace function public.hagvul_row(d public.hagvul_docs) returns jsonb
+-- p_staff: for someone who isn't a manager, without the phone number of whoever left the team
+create or replace function public.hagvul_row(d public.hagvul_docs, p_staff boolean) returns jsonb
 language sql immutable set search_path = '' as $$
-  select jsonb_build_object('c', d.col, 'i', d.id, 'd', d.data, 'x', d.deleted, 'r', d.rev, 'a', d.updated_at, 'b', coalesce(d.updated_by, ''))
+  select jsonb_build_object('c', d.col, 'i', d.id, 'd', case when p_staff and d.col = 'employees' and (d.deleted or d.data ->> 'active' = 'false') then d.data - 'phone' else d.data end, 'x', d.deleted, 'r', d.rev, 'a', d.updated_at, 'b', coalesce(d.updated_by, ''))
 $$;
 
 -- p_since: the highest rev this phone has. p_fresh: a phone starting from nothing skips what it doesn't
@@ -218,9 +219,7 @@ begin
   staff := me ->> 'role' <> 'manager';
   update public.hagvul_sessions set last_seen = now() where sid = (me ->> 'sid')::uuid and last_seen < now() - interval '10 minutes';
   select coalesce(max(rev), 0) into head from public.hagvul_docs;
-  select coalesce(jsonb_agg(case when staff and (t.d).col = 'employees' and ((t.d).deleted or (t.d).data ->> 'active' = 'false')
-                                 then public.hagvul_row(t.d) #- '{d,phone}' -- the phone number of someone who left
-                                 else public.hagvul_row(t.d) end order by (t.d).rev) filter (where t.before < 900000), '[]'::jsonb),
+  select coalesce(jsonb_agg(public.hagvul_row(t.d, staff) order by (t.d).rev) filter (where t.before < 900000), '[]'::jsonb),
          count(*), count(*) filter (where t.before < 900000), max((t.d).rev) filter (where t.before < 900000)
   into rs, n, kept, top
   from (select d, coalesce(sum(octet_length((d).data::text) + 200) over (order by (d).rev rows between unbounded preceding and 1 preceding), 0) as before
@@ -270,10 +269,11 @@ begin
 exception when others then return to_char(now() at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"');
 end $$;
 
--- food safety: a phone may have been offline for a day or two, but nobody writes last month's log today
-create or replace function public.hagvul_logtime(v text) returns text
+-- Is it still fresh enough for whoever wrote it to take it back? Counted from when it reached the server, so
+-- a mistake that was made and corrected without reception is corrected here too.
+create or replace function public.hagvul_fresh(d jsonb, p_hours int) returns boolean
 language sql stable set search_path = '' as $$
-  select case when public.hagvul_time(v)::timestamptz < now() - interval '72 hours' then public.hagvul_time(null) else public.hagvul_time(v) end
+  select coalesce(greatest((d ->> 'at')::timestamptz, (d ->> 'savedAt')::timestamptz) > now() - make_interval(hours => p_hours), false)
 $$;
 -- is it still time to mark this check for this period? ('2027-01-03' a day or a week that starts then, '2027-01' a month)
 create or replace function public.hagvul_period_open(p_period text, p_check text) returns boolean
@@ -305,10 +305,14 @@ begin
     if k in ('acks','jobs','lines','pages','days','need') then
       want := case when k in ('acks','jobs') then 'string' when k in ('days','need') then null else 'object' end;
       if t <> 'array' or jsonb_array_length(v) > 300 or exists (select 1 from jsonb_array_elements(v) e where jsonb_typeof(e) in ('array','null') or jsonb_typeof(e) <> coalesce(want, jsonb_typeof(e))) then raise exception 'bad_value'; end if;
+      if want is distinct from 'object' then continue; end if;
+      if exists (select 1 from jsonb_array_elements(v) e, jsonb_each(e) f where jsonb_typeof(f.value) in ('object','array')
+           or f.key in ('name','unit','note','path','productId','from') and jsonb_typeof(f.value) not in ('string','null')
+           or f.key in ('qty','recvQty') and jsonb_typeof(f.value) not in ('number','null')) then raise exception 'bad_value'; end if;
     elsif k = 'marks' then if t <> 'object' then raise exception 'bad_value'; end if;
     elsif k in ('pinned','ok','handled','active','portal','published') then if t <> 'boolean' then raise exception 'bad_value'; end if;
     elsif k in ('qty','value','order','size') then if t <> 'number' then raise exception 'bad_value'; end if;
-    elsif k in ('date','due','docDate','expires','nextDate','weekStart','doneAt','shiftDate') then if t <> 'string' or v #>> '{}' !~ '^(\d{4}-\d{2}-\d{2}.*)?$' then raise exception 'bad_value'; end if;
+    elsif k in ('date','due','docDate','expires','nextDate','weekStart','doneAt','shiftDate','deliveryDate') then if t <> 'string' or v #>> '{}' !~ '^(\d{4}-\d{2}-\d{2}.*)?$' then raise exception 'bad_value'; end if;
     elsif k in ('name','text','title','note','phone','item','role','kind','status','unit','category','emoji','color','company','findings','action','issues','period','checkId','fridgeId','empId','shiftId',
                 'assignId','fromEmp','toEmp','supplierId','productId','owner','ref','area','freq','thumb','replacedBy','address','licence')
       or k like '%By' or k like '%ById' or k in ('by','byId','at') or k like '%At' then if t <> 'string' then raise exception 'bad_value'; end if;
@@ -333,7 +337,7 @@ declare
   undo boolean := o is null and gone is not null and n = gone;
   cur jsonb := coalesce(o, gone);          -- the version ownership is judged by (delete, undo)
   ts text := public.hagvul_time(null);
-  x jsonb;
+  x jsonb; k text; was text;
 begin
   if not isdel and not undo then perform public.hagvul_types(n, ch, mgr); end if;
   if p_col in ('checks','fridges','shiftTypes','assign','weeks','settings') then
@@ -373,6 +377,9 @@ begin
     else
       n := public.hagvul_keep(o, n, array['receivedBy','receivedById']);
       if ch && array['sentBy','sentById','sentAt','supplierId'] then raise exception 'forbidden'; end if;
+      -- an order someone else sent: only what happened when the goods arrived
+      if not mgr and o ->> 'sentById' is distinct from uid and (not public.hagvul_changed(o, n) <@ array['status','lines','receivedAt','issues','missingAddedAt']
+         or 'lines' = any (ch) and coalesce(n ->> 'status', '') not in ('received','partial')) then raise exception 'forbidden'; end if;
       if n ->> 'status' in ('received','partial') and ch && array['status','lines','receivedAt'] then
         n := n || jsonb_build_object('receivedBy', uname, 'receivedById', uid, 'receivedAt', public.hagvul_time(n ->> 'receivedAt'));
       end if;
@@ -405,35 +412,46 @@ begin
         n := n || case when n ->> 'missingOrderedAt' is null then '{"missingOrderedBy":null}' else jsonb_build_object('missingOrderedBy', uname, 'missingOrderedAt', public.hagvul_time(n ->> 'missingOrderedAt')) end;
       end if;
       n := public.hagvul_keep(o, n, array['editedAt']);
-      if 'editedAt' = any (ch) then n := n || jsonb_build_object('editedBy', uname, 'editedById', uid, 'editedAt', ts); end if;
+      if 'editedAt' = any (ch) or (ch && array['text','note'] and o ->> 'byId' is distinct from uid) then n := n || jsonb_build_object('editedBy', uname, 'editedById', uid, 'editedAt', ts); end if;
     end if;
 
   elsif p_col = 'checkLogs' then
     if undo or isdel then -- your own mark, the same day. Older ones only a manager, and it stays in the history
-      if not mgr and (cur ->> 'byId' is distinct from uid or coalesce((cur ->> 'at')::timestamptz, '-infinity') < now() - interval '24 hours') then raise exception 'forbidden'; end if;
+      if not mgr and (cur ->> 'byId' is distinct from uid or not public.hagvul_fresh(cur, 24)) then raise exception 'forbidden'; end if;
+      if isdel and not mgr and jsonb_typeof(o -> 'prev') = 'object' then return o -> 'prev'; end if; -- what a colleague had written before comes back
     else
       if p_id is distinct from (n ->> 'period') || '_' || (n ->> 'checkId') then raise exception 'bad_id'; end if;
-      n := public.hagvul_keep(o, n, array['savedAt']);
+      if n ->> 'period' !~ '^\d{4}-\d{2}(-\d{2})?$' then raise exception 'bad_value'; end if;
+      n := public.hagvul_keep(o, n, array['savedAt','prev']);
+      if not mgr and not public.hagvul_period_open(n ->> 'period', n ->> 'checkId') then raise exception 'too_late'; end if;
       if isnew or 'ok' = any (ch) then
         -- a mark, or a different answer on the same check (someone fixed it): whoever does it signs it, now
         if jsonb_typeof(n -> 'ok') is distinct from 'boolean' then raise exception 'bad_value'; end if;
-        if not mgr and not public.hagvul_period_open(n ->> 'period', n ->> 'checkId') then raise exception 'too_late'; end if;
-        x := to_jsonb(case when isnew or 'at' = any (ch) then public.hagvul_logtime(n ->> 'at') else ts end);
-        if not isnew and (x #>> '{}')::timestamptz < coalesce((o ->> 'at')::timestamptz, '-infinity') then x := to_jsonb(ts); end if;
+        x := to_jsonb(case when isnew or 'at' = any (ch) then public.hagvul_time(n ->> 'at') else ts end);
+        if (x #>> '{}')::timestamptz < greatest((case when length(n ->> 'period') = 7 then (n ->> 'period') || '-01' else n ->> 'period' end)::date - 1, (o ->> 'at')::timestamptz) then x := to_jsonb(ts); end if;
         n := n || jsonb_build_object('by', uname, 'byId', uid, 'at', x);
         if (n ->> 'at')::timestamptz < now() - interval '1 hour' then n := n || jsonb_build_object('savedAt', ts); else n := n - 'savedAt'; end if;
+        if not isnew and o ->> 'byId' is distinct from uid then n := n || jsonb_build_object('prev', o - 'prev'); end if;
       else -- only words changed: the names and the time stay
         n := public.hagvul_keep(o, n, array['by','byId','at']);
-        if not mgr and (o ->> 'byId' is distinct from uid or coalesce((o ->> 'at')::timestamptz, '-infinity') < now() - interval '24 hours') then raise exception 'forbidden'; end if;
+        if not mgr and (o ->> 'byId' is distinct from uid or not public.hagvul_fresh(o, 24)) then -- someone else's words stay, mine come after them
+          k := btrim(coalesce(n ->> 'note', '')); was := coalesce(o ->> 'note', '');
+          if was <> '' and starts_with(k, was) then k := substr(k, length(was) + 1); end if;
+          k := btrim(k, ' ·,');
+          if k = '' or not public.hagvul_changed(o, n) <@ array['note'] then raise exception 'forbidden'; end if;
+          n := n || jsonb_build_object('note', case when was = '' then '' else was || ' · ' end || uname || ': ' || k);
+        end if;
       end if;
     end if;
 
   elsif p_col = 'temps' then
     if undo or isdel then
-      if not mgr and (cur ->> 'byId' is distinct from uid or coalesce((cur ->> 'at')::timestamptz, '-infinity') < now() - interval '6 hours') then raise exception 'forbidden'; end if;
+      if not mgr and (cur ->> 'byId' is distinct from uid or not public.hagvul_fresh(cur, 6)) then raise exception 'forbidden'; end if;
     elsif isnew then
       if jsonb_typeof(n -> 'value') is distinct from 'number' then raise exception 'bad_value'; end if;
-      n := public.hagvul_keep(null, n, array['savedAt','actionBy','actionById','actionAt']) || jsonb_build_object('by', uname, 'byId', uid, 'at', public.hagvul_logtime(n ->> 'at'));
+      n := public.hagvul_keep(null, n, array['savedAt','actionBy','actionById','actionAt']) || jsonb_build_object('by', uname, 'byId', uid, 'at', public.hagvul_time(n ->> 'at'));
+      -- a phone may have been offline for a day or two, but nobody writes last month's log today
+      if not mgr and (n ->> 'at')::timestamptz < now() - interval '72 hours' then raise exception 'too_late'; end if;
       if (n ->> 'at')::timestamptz < now() - interval '1 hour' then n := n || jsonb_build_object('savedAt', ts); end if;
       if coalesce(n ->> 'action', '') <> '' then n := n || jsonb_build_object('actionBy', uname, 'actionById', uid, 'actionAt', ts); end if;
     else -- a reading never changes, only what was done about it
@@ -480,6 +498,8 @@ begin
     -- first to take it gets it, managers included (a manager may still put back what was there before)
     if not isnew and not isdel and n ->> 'status' = 'taken' and ch && array['status','toEmp'] and
        (case when mgr then o ->> 'status' in ('taken','approved') and n ->> 'toEmp' is distinct from o ->> 'toEmp' else o ->> 'status' is distinct from 'open' end) then raise exception 'taken'; end if;
+    -- approving moves a real shift
+    if n ->> 'status' = 'approved' and o ->> 'status' in ('open','taken') and not exists (select 1 from public.hagvul_docs where col = 'assign' and id = o ->> 'assignId' and not deleted) then raise exception 'gone'; end if;
     if mgr then null;
     elsif isnew then
       if undo or n ->> 'fromEmp' is distinct from uid or n ->> 'status' <> 'open' or n ->> 'toEmp' is not null then raise exception 'forbidden'; end if;
@@ -521,10 +541,13 @@ begin
 end $$;
 
 -- ---------------------------------------------------------------- writing
--- p_ops: [{op, c, i, act:'new'|'set'|'del', set:{}, unset:[], add:{field:[..]}, rem:{field:[..]}}]
---   new  creates the document (or merges into it when someone else created it meanwhile: on the shared list the
---        larger amount stays, and a check that two people marked at once keeps the first name)
+-- p_ops: [{op, c, i, act:'new'|'set'|'del', set:{}, unset:[], add:{field:[..]}, rem:{field:[..]}, if:{field:value}, grp}]
+--   new  creates the document. When someone else created it meanwhile it is merged into theirs: on the shared list
+--        the larger amount stays (another unit = a line of its own); a check that was marked keeps the first
+--        name, and an "OK" from a phone that didn't know of a reported problem doesn't make the problem go away
 --   set  changes only the named fields; fails with 'gone' when the document was deleted
+--   if   only while these fields are still so; otherwise 'changed'
+--   grp  changes that belong together (a shift that moves): when one is refused, the ones after it are too ('linked')
 --   add/rem  put values into / take them out of a list field, so two people never overwrite each other
 -- One refused change never holds up the others.
 -- {error:'busy'} = nothing was done, try again soon. -> {results:[{op, ok}|{op, error}], rows:[...], me}
@@ -533,7 +556,7 @@ language plpgsql volatile security definer set search_path = '' as $$
 declare
   me jsonb := public.hagvul_me();
   x jsonb; r public.hagvul_docs; o jsonb; n jsonb; gone jsonb; k text; vals jsonb; ch text[];
-  res jsonb := '[]'; touched jsonb := '{}'; oid text; c text; i text; act text; err text;
+  res jsonb := '[]'; touched jsonb := '{}'; oid text; c text; i text; act text; err text; moved jsonb := '{}'; broken text[] := '{}';
 begin
   if me is null then return jsonb_build_object('error', 'signed_out'); end if;
   if jsonb_typeof(p_ops) is distinct from 'array' or octet_length(p_ops::text) > 1000000 or jsonb_array_length(p_ops) > 500 then return jsonb_build_object('error', 'bad_request'); end if;
@@ -561,10 +584,22 @@ begin
         res := res || jsonb_build_object('op', oid, 'ok', true);
         continue;
       end if;
+      if act <> 'new' and moved ? (c || '/' || i) then i := moved ->> (c || '/' || i); end if;
       select * into r from public.hagvul_docs d where d.col = c and d.id = i;
+      -- the same product in another unit: 5 sacks and 3 kilos can't be summed, so it gets a line of its own
+      if c = 'cart' and act = 'new' and found and not r.deleted and jsonb_typeof(r.data -> 'qty') = 'number' and (r.data ->> 'qty')::numeric > 0
+         and coalesce(r.data ->> 'unit', '') <> '' and coalesce(x #>> '{set,unit}', '') not in ('', r.data ->> 'unit') then
+        touched := touched || jsonb_build_object(c || '/' || i, jsonb_build_array(c, i));
+        moved := moved || jsonb_build_object(c || '/' || i, left(i, 120) || '-' || left(x #>> '{set,unit}', 30));
+        i := moved ->> (c || '/' || i);
+        x := jsonb_set(x, '{set,productId}', 'null');
+        select * into r from public.hagvul_docs d where d.col = c and d.id = i;
+      end if;
       o := null; gone := null;
       if found then if r.deleted then gone := r.data; else o := r.data; end if; end if;
       touched := touched || jsonb_build_object(c || '/' || i, jsonb_build_array(c, i));
+      if x ->> 'grp' = any (broken) then raise exception 'linked'; end if;
+      if jsonb_typeof(x -> 'if') = 'object' and exists (select 1 from jsonb_each(x -> 'if') e where coalesce(o -> e.key, 'null') is distinct from e.value) then raise exception 'changed'; end if;
 
       if act = 'del' then
         if o is null then res := res || jsonb_build_object('op', oid, 'ok', true); continue; end if;
@@ -573,9 +608,12 @@ begin
         if act = 'set' and o is null then raise exception 'gone'; end if;
         n := coalesce(o, '{}') || coalesce(x -> 'set', '{}');
         if act = 'new' and o is not null then
-          if c = 'checkLogs' and o -> 'ok' = 'true' and n -> 'ok' = 'true' and coalesce(x #>> '{set,note}', '') = '' then
-            res := res || jsonb_build_object('op', oid, 'ok', true); continue;
-          elsif c = 'cart' and jsonb_typeof(o -> 'qty') = 'number' and jsonb_typeof(x #> '{set,qty}') = 'number' and coalesce(o ->> 'unit', '') = coalesce(x #>> '{set,unit}', '') then
+          if c = 'checkLogs' and (o -> 'ok' = n -> 'ok' or o -> 'ok' = 'false') then
+            k := btrim(coalesce(x #>> '{set,note}', ''));
+            if k = '' or strpos(coalesce(o ->> 'note', ''), k) > 0 then res := res || jsonb_build_object('op', oid, 'ok', true); continue; end if;
+            n := o || jsonb_build_object('note', concat_ws(' · ', nullif(o ->> 'note', ''), k));
+          elsif c = 'cart' and jsonb_typeof(o -> 'qty') = 'number' and jsonb_typeof(x #> '{set,qty}') = 'number' and (coalesce(o ->> 'unit', '') = '' or coalesce(x #>> '{set,unit}', '') in ('', o ->> 'unit')) then
+            if coalesce(x #>> '{set,unit}', '') = '' then n := n || jsonb_build_object('unit', coalesce(o -> 'unit', '""')); end if;
             n := n || jsonb_build_object('qty', greatest((o ->> 'qty')::numeric, (x #>> '{set,qty}')::numeric));
             if coalesce(x #>> '{set,note}', '') = '' and o ? 'note' then n := n || jsonb_build_object('note', o -> 'note'); end if;
             if (o ->> 'qty')::numeric > 0 then n := public.hagvul_keep(o, n, array['addedBy','addedById','addedAt']); end if;
@@ -601,7 +639,7 @@ begin
       end if;
 
       n := public.hagvul_rule(me, c, i, o, n, gone);
-      if act = 'del' then
+      if n is null then
         update public.hagvul_docs set deleted = true, rev = nextval('public.hagvul_rev'), updated_by = me ->> 'name', updated_at = clock_timestamp() where col = c and id = i;
       else
         insert into public.hagvul_docs (col, id, data, deleted, rev, updated_by, updated_at)
@@ -610,7 +648,7 @@ begin
       end if;
       ch := public.hagvul_changed(o, n);
       insert into public.hagvul_history (op, emp_id, emp_name, col, id, act, before, after)
-      values (oid, me ->> 'id', coalesce(me ->> 'name', ''), c, i, case when act = 'del' then 'del' when o is null then 'new' else 'set' end,
+      values (oid, me ->> 'id', coalesce(me ->> 'name', ''), c, i, case when n is null then 'del' when o is null then 'new' else 'set' end,
               (select jsonb_object_agg(key, value) from jsonb_each(o) where key = any (ch)),
               (select jsonb_object_agg(key, value) from jsonb_each(n) where key = any (ch)));
       -- someone who left: every phone of theirs is signed out at once
@@ -622,6 +660,7 @@ begin
       res := res || jsonb_build_object('op', oid, 'ok', true);
     exception when others then
       get stacked diagnostics err = message_text;
+      if x ->> 'grp' is not null then broken := broken || (x ->> 'grp'); end if;
       res := res || jsonb_build_object('op', oid, 'error', case when sqlstate = 'P0001' then err else 'bad_request' end);
     end;
   end loop;
@@ -634,7 +673,7 @@ begin
   end if;
 
   return jsonb_build_object('me', me - 'sid', 'results', res, 'rows', coalesce((
-    select jsonb_agg(public.hagvul_row(d)) from jsonb_each(touched) t
+    select jsonb_agg(public.hagvul_row(d, me ->> 'role' <> 'manager')) from jsonb_each(touched) t
     join public.hagvul_docs d on d.col = t.value ->> 0 and d.id = t.value ->> 1), '[]'::jsonb));
 end $$;
 

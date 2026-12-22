@@ -56,7 +56,7 @@ export function quickAdd(ctx, { autofocus = false } = {}) {
       const go = { onMousedown: e => e.preventDefault(), onClick: () => choose(o) };
       if (o.kind === 'all') {
         return h('div', { class: 'qa-all' },
-          h('div', { class: 'qa-all-t' }, `🗣️ זיהינו ${o.items.length} פריטים:`),
+          h('div', { class: 'qa-all-t' }, `🗣️ זיהינו ${ui.plural(o.items.length, 'פריט אחד', 'פריטים')}:`),
           o.items.map(it => h('div', { class: 'qa-all-i' }, h('span', { class: 'e' }, (it.product && it.product.emoji) || guessEmoji(it.name) || '📝'),
             h('span', { class: 'n' }, it.name, !it.product && h('small', ' · חדש')), plusQ(it.qty, it.unit))),
           h('button', { class: 'btn primary block' + (i === sel ? ' sel' : ''), type: 'button', ...go }, `להוסיף הכול (${o.items.length})`));
@@ -133,7 +133,7 @@ export function openQuickSheet(ctx) {
   const count = h('div', { class: 'mo-sheet-sum' });
   const paintCount = () => {
     const n = cartList(ctx).length;
-    mount(count, n ? h('button', { class: 'btn ghost block', type: 'button', onClick: () => { m.close(); ctx.nav('orders'); } }, `🧺 ברשימה ${n} פריטים · לרשימה ←`) : h('p', { class: 'muted' }, 'הרשימה ריקה כרגע. מה שתוסיפו יופיע אצל כולם מיד.'));
+    mount(count, n ? h('button', { class: 'btn ghost block', type: 'button', onClick: () => { m.close(); ctx.nav('orders'); } }, `🧺 ברשימה ${ui.plural(n, 'פריט אחד', 'פריטים')} · לרשימה ←`) : h('p', { class: 'muted' }, 'הרשימה ריקה כרגע. מה שתוסיפו יופיע אצל כולם מיד.'));
   };
   const qa = quickAdd(ctx, { autofocus: true });
   const body = h('div', { class: 'm-orders' }, qa, freqChips(ctx), count);

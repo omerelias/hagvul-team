@@ -65,4 +65,28 @@ test('asked for a swap and took it back at once, without reception: no scolding'
   await y.app(hg => { hg.store.put('swaps', { id: 'sw1', assignId: 'as1', date: '2027-03-01', shiftId: 'm', fromEmp: hg.ctx.me().id, toEmp: null, status: 'open', note: '' }); hg.store.update('swaps', 'sw1', { status: 'cancelled' }); hg.refused = 0; hg.store.on('refused', () => { hg.refused++; }); });
   await y.online(true); await until(async () => ((await b.row('swaps', 'sw1')) || {}).status === 'cancelled', 'cancelled'); assert.equal(await y.page.evaluate(() => hg.refused), 0); await y.close();
 });
-test('no errors along the way', () => assert.deepEqual(b.problems.filter(p => !/full|Indexed Database/.test(p)), []));
+const breakSaving = p => p.evaluate(() => { const real = IDBObjectStore.prototype.put; IDBObjectStore.prototype.put = function (...a) { if (window.fullUp) throw new DOMException('full', 'QuotaExceededError'); return real.apply(this, a); }; window.fullUp = true; });
+test('the storage fills up while a change waits: sent once, refused once, news still come in, and nothing old is sent later', async () => {
+  const x = await b.phone('dana'); let sent = 0; await x.context.route(/hagvul_push/, r => { sent++; return r.continue(); });
+  await b.server.sql("insert into public.hagvul_docs (col, id, data) values ('cart', 'st1', '{\"name\":\"א\",\"qty\":1}')"); await x.sync(); await x.online(false);
+  await x.app(hg => { hg.refused = 0; hg.store.on('refused', () => { hg.refused++; }); hg.store.put('nowhere', { id: 'n1', a: 1 }); hg.store.update('cart', 'st1', { qty: 3 }); }); await nap(150);
+  await breakSaving(x.page); await x.app(hg => { hg.store.update('cart', 'st1', { qty: 9 }); }); await nap(100); assert.ok(await x.app(hg => hg.store.storageError)); // 3 is saved, 9 only in memory
+  await b.server.sql("insert into public.hagvul_docs (col, id, data) values ('cart', 'st2', '{\"name\":\"ב\",\"qty\":1}')");
+  await x.online(true); await until(async () => (await b.row('cart', 'st1')).qty === 9, 'the last amount'); await until(() => x.app(hg => !!hg.store.get('cart', 'st2')), 'the news'); await nap(1500);
+  assert.ok(sent <= 3, `${sent} requests`); assert.equal(await x.page.evaluate(() => hg.refused), 1); assert.equal((await b.row('cart', 'st1')).qty, 9);
+  await x.page.evaluate(() => { window.fullUp = false; }); await x.app(hg => { hg.store.put('cart', { id: 'st3', name: 'ג', qty: 1 }); }); await until(() => b.row('cart', 'st3'), 'the next change'); await x.sync();
+  assert.deepEqual(await x.app(hg => hg.store.db.ops()), []); assert.equal(await x.app(hg => hg.store.storageError), false); assert.equal((await b.row('cart', 'st1')).qty, 9); await x.close();
+});
+test('no storage at all, two tabs: both keep their data on screen', async () => {
+  const x = await b.phone('dana'); await x.context.addInitScript(() => { IDBFactory.prototype.open = () => { throw new DOMException('blocked', 'SecurityError'); }; });
+  await x.page.reload(); await x.page.waitForSelector('.hero-hi'); const t2 = await x.tab(); await t2.waitForSelector('.hero-hi'); const n = p => p.evaluate(() => hg.store.list('products').length);
+  await until(async () => (await n(x.page)) && (await n(t2)), 'both full'); for (let i = 0; i < 20; i++) { assert.ok(await n(x.page), 'first'); assert.ok(await n(t2), 'second'); await nap(150); }
+  await x.app(hg => { hg.store.put('cart', { id: 'mem', name: 'א', qty: 1 }); }); await until(() => t2.evaluate(() => !!hg.store.get('cart', 'mem')), 'the other tab'); await x.close();
+});
+test('someone else signs in in another tab, and this one does not hear of it: nothing goes out in their name', async () => {
+  const x = await b.phone('yossi', { }); await x.context.addInitScript(() => { delete window.BroadcastChannel; }); await x.page.reload(); await x.page.waitForSelector('.hero-hi'); const t2 = await x.tab(); await t2.waitForSelector('.hero-hi'); const code = await b.server.code('emp-maya');
+  b.server.net.down = true; await x.app(hg => { hg.store.put('posts', { id: 'who1', kind: 'note', text: 'מיוסי', acks: [] }); }); await nap(500); b.server.net.down = false;
+  await t2.evaluate(c => hg.store.login(c, 'test'), code); x.app(hg => { hg.store.sync(); }).catch(() => {});
+  await x.page.waitForSelector('.hero-hi:has-text("מאיה")'); await nap(500); const row = await b.row('posts', 'who1'); assert.ok(!row || row.byId === 'emp-yossi'); await x.close();
+});
+test('no errors along the way', () => assert.deepEqual(b.problems.filter(p => !/full|Indexed Database|blocked|saved copy|saving on this phone failed/.test(p)), []));

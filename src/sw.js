@@ -12,7 +12,9 @@ self.addEventListener('install', e => e.waitUntil((async () => {
   if ((await caches.keys()).some(k => k.startsWith('hagvul-team-'))) await self.skipWaiting();
 })()));
 self.addEventListener('activate', e => e.waitUntil((async () => {
-  for (const k of await caches.keys()) if (k.startsWith('hagvul-') && k !== CACHE && k !== FONTS) await caches.delete(k);
+  // The version before this one stays until the next: a page that is still open may need more of its files.
+  const old = (await caches.keys()).filter(k => k.startsWith('hagvul-app-') && k !== CACHE), keep = old[old.length - 1];
+  for (const k of await caches.keys()) if (k.startsWith('hagvul-') && k !== CACHE && k !== FONTS && k !== keep) await caches.delete(k);
   await self.clients.claim();
 })()));
 const base = new URL('./', self.location).href;
@@ -31,5 +33,5 @@ self.addEventListener('fetch', e => {
   }
   if (!url.href.startsWith(base)) return;
   const key = req.mode === 'navigate' ? base + 'index.html' : base + url.pathname.slice(new URL(base).pathname.length);
-  e.respondWith(caches.open(CACHE).then(c => c.match(key)).then(hit => hit || fetch(req)));
+  e.respondWith(caches.open(CACHE).then(c => c.match(key)).then(hit => hit || (/\/assets\//.test(key) && caches.match(key)) || fetch(req)));
 });

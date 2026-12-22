@@ -6,11 +6,27 @@ import { bakeryToday, dm, firstName, shiftEmoji, weekDays, weekLabel } from './t
 
 const { h, mount, toast, avatar, section, card, empty, pill } = ui;
 
-// unsent edits are kept per week and person, so moving between weeks never loses them
+// Edits that weren't handed in yet are kept per week and person, also on the phone itself: moving between weeks,
+// closing the app or getting a new version never loses them.
+const LS = 'hg2:avail:';
+function keepDraft(d) {
+  try {
+    if (d.dirty) localStorage.setItem(LS + d.key, JSON.stringify({ marks: d.marks, note: d.note }));
+    else localStorage.removeItem(LS + d.key);
+  } catch { /* storage is full or blocked: it stays in memory */ }
+}
+function savedDraft(key) {
+  try {
+    for (const k of Object.keys(localStorage)) if (k.startsWith(LS) && k.slice(LS.length, LS.length + 10) < ui.addDays(ui.weekStart(), -7)) localStorage.removeItem(k); // weeks that are over
+    return JSON.parse(localStorage.getItem(LS + key) || 'null');
+  } catch { return null; }
+}
 function getDraft(ctx, ws, empId) {
   const key = `${ws}_${empId}`;
   const doc = ctx.store.get('avail', key);
   let d = S.drafts.get(key);
+  const kept = d ? null : savedDraft(key);
+  if (kept) { d = { key, ws, empId, marks: { ...(kept.marks || {}) }, note: String(kept.note || ''), dirty: true }; S.drafts.set(key, d); }
   if (!d || !d.dirty) { d = { key, ws, empId, marks: { ...((doc || {}).marks || {}) }, note: (doc || {}).note || '', dirty: false }; S.drafts.set(key, d); }
   return d;
 }
@@ -47,7 +63,7 @@ export function viewAvail(el, ctx, paint) {
       h('span', { class: 'muted' }, `🔴 ${no} · 🟢 ${pr}`));
   };
   paintStat();
-  const dirty = () => { dr.dirty = true; paintStat(); };
+  const dirty = () => { dr.dirty = true; keepDraft(dr); paintStat(); };
   const grid = h('div', { class: 'sch-av' });
   grid.style.setProperty('--n', types.length);
   const cells = {};
@@ -85,7 +101,7 @@ export function viewAvail(el, ctx, paint) {
   note.value = dr.note;
   const submit = () => {
     ctx.store.put('avail', { id: dr.key, weekStart: ws, empId: who.id, marks: { ...dr.marks }, note: dr.note.trim(), submittedAt: new Date().toISOString(), submittedBy: me.name || '' });
-    dr.dirty = false;
+    dr.dirty = false; keepDraft(dr);
     ui.haptic(20);
     toast(who.id === me.id ? 'קיבלנו! תודה 🙏' : `נשמר בשם ${firstName(who.name)} ✓`, { kind: 'ok' });
   };

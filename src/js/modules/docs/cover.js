@@ -2,7 +2,7 @@
 // Drawn on a canvas, because Hebrew text inside a PDF would need fonts of its own.
 import store from '../../core/store.js';
 import * as ui from '../../ui/index.js';
-import { BAKERY, fullDate } from './folders.js';
+import { BAKERY, fullDate, plural } from './folders.js';
 import { canvasEl, toBlob } from './images.js';
 const { todayISO } = ui;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -58,7 +58,7 @@ export async function coverPages(entries, info) {
       let px = 66; do { x.font = `800 ${px}px ${SANS}`; } while (x.measureText(heading).width > Wd - 200 && (px -= 2) > 30);
       center(fitText(x, heading, Wd - 200), 462, x.font, '#3b2210');
       center(`הופק ב־${fullDate(todayISO())}${info.by ? ' · על ידי ' + info.by : ''}`, 524, `500 32px ${SANS}`, '#8a6a4c');
-      center(`${entries.length} מסמכים · ${info.pages} עמודים`, 572, `600 32px ${SANS}`, '#8a6a4c');
+      center(`${plural(entries.length, 'מסמך אחד', 'מסמכים')} · ${plural(info.pages, 'עמוד אחד', 'עמודים')}`, 572, `600 32px ${SANS}`, '#8a6a4c');
       x.restore();
       y = 670 - up;
       x.font = `700 44px ${SERIF}`; x.fillStyle = '#5a3417'; x.textAlign = 'right'; x.fillText('תוכן העניינים', Wd - M, y);

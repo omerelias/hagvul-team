@@ -19,7 +19,7 @@ export function addMissing(ctx, o) {
   if (o.missingAddedAt) { toastOnce('החסרים כבר נוספו לרשימה ✓'); return; }
   const miss = missingOf(o);
   if (!miss.length) return;
-  addMany(ctx, miss.map(l => ({ productId: l.productId, name: l.name, qty: l.miss, unit: l.unit, supplierId: o.supplierId, note: l.note })), `${miss.length} חסרים חזרו לרשימה ✓`,
+  addMany(ctx, miss.map(l => ({ productId: l.productId, name: l.name, qty: l.miss, unit: l.unit, supplierId: o.supplierId, note: l.note })), miss.length === 1 ? 'פריט אחד חזר לרשימה ✓' : `${miss.length} חסרים חזרו לרשימה ✓`,
     () => ctx.store.update('orders', o.id, { missingAddedAt: null }));
   ctx.store.update('orders', o.id, { missingAddedAt: nowISO() });
 }
@@ -66,7 +66,7 @@ export function openReceive(ctx, o) {
         if (!miss.length) { toastOnce('הסחורה נקלטה ✓ תודה!', { kind: 'ok' }); return; }
         setTimeout(() => {
           const mm = modal({
-            title: `חסרו ${miss.length} פריטים`,
+            title: miss.length === 1 ? 'חסר פריט אחד' : `חסרו ${miss.length} פריטים`,
             body: h('div', { class: 'm-orders' }, h('ul', { class: 'mo-o-lines' }, miss.map(l => h('li', h('span', { class: 'grow' }, l.name), h('b', qtyEl(l.miss, l.unit))))),
               h('p', { class: 'muted' }, 'להחזיר אותם לרשימה כדי שלא נשכח?')),
             actions: [{ label: 'לא צריך', kind: 'ghost' }, { label: '➕ להוסיף חסרים לרשימה', kind: 'primary', onClick: () => addMissing(ctx, o) }],

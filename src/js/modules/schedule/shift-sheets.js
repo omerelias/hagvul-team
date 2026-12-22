@@ -77,8 +77,14 @@ export function openPicker(ctx, date, st) {
 export function openShiftSheet(ctx, date, st) {
   const body = h('div', { class: 'm-schedule sch-sheet' });
   const me = ctx.me() || {};
-  let noteVal = '';
+  let noteVal = '', later = false;
   const paint = () => {
+    // someone is writing the reason: redrawing would close the keyboard, so it waits until they are done
+    const a = document.activeElement;
+    if (a && a.tagName === 'TEXTAREA' && body.contains(a)) {
+      if (!later) { later = true; a.addEventListener('blur', () => setTimeout(() => { later = false; if (body.isConnected) paint(); }, 250), { once: true }); }
+      return;
+    }
     const D = buildData(ctx, ui.weekStart(date));
     const list = D.cell[date + '|' + st.id] || [];
     const mineA = list.find(a => a.empId === me.id);

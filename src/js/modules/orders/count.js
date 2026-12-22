@@ -34,7 +34,7 @@ export function openCount(ctx) {
       h('p', { class: 'cnt-intro' }, 'בוחרים ספק, עוברים על המדף מוצר-מוצר, ואנחנו מחשבים כמה צריך להזמין. 💪'),
       h('div', { class: 'mo-pick' },
         sups.filter(s => n(s)).sort((a, b) => openToday(b) - openToday(a)).map(s => h('button', { class: 'mo-pick-btn', type: 'button', onClick: () => start(s) },
-          emojiDot(s.emoji), h('span', { class: 'grow' }, s.name, h('small', `${n(s)} מוצרים לספירה`)), openToday(s) && ui.pill('מזמינים היום', 'gold'), h('span', { class: 'mo-chev' }, '‹'))),
+          emojiDot(s.emoji), h('span', { class: 'grow' }, s.name, h('small', `${ui.plural(n(s), 'מוצר אחד', 'מוצרים')} לספירה`)), openToday(s) && ui.pill('מזמינים היום', 'gold'), h('span', { class: 'mo-chev' }, '‹'))),
         prods.some(p => Number(p.par) > 0) && h('button', { class: 'mo-pick-btn', type: 'button', onClick: () => start('all') }, emojiDot('🏪'), h('span', { class: 'grow' }, 'כל המאפייה', h('small', `${prods.filter(p => Number(p.par) > 0).length} מוצרים`)), h('span', { class: 'mo-chev' }, '‹'))),
       !prods.some(p => Number(p.par) > 0) && ui.empty('🎯', 'כדי לספור צריך "יעד מלאי" למוצרים. מגדירים אותו בעריכת מוצר בקטלוג.'),
     ];
@@ -108,7 +108,7 @@ export function openCount(ctx) {
     const notCounted = list.filter(p => vals[p.id] == null);
     if (!rows.length) {
       return [h('div', { class: 'snd-ask' }, h('div', { class: 'snd-ask-art' }, '🎉'), h('h3', counted.length ? 'הכול במלאי!' : 'לא ספרנו כלום'),
-        h('p', { class: 'muted' }, counted.length ? `ספרנו ${counted.length} מוצרים ואין מה להזמין${covered.length ? ` (${covered.length} כבר ברשימה)` : ''}.` : 'אפשר לחזור ולספור.'),
+        h('p', { class: 'muted' }, counted.length ? `ספרנו ${ui.plural(counted.length, 'מוצר אחד', 'מוצרים')} ואין מה להזמין${covered.length ? ` (${covered.length} כבר ברשימה)` : ''}.` : 'אפשר לחזור ולספור.'),
         h('div', { class: 'row wrap', style: { justifyContent: 'center' } },
           h('button', { class: 'btn ghost', type: 'button', onClick: () => { stage = 'walk'; idx = 0; cur = ''; render(); } }, 'חזרה לספירה'),
           h('button', { class: 'btn primary', type: 'button', onClick: () => m.close() }, 'סגירה')))];
@@ -117,7 +117,7 @@ export function openCount(ctx) {
     const btn = h('button', { class: 'btn primary big', type: 'button', onClick: () => {
       const items = rows.filter(p => add[p.id] > 0).map(p => ({ productId: p.id, qty: add[p.id] }));
       if (!items.length) { m.close(); return; }
-      addMany(ctx, items, `נוספו ${items.length} פריטים לרשימה מהספירה ✓`);
+      addMany(ctx, items, items.length === 1 ? 'פריט אחד נוסף לרשימה מהספירה ✓' : `נוספו ${items.length} פריטים לרשימה מהספירה ✓`);
       m.close();
       if (!/^#\/orders\/?$/.test(location.hash)) ctx.nav('orders');
     } }, `🧺 להוסיף לרשימה (${total()})`);

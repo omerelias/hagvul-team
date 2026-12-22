@@ -93,7 +93,7 @@ async function clearWeek(ctx, ws) {
   const D = buildData(ctx, ws);
   const list = D.week.filter(a => upcoming(a.date, D.tById[a.shiftId]));
   if (!list.length) { toast('אין מה לנקות'); return; }
-  if (!(await confirmDialog(`למחוק ${list.length} שיבוצים${ws <= today ? ' מהמשמרת הבאה והלאה' : ''}?`, { danger: true, ok: 'ניקוי' }))) return;
+  if (!(await confirmDialog(`למחוק ${ui.plural(list.length, 'שיבוץ אחד', 'שיבוצים')}${ws <= today ? ' מהמשמרת הבאה והלאה' : ''}?`, { danger: true, ok: 'ניקוי' }))) return;
   const back = list.map(a => unassign(ctx, a));
   toast('השבוע נוקה', { ms: 6000, action: 'ביטול', onAction: () => back.forEach(r => reassign(ctx, r)) });
 }

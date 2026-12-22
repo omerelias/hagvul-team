@@ -94,6 +94,6 @@ function orderCard(ctx, o, orders) {
 }
 function reorder(ctx, o) {
   addMany(ctx, (o.lines || []).map(l => ({ productId: l.productId && ctx.store.get('products', l.productId) ? l.productId : null, name: l.name, qty: l.qty, unit: l.unit, supplierId: o.supplierId, note: l.note })),
-    `${(o.lines || []).length} פריטים מההזמנה הועתקו לרשימה ✓`);
+    (o.lines || []).length === 1 ? 'פריט אחד מההזמנה הועתק לרשימה ✓' : `${(o.lines || []).length} פריטים מההזמנה הועתקו לרשימה ✓`);
   ctx.nav('orders');
 }

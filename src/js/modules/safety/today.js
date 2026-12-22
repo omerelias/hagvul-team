@@ -24,7 +24,11 @@ function toggleCheck(ctx, c, log, day) {
     if (!canCancel(ctx, log, MARK_HOURS)) return checkSheet(ctx, c, log, day); // someone else's: shows who
     store.remove('checkLogs', id);
     // putting back the very same document keeps the name and the time on it
-    toast('הסימון בוטל', { action: 'החזרה', onAction: () => { if (!store.get('checkLogs', id)) store.put('checkLogs', log); } });
+    toast('הסימון בוטל', { action: 'החזרה', onAction: () => {
+      const now = store.get('checkLogs', id);
+      if (!now) store.put('checkLogs', log);
+      else if (now.ok === false && log.prev) store.put('checkLogs', newLog(ctx, c, day, true, log.note)); // the report under it came back: fixed, again
+    } });
     return;
   }
   const before = todayStatus(ctx);

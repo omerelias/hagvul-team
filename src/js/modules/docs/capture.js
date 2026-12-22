@@ -19,7 +19,8 @@ async function need(load) {
     let wait = null;
     const slow = setTimeout(() => { wait = modal({ title: 'רגע…', body: h('p', { class: 'muted' }, 'פותח את הסורק') }); }, 400);
     try { return await load(); } catch (e) { console.warn('could not load', e); } finally { clearTimeout(slow); wait && wait.close(); }
-    if (!(await confirmDialog('הסורק עוד לא ירד לטלפון, כנראה בגלל החיבור. מה שצילמת מחכה כאן.', { ok: '🔄 לנסות שוב', title: 'אין חיבור' }))) return null;
+    const off = !navigator.onLine;
+    if (!(await confirmDialog(off ? 'הסורק עוד לא ירד לטלפון. מה שצילמת מחכה כאן עד שיהיה חיבור.' : 'הסורק לא נפתח. מה שצילמת מחכה כאן. אם גם הניסיון הבא לא עוזר, כדאי לסגור את האפליקציה, לפתוח אותה ולצלם שוב.', { ok: '🔄 לנסות שוב', title: off ? 'אין חיבור' : 'משהו השתבש' }))) return null;
   }
 }
 

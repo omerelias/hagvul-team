@@ -50,7 +50,7 @@ function pestCard(ctx, { visit } = {}) {
 function draftsCard(ctx) {
   return h('div', { class: 'card warn m-docs' },
     h('div', { class: 'card-head' }, h('h3', `⏳ ${plural(waiting().length, 'סריקה ממתינה', 'סריקות ממתינות')} להעלאה`)),
-    h('p', { class: 'muted' }, 'שמורות בטלפון ויעלו לבד כשיהיה אינטרנט.'),
+    h('p', { class: 'muted' }, waiting().length === 1 ? 'היא שמורה בטלפון ותעלה לבד כשיהיה אינטרנט.' : 'הן שמורות בטלפון ויעלו לבד כשיהיה אינטרנט.'),
     h('div', { class: 'row wrap' },
       h('button', { class: 'btn primary sm', onClick: () => flushDrafts({ loud: true }) }, '🔄 לנסות עכשיו'),
       h('button', { class: 'btn ghost sm', onClick: () => ctx.nav('docs') }, 'לתיקייה')));

@@ -30,6 +30,8 @@ Documents come with `id`, `_at`, `_by`.
 * The server may refuse a change. It then disappears from the screen and a toast explains. So a screen should not *offer*
   what the rules refuse: check `hagvul_rule` and mirror it in what is shown.
 * After an edit form send only what the person changed: `store.update(col, id, ui.changedFields(before, values))`.
+* Changes that belong together (a shift that moves) share `{grp}`; the first one carries `{if: {field: value}}`:
+  `store.update(col, id, patch, {grp, if})`. If the server refuses it, the rest is refused too.
 * Undo = `put` back the exact document that was removed (without `_at/_by`): the server recognises it and keeps the names.
 
 ## A module
@@ -64,3 +66,9 @@ Repaint with `ui.live(...)`, which never takes away a half-typed input.
 `orders.addToCart(ctx, {name, qty, unit, productId?, supplierId?, note?})` · `schedule.shiftsOn(ctx, dateISO)` → `[{shift, emps}]` ·
 `schedule.myNextShift(ctx)` · `docs.openScan(ctx, {category, title, linkCol, linkId, replaces, docDate})` · `docs.listFor(ctx, {...})` ·
 `docs.readiness(ctx)` · `safety.pestStatus(ctx)` · `safety.pestCardShown(ctx)`
+
+## Food-safety marks, in short
+* An "OK" from a phone that didn't know of a reported problem leaves the problem as it is. Closing it is a change made by someone who saw it.
+* Words on someone else's mark are added after theirs with a name; nobody overwrites.
+* `prev` (server only) = what a colleague had written before the answer changed. Taking your answer back brings it back.
+* `savedAt` (server only) = arrived more than an hour after `at`. The time to take something back counts from there.
