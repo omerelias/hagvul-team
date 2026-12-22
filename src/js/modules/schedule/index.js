@@ -6,6 +6,7 @@ import { S, canSee, getTypes, liveSwap, swapAhead } from './data.js';
 import { badge, myNextShift, quick, shiftsOn, widgets } from './home.js';
 import { viewHours } from './hours.js';
 import { weekShifts } from './knows.js';
+import { openPersonal } from './personal.js';
 import { inThatShift, viewSwaps } from './swaps.js';
 import { bakeryToday } from './time.js';
 import { viewTypes } from './types.js';
@@ -83,4 +84,5 @@ export default {
   badge,
   shiftsOn,
   myNextShift,
+  openPersonal,
 };

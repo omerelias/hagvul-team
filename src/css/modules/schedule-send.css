@@ -1,1 +1,76 @@
-/* see src/js/modules/schedule */
+/* A message to each person: personal.js. The sheet keeps one height, so the card stays where it is from person to person. */
+.m-schedule.send-run{min-height:calc(92dvh - 154px - env(safe-area-inset-bottom));display:flex;flex-direction:column}
+@media (min-width:700px){.m-schedule.send-run{min-height:min(620px,calc(92dvh - 154px))}}
+.m-schedule .send-bar{display:flex;align-items:center;gap:10px;font-weight:700;font-size:13.5px;color:var(--brown-2);margin-bottom:10px}
+.m-schedule .send-bar .sch-bar{flex:1;margin:0;height:7px;overflow:hidden}
+.m-schedule .send-draft{font-size:13.5px;font-weight:600;color:var(--brown-2);background:var(--warn-bg);border-radius:10px;padding:7px 11px;margin-bottom:10px}
+.m-schedule .send-card{border:1.5px solid var(--line-2);border-radius:20px;background:var(--paper);padding:14px;box-shadow:var(--shadow);flex:none}
+.m-schedule .send-card.in{animation:sendIn .22s ease-out}
+@keyframes sendIn{from{opacity:0;transform:translateX(-14px)}}
+.m-schedule .send-top{display:flex;align-items:center;gap:12px}
+.m-schedule .send-top .avatar{width:50px;height:50px;font-size:18px}
+.m-schedule .send-name{display:flex;align-items:center;gap:8px;min-height:28px}
+.m-schedule .send-name b{font:700 21px/1.25 var(--serif);color:var(--brown);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.m-schedule .send-name .pill{flex:none}
+.m-schedule .send-count{font-size:14.5px;font-weight:600;color:var(--muted)}
+/* the week in seven squares */
+.m-schedule .send-days{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;margin:14px 0 0}
+.m-schedule .send-day{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;height:48px;border-radius:11px;background:var(--line);color:var(--muted);border:1.5px solid transparent;font-family:var(--sans)}
+.m-schedule .send-day b{font:800 15px/1 var(--sans)}
+.m-schedule .send-day small{font:700 10.5px/1 var(--sans);height:11px;direction:ltr;font-variant-numeric:tabular-nums}
+.m-schedule .send-day.on{background:linear-gradient(to left,var(--c) 50%,var(--c2) 50%);color:#fff}
+.m-schedule .send-day.gone{background:transparent;border:1.5px dashed var(--c);color:var(--brown-2)}
+.m-schedule .send-day.gone b,.m-schedule .send-day.gone small{text-decoration:line-through}
+.m-schedule .send-day.past{opacity:.4}
+.m-schedule .send-day i{position:absolute;top:-7px;inset-inline-end:-4px;width:19px;height:19px;border-radius:50%;display:flex;align-items:center;justify-content:center;font:900 14px/1 var(--sans);color:#fff;box-shadow:0 0 0 2px var(--paper)}
+.m-schedule .send-day i.plus{background:#2f7a45}.m-schedule .send-day i.minus{background:#a83a2c}.m-schedule .send-day i.time{background:#a55a14}
+/* words and question in one place */
+.m-schedule .send-say{display:grid;align-items:center;min-height:46px;margin:10px 0}
+.m-schedule .send-say>p{grid-area:1/1;font-size:15px;line-height:1.4;font-weight:600;color:var(--brown-2)}
+.m-schedule .send-say>.chg{color:var(--warn);font-weight:700}
+.m-schedule .send-say>.send-q{font:700 22px/1.2 var(--serif);color:var(--brown);text-align:center}
+.m-schedule .send-say.asking>p:first-child{visibility:hidden}
+.m-schedule .send-go:disabled{opacity:.7}
+.m-schedule .send-card .btn.big{white-space:normal;line-height:1.2;padding:6px 18px}
+.m-schedule .send-links{display:flex;flex-wrap:wrap;justify-content:center;gap:0 6px;min-height:44px;margin:6px 0 -8px}
+.m-schedule .send-link{min-height:44px;padding:0 9px;font-weight:700;font-size:14.5px;color:var(--gold-d)}
+.m-schedule .send-link:active{opacity:.6}
+.m-schedule .send-see{margin-top:10px}
+.m-schedule .send-msg{overflow-wrap:anywhere;max-height:none}
+.m-schedule .send-to{font-size:14px;color:var(--muted);margin-top:4px}
+/* a number that is missing */
+.m-schedule .send-phone{padding:2px 0 0}
+.m-schedule .send-phone-row{display:flex;gap:8px}
+.m-schedule .send-phone-row input{flex:1;min-width:0;min-height:50px}
+.m-schedule .send-phone-row .btn{flex:none;min-height:50px}
+.m-schedule .send-err{min-height:21px;font-size:13.5px;font-weight:700;color:var(--bad);padding:2px 4px 0}
+.m-schedule .send-contact{border-color:#1f9d55;color:var(--ok);margin-bottom:4px}
+/* the end */
+.m-schedule .send-done{text-align:center;padding:26px 16px 22px;background:linear-gradient(0deg,var(--card),var(--ok-bg));border-color:color-mix(in srgb,var(--ok) 35%,transparent)}
+.m-schedule .send-done-e{font-size:58px;line-height:1.1;animation:sendPop .5s cubic-bezier(.2,.9,.3,1.5)}
+@keyframes sendPop{from{transform:scale(.4) rotate(-20deg);opacity:0}}
+.m-schedule .send-done h4{font:900 25px/1.25 var(--serif);color:var(--brown);margin:8px 0 6px}
+.m-schedule .send-done .btn{margin-top:12px}
+/* the three quiet lists */
+.m-schedule .send-g{margin-top:18px}
+.m-schedule .send-g h4{font:800 13.5px/1.3 var(--sans);color:var(--brown-2)}
+.m-schedule .send-g.busy{opacity:.45}
+.m-schedule .send-p{display:flex;align-items:center;gap:10px;width:100%;min-height:54px;padding:5px 0;text-align:start;border-bottom:1px dashed var(--line)}
+.m-schedule .send-p>.pill{flex:none}
+.m-schedule .send-p .avatar.sm{width:32px;height:32px;font-size:12px}
+.m-schedule .send-who{flex:1;min-width:0;display:flex;flex-direction:column}
+.m-schedule .send-who b{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.m-schedule .send-who small{font-size:13px;color:var(--muted);line-height:1.35}
+.m-schedule .send-chev{flex:none;color:var(--muted);font-size:20px;line-height:1;transition:transform .15s}
+.m-schedule .send-chev.on{transform:rotate(-90deg)}
+.m-schedule .send-add{flex:none;font-weight:700;font-size:14.5px;color:var(--gold-d)}
+.m-schedule .send-miss .send-phone{padding-top:8px}
+.m-schedule .send-fold{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:44px}
+.m-schedule .send-known .send-p{flex-wrap:wrap}
+.m-schedule .send-known .send-who{flex:1 1 104px}
+.m-schedule .send-acts .send-link{padding:0 7px;font-size:14px}
+.m-schedule .send-acts{display:flex;flex:none;margin-inline-start:auto}
+.m-schedule .send-all{display:block;margin:10px auto 0}
+.m-schedule .send-idle{margin-top:18px;font-size:13px}
+.m-schedule .send-empty{display:flex;flex-direction:column;gap:10px;margin-top:16px}
+@supports not (background:color-mix(in srgb,red,blue)){.m-schedule .send-done{border-color:var(--ok)}}
