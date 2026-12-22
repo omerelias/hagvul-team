@@ -164,7 +164,7 @@ test('counting the shelf puts exactly what is missing on the list', async () => 
 });
 
 test('from the home screen: the card and the quick sheet', async () => {
-  await type(maya, '1 בצל'); await settled(); await yossi.go('home'); await yossi.page.locator('.mo-w', { hasText: 'היום מזמינים מ: ירקות לדוגמה' }).waitFor(); await yossi.page.locator('.home-more').click({ timeout: 500 }).catch(() => {}); await yossi.page.locator('.mo-w-cart', { hasText: 'פריט אחד' }).waitFor();
+  await type(maya, '1 בצל'); await settled(); await yossi.go('home'); await yossi.page.locator('.mo-w', { hasText: 'מזמינים היום' }).locator('.mo-w-row', { hasText: 'ירקות לדוגמה' }).waitFor(); await yossi.page.locator('.home-more').click({ timeout: 500 }).catch(() => {}); await yossi.page.locator('.mo-w-cart', { hasText: 'פריט אחד' }).waitFor();
   await yossi.page.locator('.quick-btn', { hasText: 'להוסיף לרשימה' }).click(); await type(yossi, '3 תרד'); await until(() => b.row('cart', 'prod-spinach'), 'spinach'); await press(yossi, 'ברשימה 2 פריטים'); await line(yossi, 'תרד').waitFor(); await closed(yossi);
 });
 

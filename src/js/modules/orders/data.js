@@ -14,7 +14,7 @@ export const cartList = ctx => ctx.store.list('cart').filter(c => Number(c.qty) 
 export const supOf = (ctx, id) => (id ? ctx.store.get('suppliers', id) : null);
 export const prodEmoji = (ctx, item) => {
   const p = item.productId ? ctx.store.get('products', item.productId) : null;
-  return (p && p.emoji) || item.emoji || guessEmoji(item.name) || '📝';
+  return (p && p.emoji) || item.emoji || guessEmoji(item.name);
 };
 
 // ---------- finding a product by what someone typed ----------

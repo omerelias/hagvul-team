@@ -4,7 +4,7 @@ import * as ui from '../../ui/index.js';
 import { firstName, qtyTxt } from './text.js';
 import { cartList, meOf, supOf } from './data.js';
 import { deliveryOptions } from './days.js';
-import { emojiDot, qtyEl, toastOnce, waIcon } from './parts.js';
+import { qtyEl, supSign, toastOnce, waIcon } from './parts.js';
 import { forgetPending, markSent, notSent, sendingNow, startSending, tellSupplierTwice } from './sent.js';
 const { h, mount, modal } = ui;
 
@@ -42,7 +42,7 @@ export function openSend(ctx, supId) {
   const paintWarn = () => {
     const w = sendingNow(ctx, supId);
     warnBox.hidden = !w;
-    if (w) mount(warnBox, `⚠️ ${firstName(w.by) || 'מישהו'} פתח/ה ווצאפ להזמנה הזאת ${ui.relTime(w.at)}. כדאי לבדוק ביניכם לפני ששולחים, שלא יֵצא פעמיים.`);
+    if (w) mount(warnBox, `${firstName(w.by) || 'מישהו'} פתח/ה ווצאפ להזמנה הזאת ${ui.relTime(w.at)}. כדאי לבדוק ביניכם לפני ששולחים, שלא יֵצא פעמיים.`);
   };
 
   // a missing number can be filled in by anyone; changing one that is there is for managers
@@ -50,8 +50,8 @@ export function openSend(ctx, supId) {
   let newPhone = false;
   const paintPhone = () => {
     if (sup.phone && !newPhone) {
-      mount(phoneBox, h('div', { class: 'snd-to' }, emojiDot(sup.emoji), h('div', { class: 'grow' }, h('b', sup.contact || sup.name), h('div', { class: 'muted num' }, sup.phone)),
-        ctx.isManager() && h('button', { class: 'btn ghost sm', type: 'button', onClick: () => { newPhone = true; paintPhone(); } }, 'שינוי')));
+      mount(phoneBox, h('div', { class: 'snd-to' }, supSign(sup), h('div', { class: 'grow' }, h('b', sup.contact || sup.name), h('div', { class: 'muted num' }, sup.phone)),
+        ctx.isManager() && h('button', { class: 'mo-link', type: 'button', onClick: () => { newPhone = true; paintPhone(); } }, 'שינוי')));
       return;
     }
     const inp = h('input', { type: 'tel', inputmode: 'tel', dir: 'ltr', placeholder: '050-0000000', autocomplete: 'off', class: 'snd-phone' });
@@ -61,12 +61,12 @@ export function openSend(ctx, supId) {
       const saved = store.update('suppliers', sup.id, { phone: ph });
       if (!saved) { toastOnce('הספק נמחק בינתיים', { kind: 'warn' }); return; }
       sup = saved; newPhone = false;
-      toastOnce('המספר נשמר לספק ✓', { kind: 'ok' });
+      toastOnce('המספר נשמר לספק', { kind: 'ok' });
       paintPhone();
     };
     inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); save(); } });
     mount(phoneBox, h('div', { class: 'snd-nophone' },
-      h('b', newPhone ? `📱 מספר חדש ל${sup.name}` : `📱 אין עדיין מספר ווצאפ ל${sup.name}`),
+      h('b', newPhone ? `מספר חדש ל${sup.name}` : `אין עדיין מספר ווצאפ ל${sup.name}`),
       h('p', { class: 'muted' }, 'מוסיפים פעם אחת, ומעכשיו זה נשלח ישר אליו. אפשר גם לדלג ולבחור איש קשר בווצאפ.'),
       h('div', { class: 'row' }, inp, h('button', { class: 'btn primary', type: 'button', onClick: save }, 'שמירה'))));
   };
@@ -83,7 +83,7 @@ export function openSend(ctx, supId) {
   const lineChips = h('div', { class: 'snd-lines' });
   const linesLbl = h('div', { class: 'snd-lbl' });
   const linesWrap = h('div', null, linesLbl, lineChips);
-  const paintLines = () => { linesWrap.hidden = items.length <= 1; linesLbl.textContent = `📦 מה נכנס להזמנה (${included.size}/${items.length})`; mount(lineChips, items.map(i => h('button', {
+  const paintLines = () => { linesWrap.hidden = items.length <= 1; linesLbl.textContent = `מה נכנס להזמנה (${included.size}/${items.length})`; mount(lineChips, items.map(i => h('button', {
     class: 'snd-line' + (included.has(i.id) ? ' on' : ''), type: 'button',
     onClick: () => {
       if (included.has(i.id)) { if (included.size === 1) { toastOnce('צריך לפחות פריט אחד'); return; } included.delete(i.id); } else included.add(i.id);
@@ -91,7 +91,7 @@ export function openSend(ctx, supId) {
       if (dirty) toastOnce('בנינו את ההודעה מחדש');
       regen();
     },
-  }, h('span', { class: 'check' + (included.has(i.id) ? ' on' : '') }, included.has(i.id) ? '✓' : ''), h('span', { class: 'grow' }, i.name), h('b', qtyEl(i.qty, i.unit))))); };
+  }, h('span', { class: 'check' + (included.has(i.id) ? ' on' : '') }, included.has(i.id) && ui.icon('check')), h('span', { class: 'grow' }, i.name), h('b', qtyEl(i.qty, i.unit))))); };
 
   const body = h('div', { class: 'm-orders snd' });
   const foot = h('div', { class: 'modal-actions m-orders snd-foot' });
@@ -123,28 +123,28 @@ export function openSend(ctx, supId) {
     forgetPending();
     const o = ctx.store.list('orders').filter(x => x.supplierId === supId && Date.now() - new Date(x.sentAt).getTime() < 30 * 60000).sort((a, b) => String(b.sentAt).localeCompare(String(a.sentAt)))[0];
     mount(body, h('div', { class: 'snd-ask' },
-      h('div', { class: 'snd-ask-art', 'aria-hidden': 'true' }, '🙌'),
+      h('div', { class: 'empty-emoji' }, ui.icon(o ? 'check' : 'info')),
       h('h3', o ? `${firstName(o.sentBy) || 'מישהו'} כבר שלח/ה את ההזמנה` : 'הפריטים ירדו מהרשימה'),
       h('p', { class: 'muted' }, o ? `ההזמנה ל${sup.name} יצאה ${ui.relTime(o.sentAt)}. ${opened ? 'אם גם ההודעה שלך יצאה, כדאי להגיד לספק להתייחס רק לאחת.' : 'אין צורך לשלוח שוב.'}` : 'מישהו הוריד אותם בינתיים. אין מה לשלוח.'),
-      o && opened && h('button', { class: 'btn ghost sm', type: 'button', onClick: () => tellSupplierTwice(ctx, supId) }, '💬 לעדכן את הספק')));
+      o && opened && h('button', { class: 'btn ghost sm', type: 'button', onClick: () => tellSupplierTwice(ctx, supId) }, 'לעדכן את הספק')));
     mount(foot,
-      o && h('button', { class: 'btn ghost', type: 'button', onClick: () => { m.close(); ctx.nav('orders/history'); } }, '🧾 להיסטוריה'),
+      o && h('button', { class: 'btn ghost', type: 'button', onClick: () => { m.close(); ctx.nav('orders/history'); } }, 'להיסטוריה'),
       h('button', { class: 'btn primary', type: 'button', onClick: () => m.close() }, 'סגירה'));
   };
   const offs = [store.on(['cart', 'orders'], sync), store.on('suppliers', syncSup)];
-  const m = modal({ title: `${sup.emoji || '🚚'} הזמנה מ${sup.name}`, body, onClose: () => offs.forEach(off => off()) });
+  const m = modal({ title: `הזמנה מ${sup.name}`, body, onClose: () => offs.forEach(off => off()) });
   m.el.appendChild(foot);
 
   const compose = () => {
     state = 'compose';
     mount(body,
       warnBox, phoneBox,
-      h('div', { class: 'snd-lbl' }, '🚚 לאיזה יום?'), dayChips,
+      h('div', { class: 'snd-lbl' }, 'לאיזה יום?'), dayChips,
       linesWrap,
-      h('div', { class: 'snd-lbl' }, '💬 ההודעה (אפשר לערוך)'), ta,
-      sup.minOrder ? h('p', { class: 'og-min' }, `💡 מינימום הזמנה: ${sup.minOrder}`) : null);
+      h('div', { class: 'snd-lbl' }, 'ההודעה (אפשר לערוך)'), ta,
+      sup.minOrder ? h('p', { class: 'og-min' }, `מינימום הזמנה: ${sup.minOrder}`) : null);
     mount(foot,
-      h('button', { class: 'btn ghost', type: 'button', onClick: copy }, '📋 העתקה'),
+      h('button', { class: 'btn ghost', type: 'button', onClick: copy }, 'העתקה'),
       h('button', { class: 'btn wa snd-go', type: 'button', onClick: openWa }, waIcon(), 'פתיחת ווצאפ'));
     paintWarn(); paintPhone(); paintDays(); paintLines();
     if (!ta.value || stale) regen(); else requestAnimationFrame(grow);
@@ -152,7 +152,7 @@ export function openSend(ctx, supId) {
   const start = how => { opened = true; return startSending(ctx, sup, linesNow(), { text: ta.value, delivery: opts[di].iso, how }); };
   async function copy() {
     if (!linesNow().length) { gone(); return; }
-    try { await navigator.clipboard.writeText(ta.value); toastOnce('ההודעה הועתקה ✓ אפשר להדביק בכל מקום', { kind: 'ok' }); }
+    try { await navigator.clipboard.writeText(ta.value); toastOnce('ההודעה הועתקה. אפשר להדביק בכל מקום', { kind: 'ok' }); }
     catch { ta.select(); document.execCommand && document.execCommand('copy'); toastOnce('סמנו והעתיקו את הטקסט'); }
     askSent(start('copy'));
   }
@@ -166,13 +166,13 @@ export function openSend(ctx, supId) {
     state = 'confirm';
     const n = p.lines.length, wa = p.how === 'wa';
     mount(body, h('div', { class: 'snd-ask' },
-      h('div', { class: 'snd-ask-art', 'aria-hidden': 'true' }, wa ? '📨' : '📋'),
+      h('div', { class: 'empty-emoji' }, ui.icon(wa ? 'send' : 'copy')),
       h('h3', `ההזמנה ל${sup.name} נשלחה?`),
       h('p', { class: 'muted' }, `אם כן, ${n} ${n === 1 ? 'הפריט עובר' : 'הפריטים עוברים'} להיסטוריה ויורדים מהרשימה, כדי שאף אחד לא יזמין שוב בטעות.`),
       wa && h('button', { class: 'btn ghost sm', type: 'button', onClick: () => ui.openWhatsApp(sup.phone || '', p.text) }, 'לפתוח שוב את ווצאפ')));
     mount(foot,
       h('button', { class: 'btn ghost', type: 'button', onClick: () => { notSent(ctx, supId); opened = false; compose(); } }, 'עוד לא'),
-      h('button', { class: 'btn primary snd-yes', type: 'button', onClick: () => { markSent(ctx, p); m.close(); } }, 'כן, נשלח ✓'));
+      h('button', { class: 'btn primary snd-yes', type: 'button', onClick: () => { markSent(ctx, p); m.close(); } }, 'כן, נשלח'));
   }
   compose();
 }
