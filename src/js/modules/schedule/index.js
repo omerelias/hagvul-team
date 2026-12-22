@@ -2,9 +2,10 @@
 // Here only the tabs and the wiring; each tab, sheet and the scheduler has its own file next to this one.
 import * as ui from '../../ui/index.js';
 import { viewAvail } from './avail.js';
-import { S, getTypes, liveSwap, swapAhead } from './data.js';
+import { S, canSee, getTypes, liveSwap, swapAhead } from './data.js';
 import { badge, myNextShift, quick, shiftsOn, widgets } from './home.js';
 import { viewHours } from './hours.js';
+import { weekShifts } from './knows.js';
 import { inThatShift, viewSwaps } from './swaps.js';
 import { bakeryToday } from './time.js';
 import { viewTypes } from './types.js';
@@ -39,7 +40,21 @@ export default {
   title: 'סידור עבודה',
   render(root, ctx) {
     root.classList.add('m-schedule');
-    if (!S.ws) { const t = bakeryToday(); S.ws = ui.weekStart(t); S.day = ui.dayOfWeek(t); }
+    if (!S.ws) {
+      // this week still in the oven for staff? open on the week of my next shift instead of an empty screen
+      let t = bakeryToday();
+      if (!canSee(ctx, ui.weekStart(t))) { const nx = myNextShift(ctx); if (nx) t = nx.date; }
+      S.ws = ui.weekStart(t); S.day = ui.dayOfWeek(t);
+    }
+    // a link to one week: schedule/week/2026-12-27, schedule/avail/2026-12-27
+    if (/^\d{4}-\d\d-\d\d$/.test(ctx.params[1] || '')) {
+      const ws = ui.weekStart(ctx.params[1]), me = (ctx.me() || {}).id;
+      if (ctx.params[0] === 'avail') S.availWs = ws;
+      else if (S.ws !== ws) {
+        const mine = (weekShifts(ctx, ws)[me] || [])[0], t = bakeryToday();
+        S.ws = ws; S.day = ws === ui.weekStart(t) ? ui.dayOfWeek(t) : mine ? ui.dayOfWeek(mine.a.date) : 0;
+      }
+    }
     if (!S.view) S.view = localStorage.getItem('hg:sch:view') || (matchMedia('(min-width: 700px)').matches ? 'grid' : 'day');
     let tab;
     const paint = () => {

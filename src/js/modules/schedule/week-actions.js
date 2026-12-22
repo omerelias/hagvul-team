@@ -1,9 +1,10 @@
 // What a manager does with a whole week: publish it, send it to the group, copy, clear, note.
 import * as ui from '../../ui/index.js';
-import { S, assign, buildData, isPub, markPublished, needOf, reassign, unassign, weekDoc } from './data.js';
+import { S, assign, buildData, isPub, needOf, reassign, unassign, weekDoc } from './data.js';
+import { markPublished, saveNote } from './knows.js';
 import { appLink } from './parts.js';
 import { openPersonal } from './personal.js';
-import { dm, hoursIn, shiftEmoji, upcoming, weekLabel } from './time.js';
+import { dm, hoursText, shiftEmoji, upcoming, weekLabel } from './time.js';
 
 const { h, toast, modal, confirmDialog } = ui;
 
@@ -14,7 +15,7 @@ function waText(ctx, ws, note) {
   if (note) L.push(`📝 ${note}`, '');
   // hours once at the top, so every day line is just "shift: names" (reads cleanly right to left)
   // (a plain hyphen keeps "06:00-14:00" in order inside Hebrew text, an en dash would flip it)
-  L.push('⏰ *השעות*', ...D.types.map(st => `${shiftEmoji(st)} ${st.name} ${hoursIn(st, D.days).map((x, i) => `${i ? `מיום ${ui.DAYS[ui.dayOfWeek(x.from)]} ` : ''}${x.st.start}-${x.st.end}`).join(', ')}`), '');
+  L.push('⏰ *השעות*', ...D.types.map(st => `${shiftEmoji(st)} ${st.name} ${hoursText(st, D.days)}`), '');
   for (const d of D.days) {
     const lines = [];
     for (const st of D.types) {
@@ -25,7 +26,7 @@ function waText(ctx, ws, note) {
     if (!lines.length) continue;
     L.push(`*יום ${ui.DAYS[ui.dayOfWeek(d)]} ${dm(d)}*`, ...lines, '');
   }
-  L.push('🔁 צריכים החלפה? מבקשים באפליקציה:', appLink('schedule'));
+  L.push('🔁 צריכים החלפה? מבקשים באפליקציה:', appLink('schedule/week/' + ws));
   return L.join('\n');
 }
 
@@ -40,7 +41,7 @@ export function openPublish(ctx, ws) {
   const pre = h('pre', { class: 'sch-wa', dir: 'rtl' });
   const upd = () => { pre.textContent = waText(ctx, ws, note.value.trim()); };
   note.addEventListener('input', upd); upd();
-  const save = () => markPublished(ctx, ws, { note: note.value.trim() });
+  const save = group => markPublished(ctx, ws, { group, note: note.value.trim() });
   const m = modal({
     title: wk.published ? '📲 שליחת הסידור' : '📣 פרסום הסידור',
     body: h('div', { class: 'm-schedule sch-pub' },
@@ -52,8 +53,8 @@ export function openPublish(ctx, ws) {
       } }, h('span', { class: 'li-emoji' }, '👤'), h('span', { class: 'li-main' }, h('span', { class: 'li-title' }, 'לשלוח לכל אחד את המשמרות שלו'), h('span', { class: 'li-sub' }, 'הודעה אישית בווצאפ, אחד אחד')), h('span', { 'aria-hidden': 'true' }, '‹')),
       h('div', { class: 'sch-wa-k' }, 'או הסידור המלא לקבוצה. כך זה ייראה:'), pre),
     actions: [
-      { label: wk.published ? 'עדכון בלבד' : 'פרסום', kind: 'primary', onClick: () => { save(); ui.haptic(20); toast(wk.published ? 'עודכן ✓' : 'הסידור פורסם 🎉 כל הצוות רואה אותו', { kind: 'ok' }); } },
-      { label: 'שליחה לקבוצה בווצאפ', kind: 'wa', onClick: () => { save(); ui.openWhatsApp('', pre.textContent); toast('הסידור פורסם ונשלח 🎉', { kind: 'ok' }); } },
+      { label: wk.published ? 'עדכון בלבד' : 'פרסום', kind: 'primary', onClick: () => { save(false); ui.haptic(20); toast(wk.published ? 'עודכן ✓' : 'הסידור פורסם 🎉 כל הצוות רואה אותו', { kind: 'ok' }); } },
+      { label: 'שליחה לקבוצה בווצאפ', kind: 'wa', onClick: () => { save(true); ui.openWhatsApp('', pre.textContent); toast('הסידור פורסם ונשלח 🎉', { kind: 'ok' }); } },
     ],
   });
 }
@@ -102,8 +103,6 @@ async function clearWeek(ctx, ws) {
   const back = list.map(a => unassign(ctx, a));
   toast('השבוע נוקה', { ms: 6000, action: 'ביטול', onAction: () => back.forEach(r => reassign(ctx, r)) });
 }
-// The note alone, never "not published": a colleague may have published the week and this phone hasn't heard yet.
-function saveNote(ctx, ws, note) { ctx.store.put('weeks', { ...weekDoc(ctx, ws), id: ws, note }); }
 async function editNote(ctx, ws) {
   const v = await ui.formDialog('הערה לשבוע', [{ key: 'note', label: 'הערה', type: 'textarea', value: (weekDoc(ctx, ws) || {}).note || '', placeholder: 'למשל: יום שישי סוגרים ב-15:00' }]);
   if (!v) return;

@@ -1,6 +1,13 @@
 @import "./app.css";
 @import "./modules/orders.css";
 @import "./modules/schedule.css";
+@import "./modules/schedule-send.css";
+@import "./modules/schedule-publish.css";
+@import "./modules/schedule-week.css";
+@import "./modules/schedule-mine.css";
+@import "./modules/schedule-kinds.css";
+@import "./modules/schedule-change.css";
+@import "./modules/team.css";
 @import "./modules/safety.css";
 @import "./modules/docs.css";
 @import "./modules/board.css";

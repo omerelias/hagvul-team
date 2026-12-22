@@ -58,8 +58,11 @@ Repaint with `ui.live(...)`, which never takes away a half-typed input.
   - free-text cart ids are made from the words (`t-...`). `sending_<supplierId>` `{kind:'sending', qty:0}` = someone has
     WhatsApp open for that supplier; so only lines with `qty > 0` are on the list. Order lines carry `from` (their list line).
   - two phones that add the same product without knowing of each other: one line, the larger amount.
-- schedule: `shiftTypes`, `assign` (`<date>_<shiftTypeId>_<empId>`), `avail` (`<weekStart>_<empId>`), `weeks` (`<weekStart>`; `pub` = everyone's shifts at publishing, `told_<empId>` = what a personal WhatsApp message said, a field each so two managers can share the sending; both only through `data.js`, for "changed since". `sent` is the older, whole-week form), `swaps`
-  - `shiftTypes.was` `[{until, start, end}]` = the hours a kind of shift had up to a date (`since` = when the present ones were set). New hours count from the next shift; always read hours through `at(type, date)` (`time.js`), so past weeks and the payroll file stay as they were
+- schedule: `shiftTypes`, `assign` (`<date>_<shiftTypeId>_<empId>`), `avail` (`<weekStart>_<empId>`; `seen` = "got it" from that person), `weeks` (`<weekStart>`), `swaps`
+  - **hours**: a kind of shift can have other hours on a weekday (`h0`..`h6`), on one date (`on_<date>`), and had others before (`was`).
+    Never read `start`/`end` of a kind for a date: `at(kind, date)` (`time.js`) does, `kinds.js` writes. Past weeks and the payroll file stay as they were.
+  - **who knows what** (`weeks.pub`, `weeks.told_<empId>`, `avail.seen`): only through `knows.js`, which explains the form. `weekStatus(ctx, ws)` answers "who is still waiting to hear, and what changed for them"
+  - links: `#/schedule/week/<any date>` and `#/schedule/avail/<any date>` open that week; `#j=<code>&e=<who>&to=<screen>` signs in and goes there
 - safety: `checks`, `checkLogs` (`<period>_<checkId>`), `fridges`, `temps`, `pest`, `actions`. `savedAt` on a mark or a reading = it reached the server more than an hour after its time
 - docs: `files` (metadata; the pages are in file storage), board: `posts`
 

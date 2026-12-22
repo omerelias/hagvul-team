@@ -17,27 +17,31 @@ const frame = (...kids) => h('div', { class: 'who' }, h('div', { class: 'who-log
 
 // the code in the address, if we came through a personal link. It leaves the address once it was used.
 export function linkCode() {
-  const m = location.hash.match(/^#j=([^&]+)(?:&e=([^&]+))?/);
+  const m = location.hash.match(/^#j=([^&]+)(?:&e=([^&]+))?(?:&to=([^&]+))?/);
   const plain = t => { try { return decodeURIComponent(t || ''); } catch { return t; } }; // (a link that was cut in the middle)
-  return m ? { code: plain(m[1]), emp: plain(m[2]) } : null;
+  return m ? { code: plain(m[1]), emp: plain(m[2]), to: plain(m[3]) } : null;
 }
 export const oldLink = () => /[#?&]k=/.test(location.href);
-const cleanUrl = () => history.replaceState(null, '', location.pathname + '#/home');
+// where to go once inside: what the link was about, or the screen somebody tapped before they were signed in
+const cleanUrl = to => {
+  const at = /^#\/([\w/-]+)$/.exec(location.hash), go = /^[\w/-]+$/.test(to || '') ? to : at ? at[1] : 'home';
+  history.replaceState(null, '', location.pathname + '#/' + go);
+};
 
 // Called at boot when the address holds a code. -> true when it took over the screen
 export async function useLink(view, onIn) {
   const link = linkCode();
-  if (!link || store.mode === 'local') { if (link) cleanUrl(); return false; }
+  if (!link || store.mode === 'local') { if (link) cleanUrl(link.to); return false; }
   const cur = me();
   if (cur) {
-    if (link.emp === cur.id) { cleanUrl(); return false; } // my own link, and I'm already in
+    if (link.emp === cur.id) { cleanUrl(link.to); return false; } // my own link, and I'm already in
     if (!(await confirmDialog(`המכשיר הזה מחובר בתור ${cur.name}. להחליף למי שהקישור שלו/ה?`, { title: 'החלפת משתמש', ok: 'החלפה' }))) { cleanUrl(); return false; }
   }
-  loginScreen(view, onIn, { code: link.code, go: true });
+  loginScreen(view, onIn, { code: link.code, go: true, to: link.to });
   return true;
 }
 
-export function loginScreen(view, onIn, { code = '', go = false } = {}) {
+export function loginScreen(view, onIn, { code = '', go = false, to = '' } = {}) {
   document.body.classList.add('signed-out');
   const input = h('input', { type: 'text', dir: 'ltr', class: 'code-in', value: pretty(code), placeholder: 'XXXXX-XXXXX', maxlength: 14, autocomplete: 'one-time-code', autocapitalize: 'characters', autocorrect: 'off', spellcheck: 'false', 'aria-label': 'קוד אישי', enterkeyhint: 'go' });
   const msg = h('p', { class: 'who-msg', role: 'alert' });
@@ -48,7 +52,7 @@ export function loginScreen(view, onIn, { code = '', go = false } = {}) {
     btn.disabled = true; btn.textContent = 'רגע…'; msg.textContent = '';
     let r;
     try { r = await store.login(c, deviceName()); } catch (e) { r = { error: e.kind === 'offline' ? 'offline' : e.message }; }
-    if (r.ok) { cleanUrl(); onIn(r.me, c); return; }
+    if (r.ok) { cleanUrl(to); onIn(r.me, c); return; }
     btn.disabled = false; btn.textContent = 'כניסה';
     msg.textContent = ERR[r.error] || `משהו השתבש (${r.error}).`;
   };

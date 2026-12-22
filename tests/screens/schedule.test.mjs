@@ -88,7 +88,7 @@ test('a week from empty to published: staff see nothing until then, and no wish 
 test('"changed since publishing" appears only after a real change, whatever the clocks say', async () => {
   await b.server.sql("update public.hagvul_docs set updated_at = now() + interval '1 hour', rev = nextval('public.hagvul_rev') where col = 'assign' and data ->> 'date' >= $1 and data ->> 'date' <= $2", [W[1], add(W[1], 6)]);
   await dana.sync(); await week(dana, 1, 3); await nap(100); assert.equal(await dana.page.locator('.sch-banner.warn').count(), 0);
-  await card(dana, 'לילה').click(); await dana.page.locator('.sch-cand').first().click(); await closeSheet(dana);
+  await card(dana, 'לילה').click(); await dana.page.locator('.sch-cand', { hasNotText: 'דנה' }).first().click(); await closeSheet(dana);
   await dana.page.locator('.sch-banner.warn', { hasText: 'היו שינויים' }).waitFor();
 });
 

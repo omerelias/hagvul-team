@@ -3,15 +3,13 @@
 import * as ui from '../../ui/index.js';
 import { at, durH, fmtH, interval, toMin, weekDays } from './time.js';
 
-export { at };
-
 export const REST_H = 8;          // minimum rest between two shifts
 const MAX_DEFAULT = 6;     // shifts a week when the employee has no maxShifts
 
 export const PALETTE = ['#b07a2a', '#3f6a75', '#4e5a8a', '#8a3b52', '#6b7a3a', '#a2542c', '#2f7a5a', '#8f6a24', '#7a4a22', '#5a3417'];
 
 // view state survives re-renders and tab switches
-export const S = { ws: null, day: 0, view: null, swipe: 0, gridX: null, availWs: null, availFor: null, drafts: new Map(), hMode: 'week', hAnchor: null, recent: new Map() };
+export const S = { ws: null, day: 0, view: null, swipe: 0, gridX: null, mine: false, availWs: null, availFor: null, drafts: new Map(), hMode: 'week', hAnchor: null, recent: new Map() };
 
 export function getTypes(ctx) {
   return ctx.store.list('shiftTypes').filter(t => t.name && t.start && t.end)
@@ -109,61 +107,4 @@ export function unassign(ctx, a) {
 export function reassign(ctx, { a, swaps }) {
   ctx.store.put('assign', a);
   for (const sw of swaps) if ((ctx.store.get('swaps', sw.id) || {}).status === 'cancelled') ctx.store.update('swaps', sw.id, { status: sw.status });
-}
-export function hash(list) {
-  let x = 0;
-  for (const c of list.join()) x = (x * 31 + c.charCodeAt(0)) >>> 0;
-  return `${list.length}-${x.toString(36)}`;
-}
-
-// ---------- who knows what about a published week ----------
-// weeks.pub = {at, who: {empId: mark}} = everyone's shifts as they were at publishing (at = publishedAt of then).
-// weeks.told_<empId> = `<mark>~<publishedAt of then>~<note>` = the last personal message (a field each, so two managers can share the work).
-// All of it compares what was written down with what is, so the clocks of the phone and the server don't matter.
-
-// everybody's week, in order: {empId: [{a, st}]}, with the hours of that day; also shifts of a kind that was deleted since
-export function weekShifts(ctx, ws) {
-  const end = ui.addDays(ws, 6), types = typesEver(ctx), out = {};
-  for (const a of ctx.store.list('assign')) if (a.date >= ws && a.date <= end && types[a.shiftId]) (out[a.empId] ||= []).push({ a, st: at(types[a.shiftId], a.date) });
-  for (const id in out) out[id].sort((x, y) => x.a.date.localeCompare(y.a.date) || toMin(x.st.start) - toMin(y.st.start));
-  return out;
-}
-export const markOf = list => (list && list.length ? hash(list.map(({ a, st }) => `${a.date}|${a.shiftId}|${st.start}-${st.end}`)) : 'none');
-const noteMark = wk => (wk.note ? hash([wk.note]) : '');
-function knows(wk, id) {
-  const [mark, on, note] = String(wk['told_' + id] || '').split('~');
-  const pub = wk.pub && wk.pub.at === wk.publishedAt ? wk.pub.who || {} : null; // not equal: published by an app from before this existed
-  const told = mark ? { mark, on, note } : null, seen = pub ? pub[id] || 'none' : null;
-  return { told, pub: seen, last: told && told.on === wk.publishedAt ? told.mark : seen }; // last = the newest word they had
-}
-// 'told' (got a message, still right) | 'note' (the note is newer) | 'changed' (knows something else) | 'new' (no message yet)
-export function toldState(wk, id, mark) {
-  const { told, pub } = knows(wk, id);
-  if (told && told.mark === mark && (told.on === wk.publishedAt || pub === mark)) return wk.note && told.note !== noteMark(wk) ? 'note' : 'told';
-  return told || (pub && pub !== mark) ? 'changed' : 'new';
-}
-export function markTold(ctx, ws, id, mark) {
-  const wk = weekDoc(ctx, ws) || {};
-  ctx.store.update('weeks', ws, { ['told_' + id]: `${mark}~${wk.publishedAt || ''}~${noteMark(wk)}` });
-}
-// Is there anyone whose shifts are not the ones they heard about?
-const idsMark = (ctx, ws) => hash(ctx.store.list('assign').filter(a => a.date >= ws && a.date <= ui.addDays(ws, 6)).map(a => a.id).sort());
-export function changedSince(ctx, ws) {
-  const wk = weekDoc(ctx, ws) || {}, end = ui.addDays(ws, 6);
-  if (!wk.published || end < ui.todayISO()) return false; // a week that is over: nobody needs an update
-  if (wk.pub && wk.pub.at === wk.publishedAt) {
-    const all = weekShifts(ctx, ws);
-    return ctx.employees().some(e => knows(wk, e.id).last !== markOf(all[e.id]));
-  }
-  // published before `pub` existed
-  if (wk.sent) return wk.sent !== idsMark(ctx, ws);
-  return !!wk.publishedAt && ctx.store.list('assign', { includeDeleted: true }).some(a => a.date >= ws && a.date <= end && a._at > wk.publishedAt);
-}
-// personal = published by the first personal message: whoever already heard something else still has to be told
-export function markPublished(ctx, ws, extra, { personal = false } = {}) {
-  const wk = weekDoc(ctx, ws) || {}, all = weekShifts(ctx, ws), now = new Date().toISOString(), who = {};
-  for (const e of ctx.employees()) {
-    who[e.id] = (personal && knows(wk, e.id).last) || markOf(all[e.id]);
-  }
-  ctx.store.put('weeks', { ...wk, id: ws, published: true, publishedAt: now, publishedBy: (ctx.me() || {}).name || '', sent: idsMark(ctx, ws), pub: { at: now, who }, ...extra });
 }

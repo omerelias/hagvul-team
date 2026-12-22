@@ -1,7 +1,8 @@
 // The "סידור" tab: one week, day by day or as a table.
 import * as ui from '../../ui/index.js';
 import { openAuto } from './auto.js';
-import { S, buildData, changedSince, isPub, needOf, weekDoc } from './data.js';
+import { S, buildData, isPub, needOf, weekDoc } from './data.js';
+import { weekStatus } from './knows.js';
 import { hrsEl, smAvatar, weekNav, withC } from './parts.js';
 import { openPicker, openShiftSheet } from './shift-sheets.js';
 import { at, bakeryToday, dm, durH, firstName, fmtH, hoursIn, interval, plural, shiftEmoji, upcoming } from './time.js';
@@ -43,7 +44,7 @@ export function viewWeek(el, ctx, paint) {
   }
 
   if (mgr) {
-    const changed = changedSince(ctx, ws);
+    const changed = pub && weekStatus(ctx, ws).changed.length;
     el.append(h('div', { class: 'sch-actions' },
       h('button', { class: 'btn gold', onClick: () => openAuto(ctx, ws) }, '✨ שיבוץ אוטומטי'),
       pub ? h('button', { class: 'btn wa', onClick: () => openPublish(ctx, ws) }, '📲 שליחה בווצאפ')
@@ -171,7 +172,7 @@ function gridView(ctx, D) {
     h('thead', h('tr', h('th', { class: 'sch-corner' }, 'משמרת'),
       D.days.map((d, i) => h('th', { class: d === today ? 'today' : '' }, h('span', ui.DAYS_SHORT[i]), h('b', null, String(ui.parseISO(d).getDate())))))),
     h('tbody', D.types.map(st => h('tr',
-      withC(h('th', { class: 'sch-gst' }, h('div', { class: 'sch-gst-n' }, shiftEmoji(st), ' ', st.name), hoursIn(st, D.days).map((x, i) => h('div', null, hrsEl(x.st), i ? h('small', { class: 'muted' }, ` מיום ${ui.DAYS_SHORT[ui.dayOfWeek(x.from)]}`) : null))), st.color),
+      withC(h('th', { class: 'sch-gst' }, h('div', { class: 'sch-gst-n' }, shiftEmoji(st), ' ', st.name), hoursIn(st, D.days).map((x, i) => h('div', null, hrsEl(x.st), i ? h('small', { class: 'muted' }, ' ' + x.days.map(d => ui.DAYS_SHORT[ui.dayOfWeek(d)]).join(' ')) : null))), st.color),
       D.days.map(d => {
         const list = D.cell[d + '|' + st.id] || [];
         const n = needOf(st, d), have = list.length;

@@ -107,7 +107,7 @@ export function viewAvail(el, ctx, paint) {
   const note = h('textarea', { rows: 3, placeholder: 'משהו שחשוב לדעת? למשל: ביום שני יש לי מבחן, בחמישי רק עד 20:00…', onInput: ev => { dr.note = ev.target.value; dirty(); } });
   note.value = dr.note;
   const submit = () => {
-    ctx.store.put('avail', { id: dr.key, weekStart: ws, empId: who.id, marks: { ...dr.marks }, note: dr.note.trim(), submittedAt: new Date().toISOString(), submittedBy: me.name || '' });
+    ctx.store.put('avail', { ...ctx.store.get('avail', dr.key), id: dr.key, weekStart: ws, empId: who.id, marks: { ...dr.marks }, note: dr.note.trim(), submittedAt: new Date().toISOString(), submittedBy: me.name || '' });
     dr.dirty = false; keepDraft(ctx, dr);
     ui.haptic(20);
     toast(who.id === me.id ? 'קיבלנו! תודה 🙏' : `נשמר בשם ${firstName(who.name)} ✓`, { kind: 'ok' });
@@ -126,7 +126,7 @@ export function viewAvail(el, ctx, paint) {
     const done = subs.filter(s => s.d && s.d.submittedAt), miss = subs.filter(s => !(s.d && s.d.submittedAt));
     // nobody reminds themselves: the manager's own row opens their grid instead
     const others = miss.filter(s => s.e.id !== me.id);
-    const remind = e => `היי ${firstName(e.name)} 👋 מחכים לאילוצים שלך ל${weekLabel(ws) || 'שבוע'} ${dm(ws)}-${dm(days[6])} 🙏\nלוקח דקה: ${appLink('schedule/avail')}`;
+    const remind = e => `היי ${firstName(e.name)} 👋 מחכים לאילוצים שלך ל${weekLabel(ws) || 'שבוע'} ${dm(ws)}-${dm(days[6])} 🙏\nלוקח דקה: ${appLink('schedule/avail/' + ws)}`;
     const pick = e => { S.availFor = e.id === me.id ? null : e.id; paint(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
     el.append(section(`מי הגיש · ${done.length}/${emps.length}`,
       card(

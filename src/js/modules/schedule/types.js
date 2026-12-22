@@ -1,8 +1,9 @@
 // The kinds of shifts (morning, evening, night...): hours, colour, how many people on each day. Managers only.
 import * as ui from '../../ui/index.js';
 import { PALETTE, getTypes, needOf, unassign } from './data.js';
+import { saveKind } from './kinds.js';
 import { hrsEl, withC } from './parts.js';
-import { durH, fmtH, interval, isNight, shiftEmoji, toMin, upcoming } from './time.js';
+import { durH, fmtH, isNight, shiftEmoji, toMin, upcoming } from './time.js';
 
 const { h, mount, toast, modal, confirmDialog, empty } = ui;
 
@@ -19,6 +20,7 @@ export function createDefaults(ctx) {
 }
 export function editType(ctx, st) {
   const isNew = !st;
+  if (st) st = st.base || st;
   st = st || { name: '', start: '06:00', end: '14:00', color: PALETTE[getTypes(ctx).length % PALETTE.length], need: [2, 2, 2, 2, 2, 2, 2], jobs: [], order: getTypes(ctx).length + 1 };
   const f = ui.form([
     { key: 'name', label: 'שם המשמרת', value: st.name, required: true, autofocus: isNew, placeholder: 'למשל: בוקר, לילה, בצקים' },
@@ -46,30 +48,14 @@ export function editType(ctx, st) {
       if (toMin(v.start) === toMin(v.end)) { toast('ההתחלה והסיום באותה שעה. משמרת של 24 שעות? 🙂', { kind: 'warn' }); return false; }
       const need = needIns.map(i => Math.max(0, Math.min(30, parseInt(i.value, 10) || 0)));
       const doc = { name: v.name, start: v.start.padStart(5, '0'), end: v.end.padStart(5, '0'), color, need, jobs: [...jobs] };
-      let keep = null;
-      const since = new Date().toISOString(); // from when these hours are the hours
-      if (isNew) ctx.store.put('shiftTypes', { ...st, ...doc, since });
-      else {
-        const now = ctx.store.get('shiftTypes', st.id), mine = ui.changedFields(st, doc); // only what was changed here: a colleague may have changed the rest meanwhile
-        if (!now) { toast('המשמרת הזו נמחקה בינתיים', { kind: 'warn' }); return; }
-        keep = keepPast(ctx, now, mine.start || now.start, mine.end || now.end);
-        ctx.store.update('shiftTypes', st.id, { ...mine, ...(mine.start || mine.end ? { since } : {}), ...(keep ? { was: keep } : {}) });
-      }
-      toast(isNew ? 'משמרת חדשה נוספה ✓' : keep ? 'נשמר ✓ השעות החדשות מהמשמרת הבאה. מה שכבר היה נשאר בשעות הקודמות' : 'נשמר ✓', { kind: 'ok', ms: keep ? 5000 : undefined });
+      if (isNew) ctx.store.put('shiftTypes', { ...st, ...doc, since: new Date().toISOString() });
+      // only what was changed here: a colleague may have changed the rest meanwhile
+      else if (!saveKind(ctx, st.id, ui.changedFields(st, doc))) { toast('המשמרת הזו נמחקה בינתיים', { kind: 'warn' }); return; }
+      toast(isNew ? 'משמרת חדשה נוספה ✓' : 'נשמר ✓', { kind: 'ok' });
     },
   }];
   if (!isNew) actions.unshift({ label: 'מחיקה', kind: 'danger ghost', onClick: async () => { await deleteType(ctx, st); } });
   modal({ title: isNew ? 'משמרת חדשה' : `עריכת ${st.name}`, body, actions });
-}
-// New hours must not rewrite the past (the hours people already worked go to the payroll): the days that began keep the old ones.
-function keepPast(ctx, st, start, end) {
-  if (start === st.start && end === st.end) return null;
-  // began today = under these hours, not ones typed after their own start (a slip that is being corrected now)
-  const today = ui.todayISO(), s = interval(today, st)[0], until = s <= Date.now() && !(Date.parse(st.since) > s) ? today : ui.addDays(today, -1);
-  const was = Array.isArray(st.was) ? st.was : [];
-  if (was.length && was[was.length - 1].until >= until) return null; // corrected again the same day
-  if (!ctx.store.list('assign').some(a => a.shiftId === st.id && a.date <= until)) return null; // nobody worked it yet
-  return [...was, { until, start: st.start, end: st.end }];
 }
 async function deleteType(ctx, st) {
   const fut = ctx.store.list('assign').filter(a => a.shiftId === st.id && upcoming(a.date, st)); // one that began is history: it stays in the hours
