@@ -270,6 +270,8 @@ body.signed-out{padding-bottom:24px;padding-inline-start:0}
     --ok-bg:#1d2b24;--warn-bg:#30271a;--bad-bg:#341f1c;--info-bg:#1c2a31;--ok:#7dbf9c;--warn:#dfa866;--bad:#e88d80;--info:#92bccd;
     --shadow:none;color-scheme:dark}
   .toast{background:#3a3733}
+  .nav-badge{color:var(--on-brand)}
+  @supports (background:color-mix(in srgb,red,blue)){.avatar{background:color-mix(in srgb,var(--av) 26%,var(--card));color:color-mix(in srgb,var(--av) 35%,var(--ink))}}
   .btn.danger:not(.ghost){background:#a8463c;border-color:#a8463c}
 }
 
