@@ -1,22 +1,32 @@
 // Swapping shifts: someone asks, someone takes, a manager approves and the shift moves to its new owner.
+// Here what happens to the data, and the tab. Whom to tell at every step: swap-sheet.js.
 import * as ui from '../../ui/index.js';
 import { S, assignKey, buildData, evalCand, liveSwap, swapAhead } from './data.js';
-import { appLink, hrsEl, withC } from './parts.js';
+import { hrsEl, withC } from './parts.js';
+import { openSwap } from './swap-sheet.js';
 import { at, dm, firstName, shiftEmoji } from './time.js';
 
+export { swapAsk } from './swap-sheet.js';
 const { h, toast, confirmDialog, section, card, empty, pill } = ui;
 
-export function swapAsk(ctx, D, sw) {
-  const st = at(D.tById[sw.shiftId] || {}, sw.date);
-  return `🔁 מי יכול/ה להחליף אותי?\n${shiftEmoji(st)} ${st.name} · יום ${ui.DAYS[ui.dayOfWeek(sw.date)]} ${dm(sw.date)} · ${st.start}-${st.end}${sw.note ? `\n📝 ${sw.note}` : ''}\nלוקחים באפליקציה 🙏 ${appLink('schedule/swaps')}`;
-}
 export function requestSwap(ctx, a, note) {
   const exists = ctx.store.list('swaps').find(s => s.assignId === a.id && liveSwap(s));
-  if (exists) { toast('כבר יש בקשה פתוחה למשמרת הזו'); return; }
+  if (exists) { openSwap(ctx, exists.id); return; }
+  if (!ctx.store.get('assign', a.id)) { toast('המשמרת כבר לא אצלך בסידור', { kind: 'warn' }); return; }
   const sw = ctx.store.put('swaps', { assignId: a.id, date: a.date, shiftId: a.shiftId, fromEmp: a.empId, toEmp: null, status: 'open', note: note || '', createdAt: new Date().toISOString() });
-  const D = buildData(ctx, ui.weekStart(a.date));
   ui.haptic(15);
-  toast('הבקשה פורסמה לצוות 🔁', { kind: 'ok', ms: 6000, action: 'לשלוח בקבוצה', onAction: () => ui.openWhatsApp('', swapAsk(ctx, D, sw)) });
+  openSwap(ctx, sw.id);
+}
+export function cancelSwap(ctx, id) {
+  const s = ctx.store.get('swaps', id);
+  if (!s || !liveSwap(s)) { toast('הבקשה השתנתה בינתיים'); return; }
+  ctx.store.update('swaps', id, { status: 'cancelled' }); toast('הבקשה בוטלה');
+}
+// whoever took it changed their mind
+export function giveBackSwap(ctx, id) {
+  const s = ctx.store.get('swaps', id);
+  if (!s || s.status !== 'taken' || s.toEmp !== (ctx.me() || {}).id) { toast('הבקשה השתנתה בינתיים'); return; }
+  ctx.store.update('swaps', id, { status: 'open', toEmp: null }); toast('בסדר גמור, הבקשה חזרה לצוות');
 }
 export const inThatShift = (ctx, sw, empId) => !!empId && !!ctx.store.get('assign', assignKey(sw.date, sw.shiftId, empId));
 export async function takeSwap(ctx, sw) {
@@ -33,36 +43,27 @@ export async function takeSwap(ctx, sw) {
     toast('המשמרת הזו כבר לא קיימת', { kind: 'warn' });
     return;
   }
-  if (inThatShift(ctx, sw, me.id)) { toast('את/ה כבר במשמרת הזו 🙂', { kind: 'warn' }); return; }
+  if (inThatShift(ctx, sw, me.id)) { toast('כבר יש לך את המשמרת הזו 🙂', { kind: 'warn' }); return; }
   const c = evalCand(D, me, sw.date, st);
   // the taker reads it about themselves ("you marked", not "he/she asked")
-  const hard = c.issues.filter(i => i.k !== 'max').map(i => (i.k === 'no' ? 'סימנת "לא יכול" במשמרת הזו' : i.k === 'day' ? i.t.replace(/^כבר ב/, 'את/ה כבר ב') : i.t));
+  const hard = c.issues.filter(i => i.k !== 'max').map(i => (i.k === 'no' ? 'סימנת "לא יכול" במשמרת הזו' : i.k === 'day' ? i.t.replace(/^כבר ב/, 'יש לך כבר ') : i.t));
   if (hard.length && !(await confirmDialog(`שימו לב: ${hard.join(' · ')}. לקחת בכל זאת?`, { ok: 'לקחת בכל זאת' }))) return;
   const now = ctx.store.get('swaps', sw.id);
   if (!now || now.status !== 'open') { toast('מישהו הקדים אותך 🙌'); return; }
   if (ctx.isManager()) { approveSwap(ctx, now, { taker: me.id }); return; } // taken and approved in one go
   ctx.store.update('swaps', sw.id, { status: 'taken', toEmp: me.id, takenAt: new Date().toISOString() });
   ui.haptic(15);
-  const from = ctx.store.get('employees', sw.fromEmp) || {};
-  toast('איזה מלאך 😇 מחכה לאישור מנהל', {
-    kind: 'ok', ms: 6000, action: `לעדכן את ${firstName(from.name)}`,
-    onAction: () => {
-      // someone may have been faster, and the server took this one back
-      const s = ctx.store.get('swaps', sw.id);
-      if (!s || s.toEmp !== me.id) { toast('מישהו הקדים אותך 🙌'); return; }
-      ui.openWhatsApp(from.phone, `היי ${firstName(from.name)}, לקחתי לך את ה${st.name} ביום ${ui.DAYS[ui.dayOfWeek(sw.date)]} ${dm(sw.date)} 🙌`);
-    },
-  });
+  openSwap(ctx, sw.id);
 }
-// taker: a manager who takes an open request themselves
-export async function approveSwap(ctx, { id }, { taker = null } = {}) {
+// taker: a manager who takes an open request themselves. sheet: false = the sheet of this swap is already open
+export async function approveSwap(ctx, { id }, { taker = null, sheet = true } = {}) {
   const cur = ctx.store.get('swaps', id); // as it is now, not as it was when the button was drawn
   const sw = cur && { ...cur, toEmp: taker || cur.toEmp };
   if (!sw || sw.status !== (taker ? 'open' : 'taken')) { toast('הבקשה השתנתה בינתיים'); return; }
   const a = ctx.store.get('assign', sw.assignId);
   if (!a || !sw.toEmp) { ctx.store.update('swaps', sw.id, { status: 'cancelled' }); toast('המשמרת כבר לא קיימת, הבקשה נסגרה', { kind: 'warn' }); return; }
   const toE = ctx.store.get('employees', sw.toEmp);
-  if (!toE || toE.active === false) { rejectSwap(ctx, sw); return; }
+  if (!toE || toE.active === false) { rejectSwap(ctx, sw, { sheet: false }); return; }
   if (inThatShift(ctx, sw, sw.toEmp)) { ctx.store.update('swaps', sw.id, { status: 'open', toEmp: null }); toast(`${firstName(toE.name)} כבר במשמרת הזו, הבקשה חזרה להיות פתוחה`, { kind: 'warn' }); return; }
   if (!taker) {
     const D = buildData(ctx, ui.weekStart(a.date));
@@ -83,19 +84,13 @@ export async function approveSwap(ctx, { id }, { taker = null } = {}) {
   ctx.store.remove('assign', a.id, { grp });
   ctx.store.put('assign', doc, { grp });
   S.recent.set(nid, Date.now());
-  const st = at(ctx.store.get('shiftTypes', a.shiftId) || {}, a.date);
-  const to = ctx.store.get('employees', sw.toEmp) || {};
   ui.haptic(20);
-  toast('ההחלפה אושרה ✓', {
-    kind: 'ok', ms: 6000, action: `לעדכן את ${firstName(to.name)}`,
-    onAction: () => {
-      const s = ctx.store.get('swaps', sw.id); // the server may have refused it by now
-      if (!s || s.status !== 'approved' || s.toEmp !== sw.toEmp) { toast('הבקשה השתנתה בינתיים'); return; }
-      ui.openWhatsApp(to.phone, `✓ ההחלפה אושרה: את/ה ב${st.name} ביום ${ui.DAYS[ui.dayOfWeek(a.date)]} ${dm(a.date)} (${st.start}-${st.end}). תודה! 🥖`);
-    },
-  });
+  if (sheet) openSwap(ctx, sw.id);
 }
-function rejectSwap(ctx, sw) { ctx.store.update('swaps', sw.id, { status: 'open', toEmp: null }, { if: { status: 'taken', toEmp: sw.toEmp } }); toast('הבקשה חזרה להיות פתוחה'); }
+export function rejectSwap(ctx, sw, { sheet = true } = {}) {
+  ctx.store.update('swaps', sw.id, { status: 'open', toEmp: null }, { if: { status: 'taken', toEmp: sw.toEmp } });
+  if (sheet && sw.toEmp) openSwap(ctx, sw.id, { declined: sw.toEmp }); else toast('הבקשה חזרה להיות פתוחה');
+}
 
 export function swapCard(ctx, sw, actions, { compact = false } = {}) {
   const st = at(ctx.store.get('shiftTypes', sw.shiftId) || { name: '?', start: '', end: '' }, sw.date);
@@ -105,7 +100,7 @@ export function swapCard(ctx, sw, actions, { compact = false } = {}) {
     h('div', { class: 'sch-emoji' }, shiftEmoji(st)),
     h('div', { class: 'li-main' },
       h('div', { class: 'li-title' }, `${st.name} · יום ${ui.DAYS[ui.dayOfWeek(sw.date)]} `, h('span', { class: 'num' }, dm(sw.date))),
-      h('div', { class: 'li-sub' }, hrsEl(st), h('span', { class: 'sch-swap-who' }, firstName(from.name), to ? [' ← ', h('b', firstName(to.name))] : ' מחפש/ת מחליף/ה')),
+      h('div', { class: 'li-sub' }, hrsEl(st), h('span', { class: 'sch-swap-who' }, to ? [firstName(from.name), ' ← ', h('b', firstName(to.name))] : `המשמרת של ${firstName(from.name)}`)),
       sw.note ? h('div', { class: 'sch-swap-note' }, '📝 ', sw.note) : null),
     h('div', { class: 'sch-swap-acts' }, actions)), st.color);
 }
@@ -121,13 +116,13 @@ export function viewSwaps(el, ctx) {
   if (pending.length) el.append(section('ממתינות לאישור', pending.map(sw => swapCard(ctx, sw, [
     h('button', { class: 'btn primary sm', onClick: () => approveSwap(ctx, sw) }, 'אישור ✓'),
     h('button', { class: 'btn ghost sm', onClick: () => rejectSwap(ctx, sw) }, 'דחייה')]))));
-  el.append(section('מחפשים מחליף/ה', open.length ? open.map(sw => swapCard(ctx, sw, [
-    inThatShift(ctx, sw, me.id) ? pill('את/ה במשמרת הזו', 'info') : h('button', { class: 'btn gold sm', onClick: () => takeSwap(ctx, sw) }, '🙋 אני אקח'),
+  el.append(section('מחפשים מי יחליף', open.length ? open.map(sw => swapCard(ctx, sw, [
+    inThatShift(ctx, sw, me.id) ? pill('יש לך אותה כבר', 'info') : h('button', { class: 'btn gold sm', onClick: () => takeSwap(ctx, sw) }, '🙋 אני אקח'),
     mgr ? h('button', { class: 'btn ghost sm', onClick: () => { ctx.store.update('swaps', sw.id, { status: 'cancelled' }); toast('הבקשה נסגרה'); } }, 'סגירה') : null]))
     : card(empty('🤝', 'אין כרגע בקשות החלפה. איזה צוות!'))));
-  if (mine.length) el.append(section('שלי', mine.map(sw => swapCard(ctx, sw, sw.fromEmp === me.id
-    ? [sw.status === 'taken' ? pill('ממתין לאישור', 'info') : pill('פתוחה', 'warn'), h('button', { class: 'btn ghost sm', onClick: () => { ctx.store.update('swaps', sw.id, { status: 'cancelled' }); toast('הבקשה בוטלה'); } }, 'ביטול')]
-    : [pill('לקחת · ממתין לאישור', 'info'), h('button', { class: 'btn ghost sm', onClick: () => { ctx.store.update('swaps', sw.id, { status: 'open', toEmp: null }); toast('ויתרת, הבקשה חזרה לצוות'); } }, 'ויתור')]))));
+  if (mine.length) el.append(section('שלי', mine.map(sw => swapCard(ctx, sw, [
+    sw.status === 'open' ? pill('פתוחה', 'warn') : pill(sw.fromEmp === me.id ? 'ממתין לאישור' : 'לקחת · ממתין לאישור', 'info'),
+    h('button', { class: 'btn ghost sm mn-tap', onClick: () => openSwap(ctx, sw.id) }, 'מה עכשיו?')]))));
   el.append(h('p', { class: 'muted sch-swap-help' }, '💡 כדי לבקש החלפה לוחצים על משמרת שלך בסידור.'));
   const hist = ctx.store.list('swaps').filter(s => s.status === 'approved').sort((a, b) => (b.approvedAt || b._at).localeCompare(a.approvedAt || a._at)).slice(0, 8);
   if (hist.length) el.append(h('details', { class: 'sch-hist' }, h('summary', `החלפות שאושרו לאחרונה (${hist.length})`), hist.map(sw => swapCard(ctx, sw, [pill('✓ אושרה', 'ok')], { compact: true }))));

@@ -1,7 +1,11 @@
 // The schedule outside its own screen: the home cards, and what other modules ask (who works on a day, my next shift).
 import * as ui from '../../ui/index.js';
+import { noLimits } from './avail.js';
 import { S, canSee, getTypes, isPub, liveSwap, maxOf, needOf, swapAhead } from './data.js';
 import { managerCard } from './home-manager.js';
+import { withWhom } from './mates.js';
+import { myWeekCard } from './mine.js';
+import { mySwapsCard } from './my-swaps.js';
 import { hrsEl, smAvatar, withC } from './parts.js';
 import { approveSwap, inThatShift, swapCard, takeSwap } from './swaps.js';
 import { at, bakeryToday, dm, durText, firstName, interval, isNight, shiftEmoji } from './time.js';
@@ -67,7 +71,7 @@ function nextShiftCard(ctx, nx) {
         h('div', { class: 'sch-next-sub' }, `יום ${ui.DAYS[ui.dayOfWeek(nx.date)]} ${dm(nx.date)} · `, hrsEl(st)))),
     h('div', { class: 'sch-next-co' }, co.length ? [
       h('span', { class: 'sch-stack' }, co.slice(0, 5).map(e => avatar(e.name, e.color))),
-      h('span', { class: 'muted' }, 'איתך: ', co.map(e => firstName(e.name)).join(', '))] : h('span', { class: 'muted' }, 'עוד לא שובצו איתך אחרים')));
+      h('span', { class: 'muted' }, 'עם ', withWhom(ctx, nx.date, st.id))] : h('span', { class: 'muted' }, 'עוד לא שובצו איתך אחרים')));
   return withC(el, st.color);
 }
 
@@ -119,14 +123,20 @@ function availNudge(ctx) {
   if (isPub(ctx, nextWs) || (ctx.store.get('avail', `${nextWs}_${me.id}`) || {}).submittedAt) return null;
   return h('div', { class: 'card warn m-schedule sch-nudge', onClick: () => { S.availWs = nextWs; S.availFor = null; ctx.nav('schedule/avail'); } },
     h('span', { class: 'sch-nudge-e' }, '✋'),
-    h('div', { class: 'grow' }, h('b', 'עוד לא הגשת אילוצים לשבוע הבא'), h('div', { class: 'muted' }, 'דקה אחת, וככה הסידור יוצא כמו שנוח לך')),
-    h('button', { class: 'btn primary sm' }, 'להגשה'));
+    h('div', { class: 'grow' }, h('b', 'מתי נוח לך בשבוע הבא?'), h('div', { class: 'muted' }, 'עוד לא הוגשו אילוצים. לוקח דקה'),
+      h('div', { class: 'mn-nudge-acts' }, h('button', { class: 'btn primary' }, 'למלא'),
+        h('button', { class: 'btn ghost', onClick: ev => { ev.stopPropagation(); noLimits(ctx, nextWs, me.id); } }, '👍 אין לי מגבלות'))));
 }
 
 export function widgets(ctx) {
   try {
     if (!ctx.me()) return [];
     const out = [];
+    // for staff the first thing at home; a manager sees it only when a colleague moved their shifts
+    const wk = myWeekCard(ctx);
+    if (wk) out.push({ order: 1, el: wk });
+    const ms = mySwapsCard(ctx);
+    if (ms) out.push({ order: 11, el: ms });
     const nx = myNextShift(ctx);
     if (nx && nx.start - Date.now() < 8 * 86400e3) out.push({ order: 12, el: nextShiftCard(ctx, nx) });
     const sw = swapsCard(ctx);
@@ -135,6 +145,8 @@ export function widgets(ctx) {
     if (nudge) out.push({ order: 24, el: nudge });
     const td = todayCard(ctx);
     if (td) out.push({ order: 30, el: td });
+    const inst = ctx.installCard && ctx.installCard(); // (order: below what matters, but never folded away)
+    if (inst) out.push({ order: 39, el: inst });
     if (ctx.isManager()) { const m = managerCard(ctx); if (m) out.push({ order: m.order || 40, el: m }); }
     return out;
   } catch (e) { console.error('schedule widgets', e); return []; }
@@ -144,7 +156,7 @@ export function quick() {
     // this week still in the oven for staff? open on the week of my next shift instead of an empty screen
     let t = bakeryToday();
     if (!canSee(ctx, ui.weekStart(t))) { const nx = myNextShift(ctx); if (nx) t = nx.date; }
-    S.ws = ui.weekStart(t); S.day = ui.dayOfWeek(t); S.view = 'day'; ctx.nav('schedule');
+    S.ws = ui.weekStart(t); S.day = ui.dayOfWeek(t); S.view = 'mine'; ctx.nav('schedule');
   } }];
 }
 export function badge(ctx) {

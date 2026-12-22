@@ -2,7 +2,7 @@
 // Here only the tabs and the wiring; each tab, sheet and the scheduler has its own file next to this one.
 import * as ui from '../../ui/index.js';
 import { viewAvail } from './avail.js';
-import { S, canSee, getTypes, liveSwap, swapAhead } from './data.js';
+import { S, canSee, getTypes, isPub, liveSwap, swapAhead } from './data.js';
 import { badge, myNextShift, quick, shiftsOn, widgets } from './home.js';
 import { viewHours } from './hours.js';
 import { weekShifts } from './knows.js';
@@ -24,7 +24,7 @@ function tabBar(ctx, tab) {
   const mySub = (ctx.store.get('avail', `${nextWs}_${me.id}`) || {}).submittedAt;
   const items = [
     { id: 'week', label: 'סידור' },
-    { id: 'avail', label: 'אילוצים', badge: !mySub && getTypes(ctx).length ? '!' : null },
+    { id: 'avail', label: 'אילוצים', badge: !mySub && !isPub(ctx, nextWs) && getTypes(ctx).length ? '!' : null },
     { id: 'swaps', label: 'החלפות', badge: swapN || null },
     { id: 'hours', label: 'שעות' },
   ];
